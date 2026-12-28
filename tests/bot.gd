@@ -61,6 +61,9 @@ static func play(sim, dt: float) -> void:
 			# Breaks through the crowd.
 			home *= 5.0
 			away = away.limit_length(2.5)
+	# Flicker Strike throws the hero back into the crowd. Whoever wants to get on stops it with its button now and then.
+	if sim.main_id == "flicker" and sim.time > 200.0:
+		sim.set_main(sim.boss != null or (chief != null and chief.pos.distance_to(sim.pos) < 500.0) or fmod(sim.time, 6.0) < 2.0)
 	if sim.boss:
 		var d: Vector2 = sim.pos - sim.boss.pos
 		home = (sim.boss_center - sim.pos) / 400.0
