@@ -662,7 +662,7 @@ func show_end() -> void:
 	_open(show_title).add_child(c)
 	var box := _col(c, 14)
 	var place: Dictionary = Data.MAPS[sim.map_id]
-	var slain: String = Data.BOSSES[place.bosses[0]].name + " is dead" if place.bosses.size() == 1 else "All four are dead"
+	var slain: String = Data.BOSSES[place.bosses[0]].name + " is dead" if place.bosses.size() == 1 else "All of them are dead"
 	_label(box, slain if won else "You fell", 60, Look.BONE, Look.title)
 	_label(box, "%s, level %d, %s, %d kills, %d XP" % [place.name, sim.level_map, _clock(sim.time), sim.kills, main.gained], 25, Look.ASH)
 	if main.opened != "":

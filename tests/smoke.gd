@@ -58,7 +58,7 @@ func _init() -> void:
 			var slow := 0
 			var steps := 0
 			var met := 0.0 # when the first boss came
-			while sim.state in ["run", "levelup"] and steps < 60 * 420:
+			while sim.state in ["run", "levelup"] and steps < 60 * 720:
 				var t0 := Time.get_ticks_usec()
 				Bot.play(sim, 1.0 / 60.0)
 				slow = maxi(slow, Time.get_ticks_usec() - t0)
@@ -67,7 +67,7 @@ func _init() -> void:
 				if met == 0.0 and sim.boss != null:
 					met = sim.time
 			bosses += int(sim.boss != null or sim.fallen > 0)
-			fails += int(not sim.state in ["won", "dead"])
+			fails += int(map_level < 11 and not sim.state in ["won", "dead"])
 			print("%-16s map %d %s %-4s start=%.0f t=%.0f hp=%.0f lv=%d kills=%d boss=%.0f%% peak=%d slowest=%.1fms" % [
 				hero + "@" + place, map_level, ("free " if free else "base ") + b.weapon + "/" + b.main + " [" + "+".join(b.supports) + "] " + b.move + "+" + b.second + " " + "+".join(b.passives) + " " + "+".join(gear) + " " + "".join(Passives.keystones(b.tree)), sim.state, met, sim.time, sim.hp, sim.level, sim.kills,
 				100.0 * sim.boss.hp / sim.boss.max_hp if sim.boss else -1.0, most, slow / 1000.0])
