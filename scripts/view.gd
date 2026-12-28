@@ -133,7 +133,7 @@ func _enemy(e) -> void:
 	elif e.kind == sim.BOMBER:
 		c = Color(1.5, 0.62, 0.42)
 	if e.flash > 0.0:
-		c = Color(3, 3, 3)
+		c = Color(1.7, 1.65, 1.6)
 	var to: Vector2 = sim.pos - e.pos
 	var t: float = 0.0 if e.frozen > 0.0 else sim.time
 	var col := int(t * 11.0 + e.get_instance_id() % 97) % 8
@@ -149,7 +149,7 @@ func _boss(b) -> void:
 	_stamp("ring", b.pos, b.r * 1.3, Color(0.9, 0.3, 0.2, 0.7) if sim.enraged() else Color(0.65, 0.45, 0.9, 0.6))
 	var c := Color(1.5, 0.75, 0.65) if sim.enraged() else Color(0.95, 0.85, 1.15)
 	if b.flash > 0.0:
-		c = Color(2.4, 2.4, 2.4)
+		c = Color(1.5, 1.4, 1.5)
 	var col := int(sim.time * 8.0) % 8
 	if b.mode == "wind":
 		col = 9

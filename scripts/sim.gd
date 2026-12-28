@@ -215,7 +215,7 @@ func use(id: String) -> bool:
 			_fx("wave", pos, 160.0, 0.4)
 		"nova":
 			var s := _strike(pos, 0.01, 220.0, 2.0, 0.0)
-			s.freeze = 2.5
+			s.freeze = 3.0
 			strikes.append(s)
 		"quake":
 			for i in 1 + up("after"):
@@ -323,7 +323,7 @@ func _volley(aim: Vector2, n: int, spread: float, mult: float, size: float) -> v
 		var v := aim.rotated((i - (n - 1) * 0.5) * spread) * (430.0 if hero_id == "mage" else 680.0)
 		bolts.append({"pos": pos + aim * 16.0, "v": v, "dmg": damage() * mult, "size": size,
 			"t": reach() * 1.25 / v.length(), "pierce": up("pierce"), "hit": [],
-			"blast": 62.0 * size * (1.0 + 0.3 * up("wide")) if hero_id == "mage" else 0.0})
+			"blast": 74.0 * size * (1.0 + 0.3 * up("wide")) if hero_id == "mage" else 0.0})
 
 func _bolts(dt: float) -> void:
 	for b in bolts:

@@ -15,6 +15,7 @@ var stick_id := -1
 var stick_from := Vector2.ZERO
 var stick := Vector2.ZERO
 var map_level := 0
+var icons := {}
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -115,7 +116,10 @@ func _button(parent: Node, text: String, action: Callable, wide := 320.0) -> But
 	return b
 
 func _icon(id: String) -> Texture2D:
-	return load("res://assets/icons/%s.svg" % id)
+	# Keep a reference: a texture loaded inside _draw is freed before it reaches the screen.
+	if not icons.has(id):
+		icons[id] = load("res://assets/icons/%s.svg" % id)
+	return icons[id]
 
 ## A tall button with a picture on top, a name and a wrapped line of text.
 func _card(parent: Node, art: Texture2D, title: String, text: String, box: Vector2, lit: bool, action: Callable) -> Button:

@@ -6,13 +6,13 @@ const HEROES := {
 		"hp": 120.0, "speed": 205.0, "dmg": 14.0, "rate": 0.55, "range": 130.0, "arc": 1.15,
 		"skills": ["dash", "cyclone", "star"], "ups": ["ghost", "drag", "twin"]},
 	"mage": {"name": "Ember Witch", "text": "Frail caster. Fireballs explode, every 5th is huge.",
-		"hp": 90.0, "speed": 200.0, "dmg": 15.0, "rate": 0.75, "range": 360.0, "arc": 0.0,
+		"hp": 105.0, "speed": 208.0, "dmg": 17.0, "rate": 0.62, "range": 360.0, "arc": 0.0,
 		"skills": ["blink", "nova", "meteor"], "ups": ["wide", "shatter", "rain"]},
 	"ranger": {"name": "Nightshot", "text": "Quick archer. Every 5th shot becomes a fan of bolts.",
-		"hp": 95.0, "speed": 225.0, "dmg": 11.0, "rate": 0.42, "range": 390.0, "arc": 0.0,
+		"hp": 95.0, "speed": 225.0, "dmg": 10.5, "rate": 0.43, "range": 390.0, "arc": 0.0,
 		"skills": ["roll", "storm", "snare"], "ups": ["pierce", "split", "barbs"]},
 	"berserker": {"name": "Ravager", "text": "Slow, brutal axe. Every swing hits all around.",
-		"hp": 140.0, "speed": 195.0, "dmg": 23.0, "rate": 0.95, "range": 125.0, "arc": 4.0,
+		"hp": 140.0, "speed": 195.0, "dmg": 21.5, "rate": 0.95, "range": 125.0, "arc": 4.0,
 		"skills": ["leap", "rage", "quake"], "ups": ["crush", "fury", "after"]},
 }
 
