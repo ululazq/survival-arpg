@@ -76,8 +76,9 @@ var pos := Vector2.ZERO
 var facing := Vector2.RIGHT
 var hero_id := "reaver"
 var hero: Dictionary
-var attack_id := "axe" # weapon in hand, for drawing
-var main_id := "axe"
+var weapon_id := "axe"
+var weapon: Dictionary # numbers of the basic attack
+var main_id := "cleave"
 var atk: Dictionary    # numbers of the main skill
 var supports: Array = [] # only those that work with the main skill
 var move_id := "leap"
@@ -95,7 +96,10 @@ var invuln := 0.0
 var attack_t := 0.0
 var combo := 0
 var aim_dir := Vector2.RIGHT
-var attack_age := 9.0 # time since the last attack, for animation
+var attack_age := 9.0 # time since the last use of the main skill, for animation
+var basic_t := 0.0
+var basic_age := 9.0
+var basic_dir := Vector2.RIGHT
 var dash_t := 0.0
 var dash_dir := Vector2.RIGHT
 var cyclone_t := 0.0
@@ -166,7 +170,8 @@ func _init(map_level := 1, rng_seed := 0, hero_name := "reaver", build := {}, eq
 	b.merge(build, true)
 	main_id = b.main
 	atk = Data.main_info(main_id)
-	attack_id = main_id if Data.ATTACKS.has(main_id) else hero.weapon
+	weapon_id = b.weapon
+	weapon = Data.WEAPONS[weapon_id]
 	supports = b.supports.filter(func(id): return Data.works(id, main_id, b.supports))
 	move_id = b.move
 	second_id = b.second
@@ -232,8 +237,8 @@ func power(mult: float, tags: Array) -> float:
 		d *= 1.0 + 0.6 * (1.0 - hp / max_hp)
 	return d
 
-func reach() -> float:
-	return atk.range * (1.0 + 0.15 * up("reach") + m("range"))
+func reach(base: float = atk.range) -> float:
+	return base * (1.0 + 0.15 * up("reach") + m("range"))
 
 func area(mine := by_main) -> float:
 	var a := 1.0 + m("area")
@@ -246,11 +251,14 @@ func lasting(sec: float) -> float:
 	return sec * (1.0 + m("dur")) * (0.5 if triggered else 1.0)
 
 func attack_time() -> float:
+	return atk.rate / _haste() * (1.2 if sup("heavy") else 1.0) / (1.3 if sup("swift") else 1.0)
+
+## How much faster than normal the main skill and the basic attack are.
+func _haste() -> float:
 	var speed := 1.0 + 0.12 * up("hands") + m("aspd")
 	if hero_id == "reaver":
 		speed += 0.3 * (1.0 - hp / max_hp)
-	return atk.rate / speed / (1.7 if rage_t > 0.0 else 1.0) / (1.4 if has("tempo") else 1.0) \
-		* (1.2 if sup("heavy") else 1.0) / (1.3 if sup("swift") else 1.0)
+	return speed * (1.7 if rage_t > 0.0 else 1.0) * (1.4 if has("tempo") else 1.0)
 
 func sfx(id: String) -> void:
 	if sounds.size() < 24:
@@ -294,6 +302,7 @@ func step(dt: float, move: Vector2) -> void:
 		else:
 			_spawn(dt)
 	_build_grid()
+	_basic(dt)
 	_attack(dt)
 	_triggers(dt)
 	_skills(dt)
@@ -407,6 +416,20 @@ func _cast(id: String) -> bool:
 			minions = minions.filter(func(g): return g.kind != "totem")
 			for i in 1 + up("pair"):
 				_raise("totem", pos + facing.rotated(1.2 * i) * 60.0, 9.0)
+		"cleave":
+			var r := 210.0 * area()
+			_area(pos, r, power(3.2, ["attack", "phys"]), 200.0)
+			_fx("spin", pos, r, 0.25, facing.angle())
+			_fx("wave", pos, r, 0.35)
+			jolt = maxf(jolt, 5.0)
+		"palm":
+			var aim := _aim()
+			for i in 3:
+				_drop(pos + aim * (75.0 + 95.0 * i), 0.05 + 0.14 * i, 85.0, 2.6, 120.0, "light")
+		"barrage":
+			_volley(_aim(), 9, 0.14, 1.3, 1.1, false, ["attack", "phys", "proj"])
+		"fireball":
+			_volley(_aim(), 1, 0.2, 5.0, 2.2, true, ["skill", "fire", "proj"])
 		"flicker":
 			if _closest(420.0) == null:
 				return false
@@ -417,7 +440,7 @@ func _cast(id: String) -> bool:
 		"orb":
 			_shoot_as("orb", _aim(), 1, 1.6, 1.6, ["skill", "cold", "proj"])
 		"throw":
-			_shoot_as("axe", _aim(), 3, 1.8, 1.5, ["skill", "phys", "proj"])
+			_shoot_as("axe", _aim(), 3, 1.8, 1.5, ["attack", "phys", "proj"])
 		"rain":
 			_blade_rain(7 if triggered else 14, 2.6, 300.0, 0.09)
 		"blades":
@@ -454,7 +477,7 @@ func _cast(id: String) -> bool:
 	sfx(SOUND_OF.get(id, "swing1"))
 	return true
 
-const SOUND_OF := {"charge": "dash", "flicker": "blink", "lance": "zap", "orb": "ice", "throw": "axe", "rain": "cast", "dash": "dash", "roll": "dash", "leap": "dash", "blink": "blink", "cyclone": "axe", "blades": "equip", "storm": "bow", "snare": "swing2", "ward": "ward",
+const SOUND_OF := {"cleave": "axe", "palm": "punch", "barrage": "bow", "fireball": "fire", "charge": "dash", "flicker": "blink", "lance": "zap", "orb": "ice", "throw": "axe", "rain": "cast", "dash": "dash", "roll": "dash", "leap": "dash", "blink": "blink", "cyclone": "axe", "blades": "equip", "storm": "bow", "snare": "swing2", "ward": "ward",
 	"rage": "rage", "chain": "zap", "skeletons": "raise", "golem": "raise", "totem": "raise", "meteor": "cast", "star": "cast", "nova": "cast", "quake": "cast"}
 
 ## Where the second skill points: the closest enemy, or ahead.
@@ -499,7 +522,7 @@ func _flicker(range_: float, mult: float, tags: Array) -> bool:
 		_area(from, r, power(mult * 0.5, tags), 40.0)
 		_fx("spin", from, r, 0.18, aim_dir.angle())
 	if by_main and sup("spirit"):
-		_volley(aim_dir, 1, 0.2, mult * 0.5, 1.5, false, ["skill", "phys", "proj"])
+		_volley(aim_dir, 1, 0.2, mult * 0.5, 1.5, false, ["attack", "phys", "proj"])
 	return true
 
 ## Burns everything on a straight line at once.
@@ -726,9 +749,8 @@ func _best_cluster(dist: float):
 			best = e.pos
 	return best
 
-func _nearest():
+func _nearest(d: float):
 	var best = null
-	var d := reach()
 	for e in _near(pos, d + 20.0):
 		var dd: float = e.pos.distance_to(pos) - KINDS[e.kind].r
 		if dd < d:
@@ -738,17 +760,37 @@ func _nearest():
 		best = boss.pos
 	return best
 
+## The basic attack: a plain hit with the weapon in hand. Nothing from the main skill applies to it.
+func _basic(dt: float) -> void:
+	basic_t -= dt
+	basic_age += dt
+	if basic_t > 0.0:
+		return
+	var target = _nearest(reach(weapon.range))
+	if target == null:
+		return
+	basic_t = weapon.rate / _haste()
+	basic_age = 0.0
+	basic_dir = (target - pos).normalized()
+	if weapon.arc > 0.0:
+		_swing(basic_dir, weapon)
+	else:
+		_volley(basic_dir, 1, 0.13, weapon.mult, 0.8, weapon_id == "fire", weapon.tags)
+	sfx(BASIC_SOUND[weapon_id])
+
+const BASIC_SOUND := {"sword": "swing1", "axe": "axe", "fists": "punch", "bow": "bow", "fire": "fire"}
+
 func _attack(dt: float) -> void:
 	attack_t -= dt
 	if echo_t > 0.0:
 		echo_t -= dt
 		if echo_t <= 0.0:
-			var again = _nearest()
+			var again = _nearest(reach())
 			if again != null:
 				_use_main(again, 0.45)
 	if attack_t > 0.0:
 		return
-	var target = _nearest()
+	var target = _nearest(reach())
 	if target == null:
 		return
 	attack_t = attack_time()
@@ -761,16 +803,8 @@ func _attack(dt: float) -> void:
 	var strong := combo >= wave_hits()
 	if strong:
 		combo = 0
-	var weapon := Data.ATTACKS.has(main_id)
-	_use_main(target, k * (2.0 if strong and not weapon else 1.0))
-	if strong:
-		for i in (2 if has("oath") else 1):
-			if weapon:
-				by_main = true
-				_special(aim_dir, i)
-				by_main = false
-			elif i == 1:
-				_use_main(target, k * 2.0)
+	for i in (2 if strong and has("oath") else 1):
+		_use_main(target, k * (2.0 if strong else 1.0))
 	if sup("echo"):
 		echo_t = 0.16
 	if uses % 6 == 0:
@@ -800,8 +834,10 @@ func _use_main(target: Vector2, k: float) -> void:
 	var aim: Vector2 = (target - pos).normalized()
 	var mult: float = atk.mult
 	match main_id:
-		"bow", "fire":
-			_volley(aim, 1, 0.13, mult, 1.0, main_id == "fire", atk.tags)
+		"barrage":
+			_volley(aim, 3, 0.12, mult, 1.0, false, atk.tags)
+		"fireball":
+			_volley(aim, 1, 0.13, mult, 1.0 if k < 2.0 else 1.5, true, atk.tags)
 		"storm":
 			for i in 6:
 				_volley(aim.rotated(TAU * i / 6.0), 1, 0.16, mult, 1.0, false, atk.tags)
@@ -847,40 +883,34 @@ func _use_main(target: Vector2, k: float) -> void:
 				_raise("totem", pos + aim * 70.0, 9.0)
 				sfx("raise")
 		_:
-			_swing(aim, mult)
+			var hit := atk.duplicate()
+			hit.range *= 1.0 if k < 2.0 else 1.3
+			_swing(aim, hit)
 	if SOUND_MAIN.has(main_id):
 		sfx(SOUND_MAIN[main_id])
 	by_main = false
 	cast_k = 1.0
 
-const SOUND_MAIN := {"flicker": "swing1", "lance": "zap", "orb": "ice", "throw": "axe", "rain": "swing2", "sword": "swing1", "axe": "axe", "fists": "punch", "bow": "bow", "fire": "fire", "storm": "bow", "chain": "zap", "meteor": "cast", "star": "cast", "snare": "swing2"}
+const SOUND_MAIN := {"flicker": "swing1", "lance": "zap", "orb": "ice", "throw": "axe", "rain": "swing2", "cleave": "axe", "palm": "punch", "barrage": "bow", "fireball": "fire", "storm": "bow", "chain": "zap", "meteor": "cast", "star": "cast", "snare": "swing2"}
 
 func _crowd(target: Vector2) -> Vector2:
 	var best = _best_cluster(reach())
 	return best if best != null else target
 
-func _swing(aim: Vector2, mult: float) -> void:
-	var rr := reach() * area()
+## A melee hit with the numbers of the main skill or of the weapon.
+func _swing(aim: Vector2, with: Dictionary) -> void:
+	var rr := reach(with.range) * area()
 	for e in _near(pos, rr + 20.0):
 		var to: Vector2 = e.pos - pos
-		if to.length() < rr + KINDS[e.kind].r and absf(aim.angle_to(to)) < atk.arc:
-			_hurt(e, power(mult, atk.tags), to.normalized() * 90.0)
+		if to.length() < rr + KINDS[e.kind].r and absf(aim.angle_to(to)) < with.arc:
+			_hurt(e, power(with.mult, with.tags), to.normalized() * 90.0)
 	if boss and boss.pos.distance_to(pos) < rr + boss.r:
-		_hurt_boss(power(mult, atk.tags))
-	_fx("spin" if atk.arc > PI else "slash", pos, rr, 0.18, aim.angle())
-	if sup("spirit"):
-		_volley(aim, 1, 0.2, mult * 0.5, 1.5, false, atk.tags + ["proj"])
-
-func _special(aim: Vector2, nth: int) -> void:
-	match attack_id:
-		"fire":
-			_volley(aim.rotated(0.35 * nth), 1, 0.13, atk.mult * 2.2, 1.7, true, atk.tags)
-		"bow":
-			_volley(aim.rotated(PI * nth), 5, 0.16, atk.mult, 1.0, false, atk.tags)
-		_:
-			var r := reach() * (1.6 + 0.5 * nth) * area()
-			_area(pos, r, power(atk.mult * 1.5, atk.tags), 220.0)
-			_fx("wave", pos, r, 0.35)
+		_hurt_boss(power(with.mult, with.tags))
+	_fx("spin" if with.arc > PI else "slash", pos, rr, 0.18, aim.angle())
+	# Basic swings look paler, so the main skill stands out.
+	fx[-1].look = with.tags[1] if by_main else "basic"
+	if by_main and sup("spirit"):
+		_volley(aim, 1, 0.2, with.mult * 0.5, 1.5, false, with.tags + ["proj"])
 
 ## Fires projectiles in a fan. Fiery ones explode. Supports and bonuses to projectiles are applied here.
 func _volley(aim: Vector2, n: int, spread: float, mult: float, size: float, fiery: bool, tags: Array, from := Vector2.INF) -> void:
@@ -996,7 +1026,7 @@ func _skills(dt: float) -> void:
 		flick_t -= dt
 		if flick_t <= 0.0:
 			flick_t = 0.13
-			flick_n = flick_n - 1 if _flicker(420.0, 1.9, ["skill", "phys"]) else 0
+			flick_n = flick_n - 1 if _flicker(420.0, 1.9, ["attack", "phys"]) else 0
 			sfx("swing1")
 	if cyclone_t > 0.0:
 		by_main = main_id == "cyclone"

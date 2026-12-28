@@ -16,7 +16,7 @@ var hud
 var audio
 var unlocked := 1
 var hero := "monk"
-var builds := {} # hero id -> {main, supports, move, second, passives, tree}
+var builds := {} # hero id -> {weapon, main, supports, move, second, passives, tree}
 var xp := 0      # shared by all heroes, gives points for the tree
 var gained := 0
 var owned: Array = []
@@ -59,11 +59,17 @@ func _ready() -> void:
 
 ## Repairs a saved build, so later updates may rename or remove skills and nodes safely.
 ## Builds from before v0.5 had an attack and three skills: they become main, movement and second skill.
+## Before v0.7 a weapon could be the main skill: it becomes the weapon, and the main skill closest to it takes its place.
+const FROM_WEAPON := {"sword": "cleave", "axe": "cleave", "fists": "palm", "bow": "barrage", "fire": "fireball"}
 func _checked(id: String, b: Dictionary) -> Dictionary:
 	var h: Dictionary = Data.HEROES[id].build
 	var old: Array = b.get("skills", [])
 	var out: Dictionary = h.duplicate(true)
 	out.main = b.get("main", b.get("attack", h.main))
+	out.weapon = b.get("weapon", out.main if Data.WEAPONS.has(out.main) else h.weapon)
+	if not Data.WEAPONS.has(out.weapon):
+		out.weapon = h.weapon
+	out.main = FROM_WEAPON.get(out.main, out.main)
 	if not Data.mains().has(out.main):
 		out.main = h.main
 	for part in [["move", Data.moves()], ["second", Data.seconds(out.main)]]:
@@ -115,7 +121,7 @@ func toggle_node(id: String) -> void:
 		audio.play("equip")
 	save()
 
-## Slots: 0 main skill, 1 to 4 supports, 5 movement, 6 second skill, 7 and 8 passive skills.
+## Slots: 0 main skill, 1 to 4 supports, 5 movement, 6 second skill, 7 and 8 passive skills, 9 weapon.
 ## Picking something that already sits in a sister slot swaps the two.
 func equip(slot: int, id: String) -> void:
 	var b := build()
@@ -128,6 +134,8 @@ func equip(slot: int, id: String) -> void:
 			b.move = id
 		6:
 			b.second = id
+		9:
+			b.weapon = id
 		_:
 			var list: Array = b.supports if slot < 5 else b.passives
 			var at := slot - 1 if slot < 5 else slot - 7

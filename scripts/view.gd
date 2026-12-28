@@ -57,6 +57,7 @@ var step_dust := 0.0
 var focus := Vector3.ZERO
 var zoom := 1.0
 var last_age := 9.0
+var last_basic := 9.0
 var last_cd := 0.0
 var last_dash := 0.0
 var blows := 0
@@ -270,7 +271,7 @@ func show_sim(new_sim) -> void:
 	sim = new_sim
 	_forget()
 	_lay_out()
-	_hero(sim.hero_id, sim.attack_id)
+	_hero(sim.hero_id, sim.weapon_id)
 	focus = at(sim.pos)
 	if boss_node == null:
 		boss_node = Actor.new()
@@ -291,6 +292,7 @@ func _forget() -> void:
 	end_age = 0.0
 	zoom = 1.0
 	last_age = 9.0
+	last_basic = 9.0
 	last_cd = 0.0
 	last_dash = 0.0
 
@@ -378,20 +380,22 @@ func _step_bits(dt: float) -> void:
 			b.v = Vector3(b.v.x * 0.4, -b.v.y * 0.3, b.v.z * 0.4)
 	bits = bits.filter(func(b): return b.t < b.life)
 
-## Animations for each way of attacking: name, part of the clip, and the least time it takes.
-func _swing_now() -> void:
+## Animations for each weapon and main skill: name, part of the clip, and the least time it takes.
+func _swing_now(what: String, seconds: float) -> void:
 	var a := hero_node
 	var whole: bool = sim.still_t > 0.05
-	var time: float = clampf(sim.attack_time() * 0.95, 0.16, 0.55)
+	var time: float = clampf(seconds * 0.95, 0.16, 0.55)
 	blows += 1
-	match sim.main_id:
+	match what:
 		"sword":
 			a.swing(a.clip(["1H_Melee_Attack_Slice_Diagonal", "1H_Melee_Attack_Slice_Horizontal", "1H_Melee_Attack_Chop"][blows % 3], 0.28, 0.85), time, whole)
 		"axe":
+			a.swing(a.clip("2H_Melee_Attack_Slice", 0.2, 0.8), time, whole)
+		"cleave":
 			a.act(a.clip("2H_Melee_Attack_Spinning"), minf(0.45, time))
-		"fists":
+		"fists", "palm":
 			a.swing(a.clip(["Unarmed_Melee_Attack_Punch_A", "Unarmed_Melee_Attack_Kick", "Unarmed_Melee_Attack_Punch_B"][blows % 3], 0.22, 0.7), time, whole)
-		"bow":
+		"bow", "barrage":
 			a.swing(a.clip("2H_Ranged_Shoot", 0.1, 0.8), time, whole)
 		"flicker":
 			a.act(a.clip(["1H_Melee_Attack_Slice_Horizontal", "1H_Melee_Attack_Stab", "1H_Melee_Attack_Slice_Diagonal"][blows % 3], 0.3, 0.75), 0.2)
@@ -414,8 +418,11 @@ func _step_hero(dt: float) -> void:
 			a.act(a.clip(["1H_Melee_Attack_Slice_Horizontal", "1H_Melee_Attack_Stab"][blows % 2], 0.3, 0.75), 0.13)
 			blows += 1
 		else:
-			_swing_now()
+			_swing_now(sim.main_id, sim.attack_time())
+	elif sim.basic_age < last_basic and sim.attack_age > 0.22 and not dead:
+		_swing_now(sim.weapon_id, sim.weapon.rate)
 	last_age = sim.attack_age
+	last_basic = sim.basic_age
 	if sim.dash_t > last_dash:
 		a.act(a.clip("Jump_Full_Short", 0.25, 0.9) if sim.dash_kind == "leap" else a.clip("Dodge_Forward"), 0.34 if sim.dash_kind == "leap" else 0.26)
 	last_dash = sim.dash_t
@@ -426,6 +433,8 @@ func _step_hero(dt: float) -> void:
 				a.act(a.clip("2H_Melee_Attack_Chop", 0.3, 0.8), 0.45)
 			"rage", "ward":
 				a.act(a.clip("Cheer", 0.0, 0.6), 0.5)
+			"cleave":
+				a.act(a.clip("2H_Melee_Attack_Spinning"), 0.4)
 			"throw":
 				a.act(a.clip("Throw", 0.25, 0.8), 0.35)
 			"flicker", "cyclone":
@@ -437,6 +446,8 @@ func _step_hero(dt: float) -> void:
 	var look: Vector2 = sim.facing
 	if sim.attack_age < 0.28 and sim.dash_t <= 0.0:
 		look = sim.aim_dir
+	elif sim.basic_age < 0.28 and sim.dash_t <= 0.0:
+		look = sim.basic_dir
 	# Legs step sideways or back when the hero runs one way and strikes another.
 	if running:
 		var off := absf(look.angle_to(sim.facing))
@@ -986,10 +997,23 @@ func _draw_effect(f: Dictionary, here: Vector3, chest: Vector3) -> void:
 			var side := -1.0 if blows % 2 == 0 else 1.0
 			var head: float = f.ang + side * lerpf(-1.3, 1.35, minf(1.0, k * 1.8))
 			var lean := Vector3(cos(f.ang), 0, sin(f.ang)) * 0.28 * side
+			var look: String = f.get("look", "phys")
+			if look == "basic":
+				_arc(chest, r, head, 2.0, 0.3, Color(0.85, 0.85, 0.9, fade * 0.7), side, Vector3.UP + lean, fposmod(f.pos.x, 1.0))
+				return
+			if look == "light":
+				_arc(chest, r, head, 2.7, 0.55, Color(0.62, 0.74, 1.0, fade * 1.3), side, Vector3.UP + lean, fposmod(f.pos.x, 1.0))
+				var ahead := Vector3(cos(f.ang), 0, sin(f.ang))
+				for i in 3:
+					_bolt(chest, chest + ahead.rotated(Vector3.UP, (i - 1) * 0.55) * r, fade, 0.12, false)
+				return
 			_arc(chest, r, head, 2.7, 0.55, Color(1.0, 0.9, 0.7, fade * 1.2), side, Vector3.UP + lean, fposmod(f.pos.x, 1.0))
 			_arc(chest, r * 0.8, head - side * 0.12, 1.8, 0.25, Color(0.6, 0.75, 1.0, fade * 0.7), side, Vector3.UP + lean, 0.4)
 		"spin":
 			var head: float = f.ang + TAU * k * 1.1
+			if f.get("look", "") == "basic":
+				_arc(p + Vector3(0, 0.9, 0), r, head, 3.0, 0.25, Color(0.85, 0.85, 0.9, fade * 0.7), 1.0, Vector3(0.1, 1, 0.08), 0.1)
+				return
 			_arc(p + Vector3(0, 0.9, 0), r, head, 4.6, 0.4, Color(1.0, 0.72, 0.45, fade * 1.25), 1.0, Vector3(0.1, 1, 0.08), 0.1)
 			_arc(p + Vector3(0, 0.7, 0), r * 0.75, head - 0.5, 3.4, 0.3, Color(1.0, 0.5, 0.3, fade * 0.8), 1.0, Vector3(-0.08, 1, 0.1), 0.6)
 		"flick":

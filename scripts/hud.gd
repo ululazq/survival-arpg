@@ -11,7 +11,8 @@ const SLOTS := [
 	{"key": KEY_J, "at": Vector2(-315, -115), "r": 60.0},
 ]
 ## Build slots, numbered as in main.gd.
-const SLOT_NAMES := ["Main", "Support", "Support", "Support", "Support", "Movement", "Second", "Passive", "Passive"]
+const SLOT_NAMES := ["Main skill, works by itself", "", "", "", "", "Movement skill, with a button", "Second skill, with a button", "Passive skill", "Passive skill", "Weapon, for the basic attack only"]
+const SlotArt = preload("res://scripts/slot_art.gd")
 const NEEDS := {"proj": "a projectile skill", "area": "an area skill", "melee": "a melee skill", "minion": "a minion skill", "use": "a skill that is used in single casts"}
 const STICK := 85.0
 
@@ -181,11 +182,19 @@ func _picture(parent: Node, art: Texture2D, px: Vector2, tint := Color.WHITE) ->
 	return t
 
 ## Button with an icon on the left and up to two lines of text.
-func _line(parent: Node, art: String, head: String, sub: String, box: Vector2, chosen: bool, action: Callable) -> Button:
+func _line(parent: Node, art: String, head: String, sub: String, box: Vector2, chosen: bool, action: Callable, kind := "") -> Button:
 	var b := _button(parent, "", action, box, false, chosen)
 	var r := _row(b, 14)
 	r.set_anchors_and_offsets_preset(PRESET_FULL_RECT, PRESET_MODE_MINSIZE, 10)
-	_picture(r, _icon(art), Vector2(44, 44), Look.CANDLE if chosen else Look.BONE)
+	if kind != "":
+		var frame := SlotArt.new()
+		frame.kind = kind
+		frame.icon = _icon(art)
+		frame.rim = Look.CANDLE
+		frame.custom_minimum_size = Vector2(66, 66)
+		r.add_child(frame)
+	else:
+		_picture(r, _icon(art), Vector2(44, 44), Look.CANDLE if chosen else Look.BONE)
 	var t := _col(r, -4)
 	t.alignment = BoxContainer.ALIGNMENT_CENTER
 	t.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -194,23 +203,43 @@ func _line(parent: Node, art: String, head: String, sub: String, box: Vector2, c
 		_label(t, sub, 19, Look.ASH).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return b
 
-## Button with an icon above a short name.
-func _tile(parent: Node, art: String, text: String, box: Vector2, chosen: bool, action: Callable, tint := Look.BONE) -> Button:
+## Button with a framed icon above a short name. The frame shows what the piece is.
+func _tile(parent: Node, art: String, text: String, box: Vector2, chosen: bool, action: Callable, tint := Look.BONE, kind := "skill", caption := "") -> Button:
 	var b := _button(parent, "", action, box, false, chosen)
-	var c := _col(b, 2)
-	c.set_anchors_and_offsets_preset(PRESET_FULL_RECT, PRESET_MODE_MINSIZE, 7)
-	_picture(c, _icon(art), Vector2(38, 38), Look.CANDLE if chosen else tint).size_flags_vertical = SIZE_EXPAND_FILL
-	var l := _label(c, text, 18, Look.BONE if tint == Look.BONE else Look.ASH)
+	if kind == "support":
+		Look.bare(b)
+	var c := _col(b, 0)
+	c.set_anchors_and_offsets_preset(PRESET_FULL_RECT, PRESET_MODE_MINSIZE, 4)
+	if caption != "":
+		_label(c, caption, 17, Look.ASH).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var frame := SlotArt.new()
+	frame.kind = kind
+	frame.icon = _icon(art)
+	frame.tint = Look.CANDLE if chosen else tint
+	frame.rim = Look.CANDLE if chosen or kind == "main" else (Look.CHAIN if tint == Look.BONE else Look.SEAM)
+	frame.size_flags_vertical = SIZE_EXPAND_FILL
+	frame.custom_minimum_size.y = 46
+	c.add_child(frame)
+	b.set_meta("frame", frame)
+	var l := _label(c, text, 18, Look.CANDLE if chosen and kind == "support" else (Look.BONE if tint == Look.BONE else Look.ASH))
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return b
 
+func _kind_of(i: int) -> String:
+	match i:
+		0: return "main"
+		5, 6: return "skill"
+		7, 8: return "passive"
+		9: return "weapon"
+	return "support"
+
 ## One slot of the build. A support that does nothing with the main skill is dimmed.
-func _slot_tile(parent: Node, i: int, box: Vector2, chosen: bool) -> Button:
+func _slot_tile(parent: Node, i: int, box: Vector2, chosen: bool, caption := "") -> Button:
 	var id := _equipped_in(i)
 	var b := _tile(parent, id, _pool(i)[id].name, box, chosen, func():
 		slot = i
-		show_skills(), Look.BONE if _fits(i, id) else Look.SEAM)
+		show_skills(), Look.BONE if _fits(i, id) else Look.SEAM, _kind_of(i), caption)
 	b.size_flags_horizontal = SIZE_EXPAND_FILL
 	return b
 
@@ -223,14 +252,13 @@ func _heading(parent: Node, text: String, leave: Callable) -> HBoxContainer:
 	_label(r, text, 46, Look.BONE, Look.title).size_flags_horizontal = SIZE_EXPAND_FILL
 	return r
 
-## Heroes who use a spell as their main skill keep their own weapon in hand.
 func _held(id: String) -> String:
-	return main.builds[id].main if Data.ATTACKS.has(main.builds[id].main) else Data.HEROES[id].weapon
+	return main.builds[id].weapon
 
 func _portrait(id: String) -> AtlasTexture:
 	var a := AtlasTexture.new()
 	a.atlas = portraits
-	a.region = Rect2(Data.ATTACKS.keys().find(_held(id)) * 192, Data.HEROES.keys().find(id) * 192, 192, 192)
+	a.region = Rect2(Data.WEAPONS.keys().find(_held(id)) * 192, Data.HEROES.keys().find(id) * 192, 192, 192)
 	return a
 
 func _equipped_in(i: int) -> String:
@@ -240,6 +268,7 @@ func _equipped_in(i: int) -> String:
 		5: return b.move
 		6: return b.second
 		7, 8: return b.passives[i - 7]
+		9: return b.weapon
 	return b.supports[i - 1]
 
 func _pool(i: int) -> Dictionary:
@@ -248,6 +277,7 @@ func _pool(i: int) -> Dictionary:
 		5: return Data.moves()
 		6: return Data.seconds(main.build().main)
 		7, 8: return Data.PASSIVES
+		9: return Data.WEAPONS
 	return Data.SUPPORTS
 
 # --- menus -------------------------------------------------------------------
@@ -280,16 +310,28 @@ func show_title() -> void:
 		p.set_anchors_and_offsets_preset(PRESET_FULL_RECT, PRESET_MODE_MINSIZE, 4)
 
 	var right := _col(sides, 9)
-	right.custom_minimum_size.x = 440
+	right.custom_minimum_size.x = 476
 	right.alignment = BoxContainer.ALIGNMENT_CENTER
+	# One stone holds the main skill and, hanging from it on a chain, the supports that change it.
+	var stone := PanelContainer.new()
+	stone.add_theme_stylebox_override("panel", Look.slab(Color("1b1d24"), Look.EDGE, 5, 1))
+	stone.get_theme_stylebox("panel").set_content_margin_all(5)
+	right.add_child(stone)
+	var linked := _col(stone, 4)
 	var first: Dictionary = Data.main_info(main.build().main)
-	_line(right, main.build().main, first.name, "Main skill, works by itself", Vector2(440, 88), true, func():
+	var lead := _line(linked, main.build().main, first.name, "Main skill, works by itself", Vector2(460, 88), true, func():
 		slot = 0
-		show_skills())
-	for group in [[1, 2, 3, 4], [5, 6, 7, 8]]:
-		var r := _row(right, 8)
-		for i in group:
-			_slot_tile(r, i, Vector2(104, 100), false)
+		show_skills(), "main")
+	lead.size_flags_horizontal = SIZE_EXPAND_FILL
+	var chain := _row(linked, 6)
+	for i in [1, 2, 3, 4]:
+		var part := _slot_tile(chain, i, Vector2(108, 100), false)
+		part.get_meta("frame").chain_up = true
+		part.get_meta("frame").chain_left = i > 1
+		part.get_meta("frame").chain_right = i < 4
+	var others := _row(right, 8)
+	for part in [[9, "Weapon"], [5, "Move"], [6, "Second"], [7, "Passive"], [8, "Passive"]]:
+		_slot_tile(others, part[0], Vector2(88, 118), false, part[1])
 	var more := _row(right, 9)
 	var points: int = main.points_left()
 	_button(more, "Tree, %d to spend" % points if points > 0 else "Tree", show_tree, Vector2(214, 68), false, points > 0, "open").size_flags_horizontal = SIZE_EXPAND_FILL
@@ -315,20 +357,23 @@ func show_skills() -> void:
 	var page := _col(_open(show_title), 12)
 	# The whole build stays in view on top, in the order it works: main skill, its supports, then the rest.
 	var top := _row(page, 8)
-	_button(top, "Back", show_title, Vector2(110, 104))
-	for i in 9:
-		var part := _slot_tile(top, i, Vector2(104, 104), i == slot)
-		part.tooltip_text = SLOT_NAMES[i]
-		if i in [0, 4, 6]:
+	_button(top, "Back", show_title, Vector2(92, 104))
+	for i in [9, 0, 1, 2, 3, 4, 5, 6, 7, 8]:
+		if i in [0, 5, 7]:
 			var gap := Control.new()
 			gap.custom_minimum_size.x = 6
 			top.add_child(gap)
+		var part := _slot_tile(top, i, Vector2(92, 104), i == slot)
+		part.tooltip_text = SLOT_NAMES[i]
+		if i < 5:
+			part.get_meta("frame").chain_left = i > 0
+			part.get_meta("frame").chain_right = i < 4
 	var pool := _pool(slot)
 	var now := _equipped_in(slot)
 	var info: Dictionary = pool[now]
 	var heading := _row(page, 16)
 	_label(heading, info.name, 36, Look.CANDLE, Look.title)
-	var role := _label(heading, SLOT_NAMES[slot] + " skill" if slot in [0, 5, 6, 7, 8] else "Support for %s" % Data.main_info(main.build().main).name, 21, Look.ASH)
+	var role := _label(heading, SLOT_NAMES[slot] if _kind_of(slot) != "support" else "Support, changes only %s" % Data.main_info(main.build().main).name, 21, Look.ASH)
 	role.size_flags_vertical = SIZE_SHRINK_CENTER
 	var text: String = info.text
 	if info.has("cd"):
@@ -346,7 +391,7 @@ func show_skills() -> void:
 	for id in ids:
 		var b := _tile(grid, id, pool[id].name, Vector2(122, 122), id == now, func():
 			main.equip(slot, id)
-			show_skills(), Look.BONE if _fits(slot, id) else Look.SEAM)
+			show_skills(), Look.BONE if _fits(slot, id) else Look.SEAM, "skill" if slot == 0 else _kind_of(slot))
 		b.size_flags_horizontal = SIZE_EXPAND_FILL
 		if id == now:
 			b.grab_focus()

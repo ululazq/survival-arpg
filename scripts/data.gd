@@ -2,50 +2,50 @@ extends RefCounted
 ## Heroes, upgrades and unique items. The rules that use them are in sim.gd.
 
 ## Freedom rule: a hero only brings a trait, base stats and a start on the tree.
-## A build is one main skill that works by itself, four supports linked to it, a movement skill,
-## a second skill and two passive skills. Any hero can use any of them and reach any tree node.
+## A build is a weapon for the basic attack, one main skill that works by itself with four supports linked to it,
+## a movement skill, a second skill and two passive skills. Any hero can use any of them and reach any tree node.
 const HEROES := {
-	"reaver": {"name": "Bloodreaver", "sector": 0, "hp": 140.0, "speed": 200.0, "weapon": "axe",
-		"build": {"main": "axe", "supports": ["heavy", "leech", "cull", "onkill"], "move": "leap", "second": "quake", "passives": ["thirst", "hunter"]},
+	"reaver": {"name": "Bloodreaver", "sector": 0, "hp": 140.0, "speed": 200.0,
+		"build": {"weapon": "axe", "main": "cleave", "supports": ["heavy", "leech", "cull", "onkill"], "move": "leap", "second": "quake", "passives": ["thirst", "hunter"]},
 		"text": "Up to 60% more damage and 30% speed as HP drops."},
-	"dancer": {"name": "Blade Dancer", "sector": 1, "hp": 115.0, "speed": 210.0, "weapon": "sword",
-		"build": {"main": "sword", "supports": ["swift", "crits", "critd", "oncrit"], "move": "dash", "second": "blades", "passives": ["echoing", "stone"]},
+	"dancer": {"name": "Blade Dancer", "sector": 1, "hp": 115.0, "speed": 210.0,
+		"build": {"weapon": "sword", "main": "flicker", "supports": ["swift", "crits", "critd", "oncrit"], "move": "dash", "second": "blades", "passives": ["echoing", "stone"]},
 		"text": "Pressing a skill makes your next main hit deal triple damage."},
-	"monk": {"name": "Iron Palm", "sector": 2, "hp": 125.0, "speed": 215.0, "weapon": "fists",
-		"build": {"main": "fists", "supports": ["swift", "echo", "shock", "rhythm"], "move": "roll", "second": "star", "passives": ["echoing", "venom"]},
+	"monk": {"name": "Iron Palm", "sector": 2, "hp": 125.0, "speed": 215.0,
+		"build": {"weapon": "fists", "main": "palm", "supports": ["swift", "echo", "shock", "rhythm"], "move": "roll", "second": "star", "passives": ["echoing", "venom"]},
 		"text": "The main skill has a 15% chance to add a palm strike. Every 10th use always does."},
-	"sniper": {"name": "Far Eye", "sector": 3, "hp": 100.0, "speed": 212.0, "weapon": "bow",
-		"build": {"main": "bow", "supports": ["faster", "multi", "pierce", "crits"], "move": "roll", "second": "snare", "passives": ["venom", "chill"]},
+	"sniper": {"name": "Far Eye", "sector": 3, "hp": 100.0, "speed": 212.0,
+		"build": {"weapon": "bow", "main": "barrage", "supports": ["faster", "multi", "pierce", "crits"], "move": "roll", "second": "snare", "passives": ["venom", "chill"]},
 		"text": "Up to 60% more damage the farther the target is."},
-	"sage": {"name": "Cinder Sage", "sector": 4, "hp": 105.0, "speed": 205.0, "weapon": "fire",
-		"build": {"main": "fire", "supports": ["slower", "wider", "ignite", "onmove"], "move": "blink", "second": "nova", "passives": ["trail", "crown"]},
+	"sage": {"name": "Cinder Sage", "sector": 4, "hp": 105.0, "speed": 205.0,
+		"build": {"weapon": "fire", "main": "fireball", "supports": ["slower", "wider", "ignite", "onmove"], "move": "blink", "second": "nova", "passives": ["trail", "crown"]},
 		"text": "Every hit burns for 45% of its damage over 3 seconds."},
-	"oath": {"name": "Oathguard", "sector": 5, "hp": 145.0, "speed": 198.0, "weapon": "sword",
-		"build": {"main": "sword", "supports": ["spirit", "heavy", "frost", "onhurt"], "move": "dash", "second": "ward", "passives": ["stone", "crown"]},
+	"oath": {"name": "Oathguard", "sector": 5, "hp": 145.0, "speed": 198.0,
+		"build": {"weapon": "sword", "main": "lance", "supports": ["wider", "heavy", "frost", "onhurt"], "move": "dash", "second": "ward", "passives": ["stone", "crown"]},
 		"text": "Take 20% less damage. Being hit releases a shockwave."},
-	"binder": {"name": "Gravebinder", "sector": 6, "hp": 110.0, "speed": 205.0, "weapon": "fire",
-		"build": {"main": "skeletons", "supports": ["swarm", "frenzy", "ignite", "leech"], "move": "blink", "second": "golem", "passives": ["grave", "wisp"]},
+	"binder": {"name": "Gravebinder", "sector": 6, "hp": 110.0, "speed": 205.0,
+		"build": {"weapon": "fire", "main": "skeletons", "supports": ["swarm", "frenzy", "ignite", "leech"], "move": "blink", "second": "golem", "passives": ["grave", "wisp"]},
 		"text": "Minions deal 25% more damage, and you keep one more skeleton."},
 }
 
 const BASE_DAMAGE := 14.0
-## Main skills that swing or shoot a weapon. arc > 0 is melee (half angle in radians), otherwise it fires projectiles.
-## "kinds" decide which supports work with it.
-const ATTACKS := {
-	"sword": {"name": "Sword", "mult": 1.0, "rate": 0.55, "range": 130.0, "arc": 1.15, "kinds": ["melee", "area", "use"], "tags": ["attack", "phys"],
-		"text": "Wide cuts. Every 5th hit sends out a shockwave."},
-	"axe": {"name": "Great Axe", "mult": 1.5, "rate": 0.95, "range": 125.0, "arc": 4.0, "kinds": ["melee", "area", "use"], "tags": ["attack", "phys"],
-		"text": "Slow swings that hit all around. Every 5th sends out a shockwave."},
-	"fists": {"name": "Fists", "mult": 0.62, "rate": 0.29, "range": 108.0, "arc": 1.3, "kinds": ["melee", "area", "use"], "tags": ["attack", "phys"],
-		"text": "Very fast and short. Best with effects that trigger on attack."},
-	"bow": {"name": "Crossbow", "mult": 0.75, "rate": 0.43, "range": 390.0, "arc": 0.0, "kinds": ["proj", "use"], "tags": ["attack", "phys", "proj"],
-		"text": "Quick bolts. Every 5th shot becomes a fan."},
-	"fire": {"name": "Fire Staff", "mult": 1.15, "rate": 0.64, "range": 360.0, "arc": 0.0, "kinds": ["proj", "area", "use"], "tags": ["attack", "fire", "proj"],
-		"text": "Exploding fireballs. Every 5th is huge."},
+## The weapon only decides the basic attack, which fills the time between skills. Supports never touch it.
+## arc > 0 is melee (half angle in radians), otherwise it fires projectiles.
+const WEAPONS := {
+	"sword": {"name": "Sword", "mult": 0.5, "rate": 0.6, "range": 130.0, "arc": 1.15, "tags": ["attack", "phys"], "text": "Wide cuts in front of you. Physical."},
+	"axe": {"name": "Great Axe", "mult": 0.72, "rate": 1.05, "range": 125.0, "arc": 4.0, "tags": ["attack", "phys"], "text": "Slow swings that hit all around you. Physical."},
+	"fists": {"name": "Fists", "mult": 0.32, "rate": 0.32, "range": 108.0, "arc": 1.3, "tags": ["attack", "phys"], "text": "Very fast and short. Physical."},
+	"bow": {"name": "Crossbow", "mult": 0.42, "rate": 0.48, "range": 390.0, "arc": 0.0, "tags": ["attack", "phys", "proj"], "text": "Quick bolts from far away. Physical projectile."},
+	"fire": {"name": "Fire Staff", "mult": 0.55, "rate": 0.75, "range": 360.0, "arc": 0.0, "tags": ["attack", "fire", "proj"], "text": "Small fireballs that explode. Fire projectile."},
 }
 
-## Spells and minions as a main skill: weaker per use than from a button, but they never stop.
-const SPELLS := {
+## Skills in the main slot: weaker per use than from a button, but they never stop.
+## "kinds" decide which supports work with them.
+const MAINS := {
+	"cleave": {"rate": 0.95, "mult": 1.5, "range": 135.0, "arc": 4.0, "kinds": ["melee", "area", "use"], "tags": ["attack", "phys"], "text": "One heavy swing hits everything around you. Physical attack, melee."},
+	"palm": {"rate": 0.42, "mult": 0.85, "range": 125.0, "arc": 1.3, "kinds": ["melee", "area", "use"], "tags": ["attack", "light"], "text": "Rapid palm strikes throw lightning into the enemies in front of you. Lightning attack, melee."},
+	"barrage": {"rate": 0.62, "mult": 0.55, "range": 390.0, "kinds": ["proj", "use"], "tags": ["attack", "phys", "proj"], "text": "Three arrows at once in a narrow fan. Physical attack, projectile."},
+	"fireball": {"rate": 0.72, "mult": 1.25, "range": 360.0, "kinds": ["proj", "area", "use"], "tags": ["skill", "fire", "proj"], "text": "A ball of fire that explodes where it hits. Fire projectile."},
 	"meteor": {"rate": 1.05, "mult": 2.1, "range": 400.0, "kinds": ["area", "use"], "tags": ["skill", "fire"], "text": "Calls small meteors on the thickest crowd. Fire."},
 	"star": {"rate": 0.8, "mult": 1.6, "range": 400.0, "kinds": ["area", "use"], "tags": ["skill", "light"], "text": "Stars keep falling on the thickest crowd. Lightning."},
 	"nova": {"rate": 0.95, "mult": 1.7, "range": 210.0, "kinds": ["area", "use"], "tags": ["skill", "cold"], "text": "Ice bursts around you and holds enemies for a moment. Cold."},
@@ -55,8 +55,8 @@ const SPELLS := {
 	"cyclone": {"rate": 0.3, "mult": 0.5, "range": 230.0, "kinds": ["area"], "tags": ["skill", "phys"], "text": "You spin whenever enemies are near. Physical."},
 	"blades": {"rate": 0.4, "mult": 0.55, "range": 260.0, "kinds": ["area"], "tags": ["skill", "phys"], "text": "Swords circle you whenever enemies are near. Physical."},
 	"snare": {"rate": 1.5, "mult": 0.42, "range": 380.0, "kinds": ["area", "use"], "tags": ["skill", "phys"], "text": "Drags crowds together and cuts them, over and over. Physical."},
-	"flicker": {"rate": 0.42, "mult": 1.0, "range": 330.0, "kinds": ["melee", "area", "use"], "tags": ["skill", "phys"], "text": "You vanish and strike beside a random enemy, again and again. Physical, melee."},
-	"throw": {"rate": 0.85, "mult": 1.25, "range": 330.0, "kinds": ["proj", "use"], "tags": ["skill", "phys", "proj"], "text": "A spinning axe cuts through everything and flies back. Physical projectile."},
+	"flicker": {"rate": 0.42, "mult": 1.0, "range": 330.0, "kinds": ["melee", "area", "use"], "tags": ["attack", "phys"], "text": "You vanish and strike beside a random enemy, again and again. Physical attack, melee."},
+	"throw": {"rate": 0.85, "mult": 1.25, "range": 330.0, "kinds": ["proj", "use"], "tags": ["attack", "phys", "proj"], "text": "A spinning axe cuts through everything and flies back. Physical attack, projectile."},
 	"orb": {"rate": 1.5, "mult": 0.85, "range": 330.0, "kinds": ["proj", "use"], "tags": ["skill", "cold", "proj"], "text": "A slow orb of ice throws shards in all directions. Cold projectile."},
 	"lance": {"rate": 1.0, "mult": 2.0, "range": 390.0, "kinds": ["area", "use"], "tags": ["skill", "fire"], "text": "A line of sunfire burns everything on it at once. Fire."},
 	"rain": {"rate": 0.75, "mult": 1.05, "range": 350.0, "kinds": ["area", "use"], "tags": ["skill", "phys"], "text": "Three swords fall on enemies near you. Physical."},
@@ -99,16 +99,14 @@ const SUPPORTS := {
 const MOVES := ["dash", "roll", "blink", "leap", "charge"]
 
 static func main_info(id: String) -> Dictionary:
-	if ATTACKS.has(id):
-		return ATTACKS[id]
-	var out: Dictionary = SPELLS[id].duplicate()
+	var out: Dictionary = MAINS[id].duplicate()
 	out.name = SKILLS[id].name
-	out.arc = 0.0
+	out.arc = out.get("arc", 0.0)
 	return out
 
 static func mains() -> Dictionary:
 	var out := {}
-	for id in ATTACKS.keys() + SPELLS.keys():
+	for id in MAINS:
 		out[id] = main_info(id)
 	return out
 
@@ -142,6 +140,10 @@ const SKILLS := {
 	"blink": {"name": "Blink", "cd": 4.0, "text": "Teleport forward through anything."},
 	"leap": {"name": "Leap", "cd": 5.0, "text": "Jump and crash down on enemies. Physical."},
 	"charge": {"name": "Charge", "cd": 4.5, "text": "Run through a crowd and throw it aside. Physical."},
+	"cleave": {"name": "Great Cleave", "cd": 5.0, "text": "A huge swing cuts everything around you. Physical attack."},
+	"palm": {"name": "Thunder Palm", "cd": 6.0, "text": "Three thunderclaps run ahead of you. Lightning."},
+	"barrage": {"name": "Barrage", "cd": 6.0, "text": "Nine arrows in a wide fan. Physical projectiles."},
+	"fireball": {"name": "Fireball", "cd": 6.0, "text": "One giant ball of fire. Fire projectile."},
 	"flicker": {"name": "Flicker Strike", "cd": 8.0, "text": "Vanish and strike 8 times beside random enemies. Physical."},
 	"throw": {"name": "Axe Throw", "cd": 6.0, "text": "Three spinning axes fly out and come back. Physical projectiles."},
 	"orb": {"name": "Frozen Orb", "cd": 8.0, "text": "A large orb of ice drifts ahead and throws shards. Cold projectile."},
@@ -181,15 +183,15 @@ const PASSIVES := {
 const BUILD_UPS := {
 	"dash": ["ghost"], "cyclone": ["drag"], "star": ["twin"], "nova": ["shatter"], "meteor": ["rain"], "snare": ["barbs"],
 	"leap": ["crush"], "rage": ["fury"], "quake": ["after"], "chain": ["fork"], "blades": ["more"], "skeletons": ["legion"], "golem": ["titan"], "totem": ["pair"],
-	"bow": ["pierce", "split"], "fire": ["wide", "split"], "storm": ["pierce"],
+	"barrage": ["pierce", "split"], "fireball": ["wide", "split"], "storm": ["pierce"],
 	"flicker": ["after_image"], "lance": ["prism"], "rain": ["hail"], "orb": ["split"], "throw": ["split"],
 }
 
 const SHARED_UPS := ["blade", "hands", "reach", "echo", "blood", "vital", "boots", "focus", "magnet"]
 const UPGRADES := {
 	"blade": {"name": "Heavy Blows", "text": "+20% damage", "max": 6},
-	"hands": {"name": "Quick Hands", "text": "Main skill used 12% faster", "max": 6},
-	"reach": {"name": "Long Reach", "text": "Main skill reaches 15% farther", "max": 4},
+	"hands": {"name": "Quick Hands", "text": "Main skill and basic attack 12% faster", "max": 6},
+	"reach": {"name": "Long Reach", "text": "Main skill and basic attack reach 15% farther", "max": 4},
 	"echo": {"name": "Echo", "text": "Every 5th use of the main skill is stronger. Needs 1 fewer use", "max": 3},
 	"blood": {"name": "Blood Price", "text": "Heal 1 HP every 4 kills", "max": 3},
 	"vital": {"name": "Iron Heart", "text": "+25 max HP, heal 40", "max": 5},
@@ -202,7 +204,7 @@ const UPGRADES := {
 	"wide": {"name": "Wildfire", "text": "Fireballs explode 30% wider", "max": 3},
 	"shatter": {"name": "Shatter", "text": "Frozen enemies take 60% more damage", "max": 1},
 	"rain": {"name": "Meteor Rain", "text": "Meteor brings 2 smaller ones", "max": 2},
-	"pierce": {"name": "Piercing Bolts", "text": "Bolts pass through 1 more enemy", "max": 3},
+	"pierce": {"name": "Piercing Bolts", "text": "Projectiles pass through 1 more enemy", "max": 3},
 	"split": {"name": "Split Shot", "text": "+1 projectile per shot", "max": 2},
 	"barbs": {"name": "Barbed Snare", "text": "Snare explodes when it ends", "max": 1},
 	"crush": {"name": "Crushing Leap", "text": "Leap landing deals double damage", "max": 1},
@@ -220,13 +222,13 @@ const UPGRADES := {
 
 const MAX_EQUIPPED := 2
 const UNIQUES := {
-	"tempo": {"name": "Widow's Tempo", "text": "Main skill used 40% faster, deal 20% less damage"},
+	"tempo": {"name": "Widow's Tempo", "text": "Main skill and basic attack 40% faster, deal 20% less damage"},
 	"glass": {"name": "Glass Crown", "text": "+60% damage, max HP is halved"},
 	"lantern": {"name": "Grave Lantern", "text": "Slain enemies have a 20% chance to explode"},
 	"debt": {"name": "Pilgrim's Debt", "text": "Your movement skill recharges twice as fast, your second skill 25% slower"},
 	"coil": {"name": "Stormcoil", "text": "The main skill has a 25% chance to strike 3 enemies with lightning"},
 	"breath": {"name": "Last Breath", "text": "Once per run, survive death with 40% HP and blast everything near"},
 	"oath": {"name": "Twin Oath", "text": "The strong 5th use of your main skill happens twice"},
-	"bonecrown": {"name": "Bone Crown", "text": "3 more skeletons, but weapon attacks deal 40% less"},
+	"bonecrown": {"name": "Bone Crown", "text": "3 more skeletons, but attacks deal 40% less"},
 	"still": {"name": "Still Heart", "text": "+80% damage while standing still, 15% less while moving"},
 }

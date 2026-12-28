@@ -33,6 +33,7 @@ func _init() -> void:
 			var b: Dictionary = h.build.duplicate(true)
 			b.tree = []
 			if free:
+				b.weapon = _any(Data.WEAPONS.keys())
 				b.main = _any(Data.mains().keys())
 				b.move = _any(Data.MOVES)
 				b.second = _any(Data.seconds(b.main).keys())
@@ -57,7 +58,7 @@ func _init() -> void:
 			bosses += int(sim.boss != null)
 			fails += int(not sim.state in ["won", "dead"])
 			print("%-9s map %d %s %-4s t=%.0f hp=%.0f lv=%d kills=%d boss=%.0f%% peak=%d slowest=%.1fms" % [
-				hero, map_level, ("free " if free else "base ") + b.main + " [" + "+".join(b.supports) + "] " + b.move + "+" + b.second + " " + "+".join(b.passives) + " " + "+".join(gear) + " " + "".join(Passives.keystones(b.tree)), sim.state, sim.time, sim.hp, sim.level, sim.kills,
+				hero, map_level, ("free " if free else "base ") + b.weapon + "/" + b.main + " [" + "+".join(b.supports) + "] " + b.move + "+" + b.second + " " + "+".join(b.passives) + " " + "+".join(gear) + " " + "".join(Passives.keystones(b.tree)), sim.state, sim.time, sim.hp, sim.level, sim.kills,
 				100.0 * sim.boss.hp / sim.boss.max_hp if sim.boss else -1.0, most, slow / 1000.0])
 	if Main.points_for(499) != 0 or Main.points_for(500) != 1 or Main.points_for(1100) != 2 or Main.reward(100, true, 1) != 900:
 		printerr("SCRIPT ERROR: XP or point maths changed")
@@ -70,7 +71,7 @@ func _init() -> void:
 func _check_old_builds() -> void:
 	var m = Main.new()
 	var b: Dictionary = m._checked("sniper", {"attack": "bow", "skills": ["roll", "storm", "snare"], "passives": ["venom", "wisp"], "tree": []})
-	if b.main != "bow" or b.move != "roll" or b.second != "storm" or b.passives != ["venom", "wisp"] or b.supports.size() != 4:
+	if b.weapon != "bow" or b.main != "barrage" or b.move != "roll" or b.second != "storm" or b.passives != ["venom", "wisp"] or b.supports.size() != 4:
 		printerr("SCRIPT ERROR: old build not converted ", b)
 	b = m._checked("sage", {"attack": "gone", "skills": ["meteor", "nova", "star"], "main": "meteor", "second": "meteor"})
 	if b.main != "meteor" or b.second == "meteor" or not b.move in Data.MOVES:
@@ -79,14 +80,14 @@ func _check_old_builds() -> void:
 	for id in Data.SUPPORTS:
 		if not Data.mains().keys().any(func(k): return Data.works(id, k, [])):
 			printerr("SCRIPT ERROR: support fits nothing: ", id)
-	if not Data.works("faster", "sword", ["spirit"]) or Data.works("faster", "sword", []):
+	if not Data.works("faster", "cleave", ["spirit"]) or Data.works("faster", "cleave", []):
 		printerr("SCRIPT ERROR: Spirit Blade should open projectile supports")
 	for id in Passives.nodes:
 		if Passives.nodes[id].kind != "start" and not ResourceLoader.exists("res://assets/icons/%s.svg" % Passives.icon(id)):
 			printerr("SCRIPT ERROR: no icon for node ", id)
 	# Each trigger has to cast the second skill during a run.
 	for t in Data.SUPPORTS.keys().filter(func(id): return Data.SUPPORTS[id].has("trigger")):
-		var sim = Sim.new(1, 3, "reaver", {"main": "axe", "supports": [t, "heavy", "swift", "crits"], "move": "dash", "second": "nova", "tree": []}, [])
+		var sim = Sim.new(1, 3, "reaver", {"main": "cleave", "supports": [t, "heavy", "swift", "crits"], "move": "dash", "second": "nova", "tree": []}, [])
 		var casts := 0
 		for i in 60 * 90:
 			if sim.state == "levelup":

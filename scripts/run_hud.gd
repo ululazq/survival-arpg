@@ -157,11 +157,14 @@ func _sockets(sim) -> void:
 		if trigger and fits:
 			var done: float = 1.0 - sim.trigger_t / sim.trigger_time()
 			draw_arc(c, 18.0, -PI / 2, -PI / 2 + TAU * clampf(done, 0.0, 1.0), 28, Look.CANDLE, 3.0)
+	# Weapon and passives below, in the frames they have in the menus.
+	Look.frame(self, "weapon", Vector2(202, 116), 20.0, IRON_LIT)
+	_icon(sim.weapon_id, Vector2(202, 116), 12.0, Look.BONE)
 	for i in 2:
 		var id: String = sim.passives[i]
 		var waiting: bool = id == "stone" and sim.stone_next > 0.0
-		draw_circle(Vector2(202 + i * 40, 114), 19.0, Color(Look.NIGHT, 0.82))
-		_icon(id, Vector2(202 + i * 40, 114), 14.0, Color(1, 1, 1, 0.3) if waiting else Look.ASH)
+		Look.frame(self, "passive", Vector2(250 + i * 46, 116), 23.0, IRON_LIT)
+		_icon(id, Vector2(250 + i * 46, 116), 11.0, Color(1, 1, 1, 0.3) if waiting else Look.BONE)
 
 func _experience(sim) -> void:
 	var y := size.y - 11.0

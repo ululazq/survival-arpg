@@ -129,6 +129,14 @@ func _run() -> void:
 	await press("Meteor")
 	check("picking a main skill equips it", main.build().main == "meteor")
 	await _snap("3-main")
+	await press("Fireball")
+	check("a main skill leaves the weapon alone", main.build().main == "fireball" and main.build().weapon == "fire")
+	main.hud.slot = 9
+	main.hud.show_skills()
+	await fits("weapons")
+	await press("Great Axe")
+	check("picking a weapon equips it", main.build().weapon == "axe" and main.build().main == "fireball")
+	await _snap("3c-weapons")
 	await press("Fire Staff")
 	await press("Swarm")
 	await fits("supports")
@@ -242,10 +250,10 @@ func _run() -> void:
 	await press("Change build")
 	check("result leads back to the build", main.sim == null and shows("Gravebinder"))
 	# Builds far from each hero's own theme.
-	for combo in [["monk", {"main": "chain", "supports": ["shock", "crits", "oncrit", "swift"], "move": "roll", "second": "ward"}],
-		["oath", {"main": "sword", "supports": ["spirit", "multi", "ricochet", "faster"], "move": "blink", "second": "meteor"}],
+	for combo in [["monk", {"main": "palm", "supports": ["shock", "crits", "oncrit", "swift"], "move": "roll", "second": "ward"}],
+		["oath", {"weapon": "sword", "main": "cleave", "supports": ["spirit", "multi", "ricochet", "faster"], "move": "blink", "second": "meteor"}],
 		["reaver", {"main": "cyclone", "supports": ["wider", "leech", "rhythm", "heavy"], "move": "leap", "second": "nova"}],
-		["sage", {"main": "fire", "supports": ["slower", "multi", "fork", "ignite"], "move": "blink", "second": "blades"}],
+		["sage", {"weapon": "bow", "main": "fireball", "supports": ["slower", "multi", "fork", "ignite"], "move": "blink", "second": "blades"}],
 		["sniper", {"main": "rain", "supports": ["wider", "crits", "oncrit", "swift"], "move": "charge", "second": "lance"}],
 		["binder", {"main": "orb", "supports": ["multi", "fork", "frost", "swift"], "move": "blink", "second": "throw"}],
 		["dancer", {"main": "flicker", "supports": ["echo", "wider", "spirit", "onkill"], "move": "dash", "second": "meteor"}]]:

@@ -32,6 +32,43 @@ static func slab(face: Color, seam: Color, drop := 5, seam_px := 1) -> StyleBoxF
 	s.set_content_margin_all(12)
 	return s
 
+const CHAIN := Color("6b6f7f")
+
+## Outline of a slot. The shape tells weapon, skill, support and passive apart.
+static func outline(kind: String, c: Vector2, r: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	match kind:
+		"weapon":
+			var h := r * 0.88
+			out.append_array([c + Vector2(-h, -h), c + Vector2(h, -h), c + Vector2(h, h), c + Vector2(-h, h)])
+		"passive":
+			out.append_array([c + Vector2(0, -r), c + Vector2(r, 0), c + Vector2(0, r), c + Vector2(-r, 0)])
+		"support":
+			for i in 28:
+				out.append(c + Vector2.from_angle(TAU * i / 28.0) * r * 0.92)
+		_:
+			for i in 8:
+				out.append(c + Vector2.from_angle(TAU * (i + 0.5) / 8.0) * r)
+	return out
+
+## Draws a slot: a thick lower edge, a rim and a dark face. Skills are raised iron plates, supports are holes in the stone.
+static func frame(on: CanvasItem, kind: String, c: Vector2, r: float, rim: Color) -> void:
+	on.draw_colored_polygon(outline(kind, c + Vector2(0, 3), r + 2.0), EDGE)
+	on.draw_colored_polygon(outline(kind, c, r), rim)
+	if kind == "main":
+		on.draw_colored_polygon(outline(kind, c, r - 3.0), EDGE)
+		on.draw_colored_polygon(outline(kind, c, r - 5.0), rim.darkened(0.45))
+		on.draw_colored_polygon(outline(kind, c, r - 7.0), Color("1a1b21"))
+	else:
+		on.draw_colored_polygon(outline(kind, c, r - 3.0), {"support": Color("0d0e12"), "weapon": Color("2b2724"), "passive": Color("1c1e27")}.get(kind, Color("30333e")))
+
+## A button without a slab, for sockets that sit in a stone of their own.
+static func bare(b: Button) -> void:
+	for state in ["normal", "disabled"]:
+		b.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	b.add_theme_stylebox_override("hover", slab(Color(1, 1, 1, 0.07), Color(0, 0, 0, 0), 0, 0))
+	b.add_theme_stylebox_override("pressed", slab(Color(0, 0, 0, 0.35), Color(0, 0, 0, 0), 0, 0))
+
 static func dress(b: Button, main := false, chosen := false) -> void:
 	var face := CANDLE if main else (Color("3d3423") if chosen else STONE)
 	var seam := Color("8a5a17") if main else (CANDLE if chosen else EDGE)

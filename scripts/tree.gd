@@ -5,8 +5,8 @@ extends RefCounted
 ## Node ids are "<sector><slot>", for example "3n". Slot s is a hero start and is always owned.
 
 const LABELS := {
-	"dmg": "damage", "attack": "weapon damage", "skill": "spell damage", "phys": "physical damage", "fire": "fire damage",
-	"cold": "cold damage", "light": "lightning damage", "aspd": "main skill speed", "range": "main skill range",
+	"dmg": "damage", "attack": "attack damage", "skill": "spell damage", "phys": "physical damage", "fire": "fire damage",
+	"cold": "cold damage", "light": "lightning damage", "aspd": "attack and main skill speed", "range": "attack and main skill range",
 	"area": "area of effect", "hp": "max HP", "speed": "move speed", "cdr": "skill recharge speed", "crit": "critical chance",
 	"critm": "critical damage", "armor": "less damage taken", "minion": "minion damage", "minion_life": "minion duration",
 	"projspeed": "projectile speed", "trigger": "damage of triggered skills", "burn": "burning and poison damage", "ignite": "chance to burn on hit",
@@ -31,7 +31,7 @@ const SECTORS := [
 		"n": ["Volley", {"extra": 1.0}], "k": ["overcharge", "Overcharge", "Lightning bonuses apply to all damage, and hits arc to one nearby enemy for 35%."],
 		"g": {"range": 0.05, "dmg": 0.05}, "h": ["Prism", {"fire": 0.18, "cold": 0.18, "light": 0.18}]},
 	{"a": {"skill": 0.12}, "b": {"cdr": 0.07}, "c": {"fire": 0.14}, "d": {"skill": 0.14}, "e": {"fire": 0.16},
-		"n": ["Arcane Mind", {"cdr": 0.12, "area": 0.1}], "k": ["spellbound", "Spellbound", "Spells deal 50% more damage, weapons deal 50% less."],
+		"n": ["Arcane Mind", {"cdr": 0.12, "area": 0.1}], "k": ["spellbound", "Spellbound", "Spells deal 50% more damage, attacks deal 50% less."],
 		"g": {"skill": 0.08, "cdr": 0.03}, "h": ["Frostbrand", {"cold": 0.25, "freeze": 1.0}]},
 	{"a": {"hp": 0.08}, "b": {"cold": 0.14}, "c": {"armor": 0.04}, "d": {"area": 0.08}, "e": {"armor": 0.05},
 		"n": ["Sanctuary", {"regen": 1.5, "hp": 0.06}], "k": ["unbroken", "Unbroken", "Deal 1% more damage for every 4 max HP, but move 15% slower."],
