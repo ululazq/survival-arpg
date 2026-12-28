@@ -249,13 +249,13 @@ func show_tree() -> void:
 			text.text = "Tap a node to read it, tap again to take it. Refunds are free. You get points from every run."
 			act.visible = false
 			return
-		var n: Dictionary = tree.Tree.nodes[id]
+		var n: Dictionary = tree.Passives.nodes[id]
 		var sector: int = Data.HEROES[main.hero].sector
 		title.text = n.name if n.name != "" else ("Start" if n.kind == "start" else "Passive")
 		text.text = n.text if n.kind != "start" else "Where a hero begins. The path does not pass through it."
 		act.visible = n.kind != "start"
 		act.text = "Refund" if id in taken else "Take"
-		act.disabled = not (tree.Tree.can_refund(taken, sector, id) if id in taken else main.points_left() > 0 and tree.Tree.can_take(taken, sector, id))
+		act.disabled = not (tree.Passives.can_refund(taken, sector, id) if id in taken else main.points_left() > 0 and tree.Passives.can_take(taken, sector, id))
 	tree.changed.connect(refresh)
 	refresh.call()
 	_button(side, "Reset all", func():

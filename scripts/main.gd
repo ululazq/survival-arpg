@@ -1,7 +1,7 @@
 extends Node2D
 
 const Data = preload("res://scripts/data.gd")
-const Tree = preload("res://scripts/tree.gd")
+const Passives = preload("res://scripts/tree.gd")
 const Sim = preload("res://scripts/sim.gd")
 const View = preload("res://scripts/view.gd")
 const Hud = preload("res://scripts/hud.gd")
@@ -52,7 +52,7 @@ func _checked(id: String, b: Dictionary) -> Dictionary:
 		out.attack = h.attack
 	if out.skills.size() != 3 or out.skills.any(func(k): return not Data.SKILLS.has(k) or out.skills.count(k) > 1):
 		out.skills = h.skills.duplicate()
-	if out.tree.any(func(n): return not Tree.nodes.has(n)) or out.tree.size() > points() or not Tree.valid(out.tree, h.sector):
+	if out.tree.any(func(n): return not Passives.nodes.has(n)) or out.tree.size() > points() or not Passives.valid(out.tree, h.sector):
 		out.tree = []
 	return out
 
@@ -78,9 +78,9 @@ func toggle_node(id: String) -> void:
 	var sector: int = Data.HEROES[hero].sector
 	var taken: Array = build().tree
 	if id in taken:
-		if Tree.can_refund(taken, sector, id):
+		if Passives.can_refund(taken, sector, id):
 			taken.erase(id)
-	elif points_left() > 0 and Tree.can_take(taken, sector, id):
+	elif points_left() > 0 and Passives.can_take(taken, sector, id):
 		taken.append(id)
 	save()
 

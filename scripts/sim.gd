@@ -2,7 +2,7 @@ extends RefCounted
 ## Game rules only: no nodes, no drawing. Tests run this headless.
 
 const Data = preload("res://scripts/data.gd")
-const Tree = preload("res://scripts/tree.gd")
+const Passives = preload("res://scripts/tree.gd")
 
 const ARENA := 1500.0
 const BOSS_ARENA := 520.0
@@ -112,8 +112,8 @@ func _init(map_level := 1, rng_seed := 0, hero_name := "reaver", build := {}, eq
 	attack_id = build.get("attack", hero.attack)
 	atk = Data.ATTACKS[attack_id]
 	skills = build.get("skills", hero.skills).duplicate()
-	mods = Tree.total(build.get("tree", []))
-	perks = equipped + Tree.keystones(build.get("tree", []))
+	mods = Passives.total(build.get("tree", []))
+	perks = equipped + Passives.keystones(build.get("tree", []))
 	max_hp = roundf(hero.hp * (1.0 + m("hp")) * (0.5 if has("glass") else 1.0))
 	hp = max_hp
 	for id in skills:
