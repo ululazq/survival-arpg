@@ -236,7 +236,7 @@ func _map(sim) -> void:
 		draw_texture_rect_region(map_picture, Rect2(box.get_center() + (from - here) * MAP_CELL, (to - from) * MAP_CELL), Rect2(from, to - from))
 	for p in sim.prizes:
 		if not p.used and land.seen[land.index(p.pos)] == 1:
-			var c := box.get_center() + (p.pos - sim.pos) / land.CELL * MAP_CELL
+			var c: Vector2 = box.get_center() + (p.pos - sim.pos) / land.CELL * MAP_CELL
 			if box.grow(-5).has_point(c):
 				draw_circle(c, 5.0, Look.EDGE)
 				draw_circle(c, 3.5, Look.CANDLE)
