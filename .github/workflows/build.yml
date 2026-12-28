@@ -102,6 +102,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "build-$GITHUB_RUN_NUMBER" build/survival-arpg.apk --prerelease \
-            --target "$GITHUB_SHA" --title "Prototype build $GITHUB_RUN_NUMBER" \
+          tag=build-$GITHUB_RUN_NUMBER
+          gh release create "$tag" --prerelease --target "$GITHUB_SHA" \
+            --title "Prototype build $GITHUB_RUN_NUMBER" \
             --notes "Uninstall the previous build before installing this one."
+          # Uploads to GitHub sometimes hang, so cap each try.
+          for try in 1 2 3; do
+            timeout 60 gh release upload "$tag" build/survival-arpg.apk --clobber && exit 0
+            sleep 3
+          done
+          exit 1
