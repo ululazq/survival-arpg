@@ -254,7 +254,7 @@ func _tile(parent: Node, art: String, text: String, box: Vector2, chosen: bool, 
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	# Room for two lines everywhere, so frames in one row line up.
-	l.custom_minimum_size.y = 44
+	l.custom_minimum_size.y = 49
 	return b
 
 func _kind_of(i: int) -> String:
@@ -526,9 +526,9 @@ func show_skills() -> void:
 			main.lead_with(piece)
 			show_skills(), Vector2(236, 88)).size_flags_vertical = SIZE_SHRINK_CENTER
 	if not body and now != "" and not (lead and slot == 0):
-		_button(chain, "Empty", func():
+		_button(chain, "Take out", func():
 			main.equip(piece, slot, "")
-			show_skills(), Vector2(104, 88)).size_flags_vertical = SIZE_SHRINK_CENTER
+			show_skills(), Vector2(124, 88)).size_flags_vertical = SIZE_SHRINK_CENTER
 	var pool := _pool()
 	var works: bool = now == "" or main.fits(piece, slot, now)
 	var info: Dictionary = pool[now] if now != "" else {"name": "Empty socket", "text": "Choose a support for %s." % Data.SKILLS[main.socket(piece, 0)].name if slot > 0 and main.socket(piece, 0) != "" else "Choose any active skill. The other sockets change only this one."}
@@ -563,8 +563,13 @@ func show_skills() -> void:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.scroll_deadzone = 14
 	page.add_child(scroll)
-	var list := _col(scroll, 8)
-	list.size_flags_horizontal = SIZE_EXPAND_FILL
+	# The focus ring is drawn outside a button and needs this room at the edges of the list.
+	var room := MarginContainer.new()
+	room.size_flags_horizontal = SIZE_EXPAND_FILL
+	for side in ["left", "top", "right", "bottom"]:
+		room.add_theme_constant_override("margin_" + side, 5)
+	scroll.add_child(room)
+	var list := _col(room, 8)
 	for group in _groups(pool):
 		if group[0] != "":
 			_label(list, group[0], 25, Look.BONE, Look.title)

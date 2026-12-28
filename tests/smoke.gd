@@ -369,11 +369,14 @@ func _check_links() -> void:
 		if sim.state == "levelup":
 			sim.pick(0)
 		sim.hp = sim.max_hp
+		var rests: Array = sim.links.map(func(l): return l.wait)
 		sim.step(1.0 / 60.0, Vector2.from_angle(i / 200.0))
-		if sim.casts > 0:
-			seen[sim.cast_id] = true
+		for n in sim.links.size():
+			if sim.links[n].wait > rests[n]:
+				seen[sim.links[n].id] = seen.get(sim.links[n].id, 0) + 1
+	print("TRIGGER critical cyclone, 60 s: ", seen)
 	if not seen.has("meteor") or not seen.has("star"):
-		printerr("SCRIPT ERROR: both skills should be cast on critical hits: ", seen)
+		printerr("SCRIPT ERROR: both skills should be cast on critical hits: ", seen, " ", sim.state, " ", sim.time)
 	sim.owner("star").wait = 0.0
 	sim.owner("star").due = false
 	sim.cur = sim.owner("meteor")
