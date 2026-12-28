@@ -234,11 +234,11 @@ func _lay_out() -> void:
 func _lay_out_title() -> void:
 	props.clear()
 	lanterns.clear()
-	for p in [["gravestone", -2.0, -1.4, 0.3, 1.0], ["gravemarker_A", 2.2, -1.0, -0.4, 1.0], ["shrine_candles", 1.7, 0.5, -0.5, 0.9], ["tree_dead_large", -3.9, -4.6, 0.4, 1.2],
-		["crypt", 1.6, -8.4, 0.1, 1.2], ["fence", -5.4, -6.6, 0.0, 1.0], ["fence_broken", -1.6, -6.6, 0.0, 1.0], ["fence", 5.6, -6.6, 0.0, 1.0], ["tree_dead_medium", 5.8, -5.0, 1.2, 1.1],
-		["gravemarker_B", -3.3, -3.0, 0.2, 1.0], ["grave_B", 4.0, -2.8, 0.1, 1.0], ["post_lantern", -2.9, 0.1, 0.5, 1.0], ["tree_pine_orange_large", -8.4, -8.8, 0.0, 1.4], ["tree_pine_orange_medium", 8.4, -8.6, 0.0, 1.4], ["skull", -1.2, 0.8, 0.6, 1.0]]:
+	for p in [["gravestone", -1.9, -1.8, 0.3, 0.9], ["gravemarker_A", 2.2, -1.0, -0.4, 1.0], ["shrine_candles", 1.7, 0.5, -0.5, 0.9], ["tree_dead_large", -3.9, -4.6, 0.4, 1.2],
+		["crypt", 2.6, -11.5, 0.1, 1.1], ["fence", -5.4, -6.6, 0.0, 1.0], ["fence_broken", -1.6, -6.6, 0.0, 1.0], ["fence", 5.6, -6.6, 0.0, 1.0], ["tree_dead_medium", 5.8, -5.0, 1.2, 1.1],
+		["gravemarker_B", -3.3, -3.0, 0.2, 1.0], ["grave_B", 4.0, -2.8, 0.1, 1.0], ["post_lantern", -2.9, 0.1, 0.5, 1.0], ["tree_pine_orange_large", -8.4, -8.8, 0.0, 1.4], ["tree_pine_orange_medium", 8.4, -8.6, 0.0, 1.4], ["skull", -1.5, 0.2, 0.6, 0.5]]:
 		props.append([p[0], Vector3(p[1], 0, p[2]), p[3], p[4]])
-	lanterns = [[Vector3(-2.6, 1.7, 0.3), 0.0], [Vector3(1.7, 0.9, 0.6), 1.0], [Vector3(1.6, 1.4, -5.6), 2.0]]
+	lanterns = [[Vector3(-2.6, 1.7, 0.3), 0.0], [Vector3(1.7, 0.9, 0.6), 1.0], [Vector3(2.6, 1.6, -8.6), 2.0]]
 
 func _hero(id: String, weapon: String) -> void:
 	var key := id + weapon
@@ -305,7 +305,7 @@ func _process(dt: float) -> void:
 		_step_bits(dt)
 		if randf() < dt * 7.0:
 			mote(Vector3(randf_range(-5, 5), 0.1, randf_range(-3, 2)), Vector3(0.1, randf_range(0.2, 0.5), 0), 3.0, 0.035, FIRE, LIGHT, 1.0, 0.0)
-	else:
+	elif main == null or main.autoplay:
 		advance(dt)
 	_draw_all()
 
@@ -452,7 +452,7 @@ func _step_hero(dt: float) -> void:
 	var tint := Color.WHITE
 	if sim.rage_t > 0.0:
 		tint = Color(1.5, 0.75, 0.65)
-	a.paint(tint, 0.45 if sim.invuln > 0.0 and int(clock * 20.0) % 2 == 0 and not dead else 0.0)
+	a.paint(tint, 0.22 if sim.invuln > 0.0 and int(clock * 20.0) % 2 == 0 and not dead else 0.0)
 
 func _step_boss(dt: float) -> void:
 	if sim.boss == null:
@@ -489,7 +489,7 @@ func _step_boss(dt: float) -> void:
 	elif now == "slam" and fmod(clock, 0.45) < dt:
 		a.act(a.clip("2H_Melee_Attack_Chop", 0.3, 0.7), 0.45)
 	a.step(dt, true, now == "charge", false, 0.8)
-	a.paint(Color(1.5, 0.7, 0.6) if sim.enraged() else Color(1.0, 0.92, 1.12), 0.55 if b.flash > 0.0 else 0.0)
+	a.paint(Color(1.5, 0.7, 0.6) if sim.enraged() else Color(1.0, 0.92, 1.12), 0.35 if b.flash > 0.0 else 0.0)
 
 # --- sparks ------------------------------------------------------------------
 
@@ -690,7 +690,7 @@ func _light() -> void:
 	if sim:
 		list.append([hero_node.position + Vector3(0, 2.2, 0.6), 11.0, Color(1.0, 0.66, 0.34) * 0.95 * flicker])
 	else:
-		list.append([Vector3(1.6, 2.6, 3.2), 9.0, Color(1.0, 0.72, 0.42) * 1.2])
+		list.append([Vector3(1.6, 2.6, 3.2), 8.0, Color(1.0, 0.72, 0.42) * 0.42])
 	var bright := flares.duplicate()
 	bright.sort_custom(func(a, b): return a.reach * (1.0 - a.t / a.life) > b.reach * (1.0 - b.t / b.life))
 	for f in bright.slice(0, 4):
@@ -790,7 +790,7 @@ func _draw_floor() -> void:
 		if _seen(o.pos):
 			var size := 0.15 + minf(o.xp, 8) * 0.018
 			var p := at(o.pos, 0.42 + sin(clock * 3.0 + o.pos.x) * 0.08)
-			_solid(solids, p, Basis(Vector3.UP, clock * 2.0 + o.pos.y).scaled(Vector3(size * 0.75, size * 1.3, size * 0.75)), Color(0.35, 0.8, 1.0), 0.85)
+			_solid(solids, p, Basis(Vector3.UP, clock * 2.0 + o.pos.y).scaled(Vector3(size * 0.75, size * 1.3, size * 0.75)), Color(0.35, 0.78, 1.0), 0.45)
 			_flat(LIGHT, at(o.pos), size * 3.2, Color(0.2, 0.6, 0.9, 0.35), 1.0)
 
 func _draw_crowd() -> void:
@@ -811,7 +811,7 @@ func _draw_crowd() -> void:
 		elif e.burn_t > 0.0:
 			c = Color(0.7, 1.2, 0.5) if sim.has("venom") else Color(1.4, 0.75, 0.5)
 		if e.flash > 0.0:
-			flash = 0.75
+			flash = 0.42
 		var sheet: int = 0 if e.kind == sim.BOMBER else e.kind
 		var clip: Array = Models.WALK
 		var loop := true
@@ -880,7 +880,7 @@ func _draw_minion(g, yaw: float) -> void:
 	_flat(RING, p, 1.35 if big else 0.75, Color(TEAL, 0.65 * fade), 0.6, 0.07)
 	if g.age < 0.6:
 		_flat(LIGHT, p, 1.8, Color(TEAL, 0.8 * (1.0 - g.age / 0.6)), 1.0)
-	_monster(3 if big else 0, p, yaw, 1.75 if big else 0.78, Color(0.6, 1.15, 0.95, fade) if big else Color(0.42, 1.25, 1.0, fade), clip, phase, loop)
+	_monster(3 if big else 0, p, yaw, 1.75 if big else 0.78, Color(0.95, 1.7, 1.4, fade) if big else Color(0.42, 1.25, 1.0, fade), clip, phase, loop)
 
 func _draw_air() -> void:
 	var here := hero_node.position
@@ -897,7 +897,7 @@ func _draw_air() -> void:
 			var d: Vector2 = p - sim.pos
 			var a := d.angle()
 			_arc(here + Vector3(0, 0.85, 0), d.length() / U + 0.5, a, 1.1, 0.3, Color(0.55, 0.7, 1.0, 0.7))
-			_solid(blades, at(p, 0.85) - Vector3(cos(a), 0, sin(a)) * 0.4, Basis(Vector3.UP, -a) * Basis(Vector3.FORWARD, PI / 2) * Basis.from_scale(Vector3(1.2, 1.2, 1.2)), Color(0.95, 1.1, 1.4), 0.4)
+			_solid(blades, at(p, 0.85) - Vector3(cos(a), 0, sin(a)) * 0.4, Basis(Vector3.UP, -a) * Basis(Vector3.FORWARD, PI / 2) * Basis.from_scale(Vector3(1.2, 1.2, 1.2)), Color(1.0, 1.04, 1.12), 0.25)
 	if sim.cyclone_t > 0.0:
 		var r: float = 135.0 * sim.area(sim.main_id == "cyclone") / U
 		for i in 6:
@@ -918,7 +918,7 @@ func _draw_air() -> void:
 			continue
 		var p := fall_spot(s)
 		if s.look == "sword":
-			_solid(blades, at(s.pos, s.t / s.life * 13.0 + 0.2) + Vector3(0, 1.3, 0), Basis(Vector3.RIGHT, PI) * Basis(Vector3.UP, s.pos.x) * Basis.from_scale(Vector3.ONE * 1.8), Color(0.95, 1.1, 1.45), 0.5)
+			_solid(blades, at(s.pos, s.t / s.life * 13.0 + 0.2) + Vector3(0, 1.3, 0), Basis(Vector3.RIGHT, PI) * Basis(Vector3.UP, s.pos.x) * Basis.from_scale(Vector3.ONE * 1.8), Color(1.0, 1.04, 1.12), 0.25)
 			_line(at(s.pos, s.t / s.life * 13.0 + 1.5), at(s.pos, s.t / s.life * 13.0 + 5.5), 0.22, Color(0.6, 0.75, 1.0, 0.5))
 		elif s.tags[1] == "fire":
 			var size: float = clampf(s.r / U * 0.19, 0.4, 1.3)
@@ -943,13 +943,13 @@ func _draw_bolt(b: Dictionary) -> void:
 	var dir := Vector3(b.v.x, 0, b.v.y).normalized()
 	if b.blast > 0.0:
 		var size: float = 0.24 * b.size
-		_solid(stones, p, Basis(Vector3(0.3, 1, 0.2).normalized(), clock * 9.0).scaled(Vector3.ONE * size), Color(1.0, 0.8, 0.45), 1.0)
+		_solid(stones, p, Basis(Vector3(0.3, 1, 0.2).normalized(), clock * 9.0).scaled(Vector3.ONE * size), Color(1.0, 0.92, 0.72), 1.0)
 		_bill(LIGHT, p, size * 4.4, Color(1.0, 0.42, 0.1, 0.9))
 		_line(p - Vector3(b.v.x, 0, b.v.y) * 0.07 / U * 2.0, p, size * 1.4, Color(1.0, 0.5, 0.15, 0.85))
 		_flat(LIGHT, at(b.pos), size * 6.0, Color(1.0, 0.4, 0.1, 0.35), 1.0)
 	elif b.look == "axe":
 		var turn := clock * 19.0
-		_solid(axes, p, Basis(Vector3.UP, -turn) * Basis(Vector3.RIGHT, PI / 2) * Basis.from_scale(Vector3.ONE * 1.5 * b.size) * Basis(Vector3.RIGHT, Vector3.UP, Vector3.BACK), Color(1.2, 1.15, 1.1), 0.25)
+		_solid(axes, p, Basis(Vector3.UP, -turn) * Basis(Vector3.RIGHT, PI / 2) * Basis(Vector3.UP, PI / 2) * Basis.from_scale(Vector3.ONE * 1.25 * b.size), Color(1.2, 1.15, 1.1), 0.25)
 		_arc(p, 0.95 * b.size, turn, 3.6, 0.4, Color(1.0, 0.78, 0.45, 0.9))
 	elif b.look == "orb":
 		var size: float = 0.42 * b.size
@@ -982,7 +982,7 @@ func _draw_effect(f: Dictionary, here: Vector3, chest: Vector3) -> void:
 			var side := -1.0 if blows % 2 == 0 else 1.0
 			var head: float = f.ang + side * lerpf(-1.3, 1.35, minf(1.0, k * 1.8))
 			var lean := Vector3(cos(f.ang), 0, sin(f.ang)) * 0.28 * side
-			_arc(chest, r, head, 2.3, 0.42, Color(1.0, 0.9, 0.7, fade * 1.2), side, Vector3.UP + lean, fposmod(f.pos.x, 1.0))
+			_arc(chest, r, head, 2.7, 0.55, Color(1.0, 0.9, 0.7, fade * 1.2), side, Vector3.UP + lean, fposmod(f.pos.x, 1.0))
 			_arc(chest, r * 0.8, head - side * 0.12, 1.8, 0.25, Color(0.6, 0.75, 1.0, fade * 0.7), side, Vector3.UP + lean, 0.4)
 		"spin":
 			var head: float = f.ang + TAU * k * 1.1
@@ -1045,7 +1045,7 @@ func _draw_effect(f: Dictionary, here: Vector3, chest: Vector3) -> void:
 			_bolt(p + Vector3(1.5, 13.0, -1.5), p, fade, 0.17)
 			_flat(LIGHT, p, 1.9, Color(0.5, 0.65, 1.0, fade), 1.0)
 		"arc":
-			_bolt(at(f.from, 1.0), at(f.pos, 1.0), fade, 0.13)
+			_bolt(at(f.from, 1.0), at(f.pos, 1.0), fade, 0.2)
 			_bill(LIGHT, at(f.pos, 1.0), 1.0, Color(0.55, 0.7, 1.0, 0.8 * fade))
 		"cast":
 			# A trigger fired: a candle-coloured rune snaps shut under the hero.

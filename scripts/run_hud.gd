@@ -160,7 +160,8 @@ func _sockets(sim) -> void:
 	for i in 2:
 		var id: String = sim.passives[i]
 		var waiting: bool = id == "stone" and sim.stone_next > 0.0
-		_icon(id, Vector2(202 + i * 40, 114), 15.0, Color(1, 1, 1, 0.3) if waiting else Look.ASH)
+		draw_circle(Vector2(202 + i * 40, 114), 19.0, Color(Look.NIGHT, 0.82))
+		_icon(id, Vector2(202 + i * 40, 114), 14.0, Color(1, 1, 1, 0.3) if waiting else Look.ASH)
 
 func _experience(sim) -> void:
 	var y := size.y - 11.0
@@ -202,6 +203,7 @@ func _boss(sim) -> void:
 func _corner(sim) -> void:
 	draw_rect(Rect2(size.x - 72, 26, 9, 32), Look.BONE)
 	draw_rect(Rect2(size.x - 54, 26, 9, 32), Look.BONE)
+	draw_rect(Rect2(size.x - 210, 20, 118, 62), Color(Look.NIGHT, 0.6))
 	_icon("onkill", Vector2(size.x - 190, 40), 14.0, Look.ASH)
 	_text(Vector2(size.x - 138, 48), str(sim.kills), 24, Look.BONE, 80)
 	_text(Vector2(size.x - 150, 74), "%d fps" % Engine.get_frames_per_second(), 16, Look.ASH, 90, Look.body)
@@ -220,7 +222,7 @@ func _banner(sim) -> void:
 		var y := size.y * 0.3
 		draw_rect(Rect2(0, y - 62, size.x, 96), Color(0.03, 0.03, 0.05, 0.6 * a))
 		_text(Vector2(size.x * 0.5, y), "The Gravekeeper rises", 64, Color(Look.BONE, a), 900, Look.title)
-	elif angry_t > 0.0:
+	elif angry_t > 0.0 and sim.state == "run":
 		_text(Vector2(size.x * 0.5, size.y * 0.27), "He is enraged", 46, Color("ff8a66", minf(1.0, angry_t * 2.0)), 700, Look.title)
 
 func _button(sim, i: int) -> void:

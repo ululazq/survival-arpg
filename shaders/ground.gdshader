@@ -22,7 +22,7 @@ void fragment() {
 	vec3 base = mix(a * vec3(0.8, 0.86, 1.08), b * vec3(0.86, 0.72, 0.66), dirt);
 	base *= mix(1.0, 0.55, smoothstep(0.05, 0.0, abs(big + (fine - 0.5) * 0.22 - 0.565))); // dark seam where earth meets stone
 	base *= 0.72 + 0.6 * texture(noise, at / 27.0 + 0.4).r;
-	vec3 c = base * (vec3(0.27, 0.29, 0.43) + lamp);
+	vec3 c = base * (vec3(0.34, 0.36, 0.5) + lamp);
 	// The graveyard ends at the fence.
 	float out_ = smoothstep(47.0, 60.0, length(at));
 	ALBEDO = mix(c, NIGHT, max(night(spot), out_));

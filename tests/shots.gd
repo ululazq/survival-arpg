@@ -258,5 +258,25 @@ func _run() -> void:
 			main.view.advance(1.0 / 60.0)
 			other.step(1.0 / 60.0, Vector2.ZERO)
 		await _snap("11-" + combo[0])
+	# Every big effect side by side, frozen in the middle, to judge how it looks.
+	main.hero = "oath"
+	for page in 2:
+		main.start(1, 9)
+		var stage = main.sim
+		var row: Array = [["fire", 190.0], ["frost", 220.0], ["shock", 150.0], ["burst", 230.0]] if page == 0 else [["slash", 130.0], ["spin", 150.0], ["wave", 190.0], ["zap", 40.0]]
+		for i in row.size():
+			stage._fx(row[i][0], Vector2(-390 + 260 * i, -130), row[i][1] * 0.75, 0.45, 0.6)
+			stage.fx[-1].t = 0.15
+		stage._drop(Vector2(-330, 170), 0.8, 190.0, 1.0, 0.0, "fire")
+		stage.strikes[-1].t = 0.3
+		if page == 1:
+			stage._cast("lance")
+			stage.fx[-1].t = 0.06
+			stage.cyclone_t = 1.0
+		else:
+			stage.blades_t = 1.0
+		for i in 9:
+			main.view.advance(1.0 / 60.0)
+		await _snap("12-effects-%d" % (page + 1))
 	print("CLICK total buttons pressed: ", pressed)
 	quit()

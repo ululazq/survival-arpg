@@ -53,7 +53,7 @@ void fragment() {
 		float n = texture(noise, p * vec2(0.2, 0.14) + vec2(mark.w, mark.w - mark.z * 0.5)).r;
 		float body = 1.0 - l + (n - 0.5) * 1.3 - mark.z * 0.9;
 		a = smoothstep(0.0, 0.18, body);
-		c = mix(c * vec3(0.75, 0.3, 0.2), mix(c, vec3(1.0, 0.95, 0.7), smoothstep(0.35, 0.8, body)), smoothstep(0.02, 0.4, body));
+		c = mix(c * vec3(0.95, 0.5, 0.35), mix(c, vec3(1.0, 0.95, 0.7), smoothstep(0.35, 0.8, body)), smoothstep(0.02, 0.4, body));
 	}
 	a = clamp(a * COLOR.a, 0.0, 1.0);
 	ALBEDO = pow(max(c * a, vec3(0.0)), vec3(2.2));
