@@ -27,6 +27,9 @@ func _until(done: Callable) -> void:
 
 func _run() -> void:
 	await _snap("1-title")
+	var want: Vector2 = main.hud.get_viewport_rect().size
+	if main.hud.size != want or main.hud.panel.size != want:
+		printerr("SCRIPT ERROR: HUD is %s, screen is %s" % [main.hud.size, want])
 	main.start(1, 3)
 	var sim = main.sim
 	_until(func(): return sim.state == "levelup")

@@ -34,7 +34,7 @@ func _draw() -> void:
 	var seen := Rect2(sim.pos - half, half * 2.0).grow(60.0)
 	_ground(seen)
 	if sim.boss:
-		_stamp("ring", sim.boss_center, sim.BOSS_ARENA * 1.075, Color("d9503f"))
+		draw_arc(sim.boss_center, sim.BOSS_ARENA, 0, TAU, 96, Color("d9503f"), 8.0)
 	for g in sim.telegraphs:
 		if g.wait <= 0.0:
 			_stamp("disc", g.pos, g.r, Color(0.85, 0.2, 0.15, 0.22))

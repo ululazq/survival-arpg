@@ -15,7 +15,7 @@ var stick := Vector2.ZERO
 var map_level := 1
 
 func _ready() -> void:
-	set_anchors_preset(PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_IGNORE
 
 func _process(_dt: float) -> void:
@@ -77,8 +77,8 @@ func _close() -> void:
 func _open(title: String, note := "") -> VBoxContainer:
 	_close()
 	panel = CenterContainer.new()
-	panel.set_anchors_preset(PRESET_FULL_RECT)
 	add_child(panel)
+	panel.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 18)
 	panel.add_child(box)
@@ -101,6 +101,13 @@ func _button(parent: Node, text: String, action: Callable, wide := 320.0) -> But
 	b.text = text
 	b.custom_minimum_size = Vector2(wide, 84)
 	b.add_theme_font_size_override("font_size", 26)
+	for look in [["normal", "2b2d3a", "6b5a3c"], ["hover", "353849", "e8b54a"], ["pressed", "4a3d26", "e8b54a"], ["disabled", "22242e", "3a3a42"]]:
+		var s := StyleBoxFlat.new()
+		s.bg_color = Color(look[1])
+		s.border_color = Color(look[2])
+		s.set_border_width_all(2)
+		s.set_content_margin_all(14)
+		b.add_theme_stylebox_override(look[0], s)
 	b.pressed.connect(action)
 	parent.add_child(b)
 	return b
