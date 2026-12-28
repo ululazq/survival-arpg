@@ -1,0 +1,215 @@
+extends Control
+
+const SKILLS := [
+	{"id": "dash", "name": "Dash", "key": KEY_SPACE, "at": Vector2(-120, -120), "r": 66.0},
+	{"id": "cyclone", "name": "Cyclone", "key": KEY_J, "at": Vector2(-275, -95), "r": 56.0},
+	{"id": "star", "name": "Starfall", "key": KEY_K, "at": Vector2(-105, -275), "r": 56.0},
+]
+const STICK := 85.0
+
+var main
+var panel: CenterContainer
+var stick_id := -1
+var stick_from := Vector2.ZERO
+var stick := Vector2.ZERO
+var map_level := 1
+
+func _ready() -> void:
+	set_anchors_preset(PRESET_FULL_RECT)
+	mouse_filter = MOUSE_FILTER_IGNORE
+
+func _process(_dt: float) -> void:
+	queue_redraw()
+
+func playing() -> bool:
+	return main.sim != null and panel == null
+
+func begin() -> void:
+	_close()
+
+func move_vector() -> Vector2:
+	var k := Vector2(
+		float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),
+		float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W)))
+	return k.normalized() if k != Vector2.ZERO else stick
+
+func _input(ev: InputEvent) -> void:
+	if not playing():
+		return
+	if ev is InputEventScreenTouch:
+		if not ev.pressed:
+			if ev.index == stick_id:
+				_drop_stick()
+			return
+		if Rect2(size.x - 90, 10, 80, 70).has_point(ev.position):
+			pause()
+			return
+		for s in SKILLS:
+			if ev.position.distance_to(size + s.at) < s.r + 14.0:
+				main.sim.use(s.id)
+				return
+		if stick_id == -1 and ev.position.x < size.x * 0.55:
+			stick_id = ev.index
+			stick_from = ev.position
+			stick = Vector2.ZERO
+	elif ev is InputEventScreenDrag and ev.index == stick_id:
+		var d: Vector2 = ev.position - stick_from
+		if d.length() > STICK:
+			stick_from = ev.position - d.normalized() * STICK
+		stick = (d / STICK).limit_length(1.0)
+	elif ev is InputEventKey and ev.pressed and not ev.echo:
+		for s in SKILLS:
+			if ev.physical_keycode == s.key:
+				main.sim.use(s.id)
+		if ev.physical_keycode == KEY_ESCAPE:
+			pause()
+
+func _drop_stick() -> void:
+	stick_id = -1
+	stick = Vector2.ZERO
+
+func _close() -> void:
+	if panel:
+		panel.queue_free()
+		panel = null
+	_drop_stick()
+
+func _open(title: String, note := "") -> VBoxContainer:
+	_close()
+	panel = CenterContainer.new()
+	panel.set_anchors_preset(PRESET_FULL_RECT)
+	add_child(panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 18)
+	panel.add_child(box)
+	_label(box, title, 46, Color("f2d9a0"))
+	if note != "":
+		_label(box, note, 24, Color("c4c2bb"))
+	return box
+
+func _label(parent: Node, text: String, px: int, color: Color) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", px)
+	l.add_theme_color_override("font_color", color)
+	parent.add_child(l)
+	return l
+
+func _button(parent: Node, text: String, action: Callable, wide := 320.0) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(wide, 84)
+	b.add_theme_font_size_override("font_size", 26)
+	b.pressed.connect(action)
+	parent.add_child(b)
+	return b
+
+func show_title() -> void:
+	main.sim = null
+	main.view.sim = null
+	main.view.queue_redraw()
+	map_level = main.unlocked
+	var box := _open("SURVIVAL ARPG", "Survive 3 minutes, then beat the Gravekeeper")
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 20)
+	box.add_child(row)
+	var shown: Array = []
+	var change := func(by: int) -> void:
+		map_level = clampi(map_level + by, 1, main.unlocked)
+		shown[0].text = "Map level %d" % map_level
+	_button(row, "-", change.bind(-1), 84.0)
+	var l := _label(row, "Map level %d" % map_level, 28, Color.WHITE)
+	l.custom_minimum_size.x = 220
+	shown.append(l)
+	_button(row, "+", change.bind(1), 84.0)
+	_button(box, "Start", func(): main.start(map_level))
+
+func show_choices() -> void:
+	var sim = main.sim
+	var box := _open("Level %d" % sim.level, "Choose one")
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 18)
+	box.add_child(row)
+	for i in sim.choices.size():
+		var id: String = sim.choices[i]
+		var u: Dictionary = sim.UPGRADES[id]
+		var b := _button(row, "%s\n\n%s\n\n%d / %d" % [u.name, u.text, sim.up(id) + 1, u.max], _pick.bind(i), 300.0)
+		b.custom_minimum_size.y = 220
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		# Guards against a thumb already on the screen picking a card by accident.
+		b.disabled = true
+		get_tree().create_timer(0.35).timeout.connect(func():
+			if is_instance_valid(b):
+				b.disabled = false)
+
+func _pick(i: int) -> void:
+	_close()
+	main.sim.pick(i)
+
+func show_end() -> void:
+	var sim = main.sim
+	var won: bool = sim.state == "won"
+	var box := _open("Gravekeeper defeated" if won else "You fell",
+		"Map level %d    Time %s    Kills %d    Level %d" % [sim.level_map, _clock(sim.time), sim.kills, sim.level])
+	if won and sim.level_map < main.MAX_LEVEL:
+		_button(box, "Next map level", func(): main.start(sim.level_map + 1))
+	_button(box, "Play again", func(): main.start(sim.level_map))
+	_button(box, "Main menu", show_title)
+
+func pause() -> void:
+	if not playing() or main.sim.state != "run":
+		return
+	main.set_process(false)
+	var box := _open("Paused")
+	_button(box, "Resume", func():
+		main.set_process(true)
+		_close())
+	_button(box, "Main menu", func():
+		main.set_process(true)
+		show_title())
+
+func _clock(t: float) -> String:
+	return "%d:%02d" % [int(t) / 60, int(t) % 60]
+
+func _text(at: Vector2, s: String, px: int, color := Color.WHITE, width := 200.0) -> void:
+	draw_string(get_theme_default_font(), at - Vector2(width * 0.5, 0), s, HORIZONTAL_ALIGNMENT_CENTER, width, px, color)
+
+func _bar(r: Rect2, k: float, c: Color) -> void:
+	draw_rect(r.grow(3), Color(0, 0, 0, 0.7))
+	draw_rect(Rect2(r.position, Vector2(r.size.x * clampf(k, 0, 1), r.size.y)), c)
+
+func _draw() -> void:
+	var sim = main.sim
+	if sim == null:
+		draw_rect(Rect2(Vector2.ZERO, size), Color("111219"))
+		return
+	_bar(Rect2(24, 24, 300, 24), sim.hp / sim.max_hp, Color("c94a3f"))
+	_text(Vector2(174, 43), "%d / %d" % [ceili(sim.hp), sim.max_hp], 18)
+	_bar(Rect2(24, 58, 300, 10), float(sim.xp) / sim.xp_need(), Color("59c7e8"))
+	_text(Vector2(364, 66), "Lv %d" % sim.level, 22)
+	if sim.boss:
+		_text(Vector2(size.x * 0.5, 40), "The Gravekeeper", 26, Color("f2d9a0"), 400)
+		_bar(Rect2(size.x * 0.5 - 220, 52, 440, 18), sim.boss.hp / sim.boss.max_hp, Color("b0553f"))
+	else:
+		_text(Vector2(size.x * 0.5, 48), _clock(maxf(0, sim.BOSS_TIME - sim.time)), 36)
+	_text(Vector2(size.x - 170, 48), "%d fps" % Engine.get_frames_per_second(), 18, Color("9a9890"))
+	draw_rect(Rect2(size.x - 62, 26, 9, 32), Color.WHITE)
+	draw_rect(Rect2(size.x - 44, 26, 9, 32), Color.WHITE)
+	if panel:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.03, 0.03, 0.05, 0.75))
+		return
+	for s in SKILLS:
+		var c: Vector2 = size + s.at
+		var left: float = sim.cooldown[s.id]
+		var ready := left <= 0.0
+		draw_circle(c, s.r, Color(0.1, 0.1, 0.14, 0.8))
+		if not ready:
+			draw_arc(c, s.r - 4, -PI / 2, -PI / 2 + TAU * (1.0 - left / sim.max_cooldown(s.id)), 32, Color("8a8578"), 5.0)
+		else:
+			draw_arc(c, s.r - 4, 0, TAU, 40, Color("e8b54a"), 5.0)
+		_text(c + Vector2(0, 7), s.name if ready else "%.1f" % left, 20, Color.WHITE if ready else Color("b5b2a8"), s.r * 2)
+	if stick_id != -1:
+		draw_circle(stick_from, STICK, Color(1, 1, 1, 0.08))
+		draw_circle(stick_from + stick * STICK, 34, Color(1, 1, 1, 0.3))
