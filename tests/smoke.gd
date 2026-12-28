@@ -58,8 +58,8 @@ func _init() -> void:
 				steps += 1
 			bosses += int(sim.boss != null)
 			fails += int(not sim.state in ["won", "dead"])
-			print("%-9s map %d %s %-4s t=%.0f hp=%.0f lv=%d kills=%d boss=%.0f%% peak=%d slowest=%.1fms" % [
-				hero, map_level, ("free " if free else "base ") + b.weapon + "/" + b.main + " [" + "+".join(b.supports) + "] " + b.move + "+" + b.second + " " + "+".join(b.passives) + " " + "+".join(gear) + " " + "".join(Passives.keystones(b.tree)), sim.state, sim.time, sim.hp, sim.level, sim.kills,
+			print("%-13s map %d %s %-4s t=%.0f hp=%.0f lv=%d kills=%d boss=%.0f%% peak=%d slowest=%.1fms" % [
+				hero + ("@abbey" if place == "abbey" else ""), map_level, ("free " if free else "base ") + b.weapon + "/" + b.main + " [" + "+".join(b.supports) + "] " + b.move + "+" + b.second + " " + "+".join(b.passives) + " " + "+".join(gear) + " " + "".join(Passives.keystones(b.tree)), sim.state, sim.time, sim.hp, sim.level, sim.kills,
 				100.0 * sim.boss.hp / sim.boss.max_hp if sim.boss else -1.0, most, slow / 1000.0])
 	if Main.points_for(499) != 0 or Main.points_for(500) != 1 or Main.points_for(1100) != 2 or Main.reward(100, true, 1) != 900:
 		printerr("SCRIPT ERROR: XP or point maths changed")

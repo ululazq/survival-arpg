@@ -225,6 +225,8 @@ func _tile(parent: Node, art: String, text: String, box: Vector2, chosen: bool, 
 	var l := _label(c, text, 18, Look.CANDLE if chosen and kind == "support" else (Look.BONE if tint == Look.BONE else Look.ASH))
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	# Room for two lines everywhere, so frames in one row line up.
+	l.custom_minimum_size.y = 44
 	return b
 
 func _kind_of(i: int) -> String:
@@ -332,7 +334,7 @@ func show_title() -> void:
 		part.get_meta("frame").chain_right = i < 4
 	var others := _row(right, 8)
 	for part in [[9, "Weapon"], [5, "Move"], [6, "Second"], [7, "Passive"], [8, "Passive"]]:
-		_slot_tile(others, part[0], Vector2(88, 118), false, part[1])
+		_slot_tile(others, part[0], Vector2(88, 130), false, part[1])
 	var more := _row(right, 9)
 	var points: int = main.points_left()
 	_button(more, "Tree, %d to spend" % points if points > 0 else "Tree", show_tree, Vector2(214, 68), false, points > 0, "open").size_flags_horizontal = SIZE_EXPAND_FILL

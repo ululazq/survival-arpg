@@ -74,7 +74,7 @@ jobs:
           set -o pipefail
           bash tools/get_assets.sh /tmp/models
           timeout 600 xvfb-run -a -s "-screen 0 640x480x24" godot --path . --rendering-driver opengl3 --audio-driver Dummy --disable-vsync --resolution 64x64 -s tools/bake_models.gd -- /tmp/models 2>&1 | tee bake.log
-          ! grep -E "SCRIPT ERROR|Parse Error|BAKE FAILED" bake.log
+          if grep -E "SCRIPT ERROR|Parse Error|BAKE FAILED" bake.log; then exit 1; fi
           test -f assets/sprites/portraits.png
           du -sh assets/models
 
@@ -95,7 +95,7 @@ jobs:
           for f in scripts/*.gd tests/*.gd; do
             timeout 30 godot --headless --path . --check-only --script "$f" 2>&1
           done | tee check.log
-          ! grep -E "SCRIPT ERROR|Parse Error|Compile Error" import.log check.log
+          if grep -E "SCRIPT ERROR|Parse Error|Compile Error" import.log check.log; then exit 1; fi
 
       - name: Bots and screenshots
         run: |
@@ -109,7 +109,7 @@ jobs:
           wait
           cat smoke-*.log | tee smoke.log
           cat shots.log
-          ! grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error" import.log smoke.log shots.log
+          if grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error" import.log smoke.log shots.log; then exit 1; fi
           test $bad = 0
           test "$(cat shots.code)" = 0
           ls shots/10-end.png
@@ -209,5 +209,5 @@ jobs:
           done
           bad=0; for p in "${pids[@]}"; do wait $p || bad=1; done
           cat smoke-*.log
-          ! grep -E "SCRIPT ERROR|Parse Error" smoke-*.log
+          if grep -E "SCRIPT ERROR|Parse Error" smoke-*.log; then exit 1; fi
           test $bad = 0

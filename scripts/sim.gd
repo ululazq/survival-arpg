@@ -21,15 +21,15 @@ const KINDS := [
 	{"hp": 18.0, "speed": 70.0, "r": 16.0, "dmg": 8.0, "xp": 2},
 	{"hp": 95.0, "speed": 58.0, "r": 24.0, "dmg": 17.0, "xp": 6},
 	{"hp": 16.0, "speed": 118.0, "r": 16.0, "dmg": 20.0, "xp": 2},
-	{"hp": 42.0, "speed": 62.0, "r": 20.0, "dmg": 12.0, "xp": 4},
+	{"hp": 36.0, "speed": 60.0, "r": 20.0, "dmg": 12.0, "xp": 4},
 	{"hp": 24.0, "speed": 78.0, "r": 16.0, "dmg": 6.0, "xp": 4},
 	{"hp": 32.0, "speed": 62.0, "r": 17.0, "dmg": 8.0, "xp": 6},
-	{"hp": 26.0, "speed": 80.0, "r": 17.0, "dmg": 13.0, "xp": 3},
+	{"hp": 24.0, "speed": 78.0, "r": 17.0, "dmg": 10.0, "xp": 3},
 ]
 ## Who walks on each map: [kind, seconds before the first one, highest roll that picks it]. The rest are husks.
 const HORDE := {
 	"graveyard": [[SPITTER, 60.0, 0.14], [RUNNER, 25.0, 0.38], [BOMBER, 70.0, 0.46], [BRUTE, 90.0, 0.52]],
-	"abbey": [[ACOLYTE, 40.0, 0.06], [CALLER, 75.0, 0.095], [ZEALOT, 20.0, 0.29], [WARDEN, 30.0, 0.40], [SPITTER, 60.0, 0.47], [BRUTE, 100.0, 0.51]],
+	"abbey": [[ACOLYTE, 40.0, 0.06], [CALLER, 75.0, 0.095], [ZEALOT, 30.0, 0.24], [WARDEN, 40.0, 0.33], [SPITTER, 70.0, 0.39], [BRUTE, 100.0, 0.43]],
 }
 const HEAL_R := 170.0
 const ELITES := ["swift", "volatile", "stout"]
@@ -541,7 +541,7 @@ func _flicker(range_: float, mult: float, tags: Array) -> bool:
 	aim_dir = (goal - pos).normalized()
 	facing = aim_dir
 	attack_age = 0.0
-	invuln = maxf(invuln, 0.14)
+	invuln = maxf(invuln, 0.24)
 	var r := 92.0 * area()
 	_area(goal, r, power(mult, tags), 70.0)
 	fx.append({"kind": "flick", "pos": pos, "from": from, "r": r, "t": 0.0, "life": 0.28, "ang": aim_dir.angle()})
@@ -1254,7 +1254,7 @@ func _number(at: Vector2, dmg: float, big: bool) -> void:
 
 func _hurt_boss(dmg: float, plain := false) -> void:
 	# His rage after 100 seconds also leaves him open, so even a weak build ends the duel.
-	dmg *= (1.0 + m("bossdmg")) * (0.4 if choir() > 0 else 1.0) * (1.0 + 0.025 * maxf(0.0, boss.age - 100.0))
+	dmg *= (1.0 + m("bossdmg")) * (0.55 if choir() > 0 else 1.0) * (1.0 + 0.025 * maxf(0.0, boss.age - 100.0))
 	if not plain:
 		dmg = _final(dmg, boss)
 		_on_hit(boss, dmg)
@@ -1599,13 +1599,13 @@ func _boss(dt: float) -> void:
 func _abbot(dt: float) -> void:
 	var to := pos - boss.pos
 	if boss.mode == "beams":
-		boss.beam_a += boss.turn * (0.85 if enraged() else 0.65) * dt
+		boss.beam_a += boss.turn * (0.55 if enraged() else 0.42) * dt
 		# The beams only glow at first, then they burn.
 		if boss.t < 3.4:
 			for i in boss.beams:
 				var ray := Vector2.from_angle(boss.beam_a + TAU * i / boss.beams)
 				if to.dot(ray) > 0.0 and absf(to.cross(ray)) < 24.0:
-					hurt_player(17.0)
+					hurt_player(12.0)
 		if boss.t <= 0.0:
 			boss.mode = "idle"
 			boss.t = 1.0
@@ -1631,13 +1631,13 @@ func _abbot_pattern() -> void:
 			for row in (3 if angry else 2):
 				var way := Vector2.from_angle(a + PI * row / (3.0 if angry else 2.0))
 				for i in range(-4, 5):
-					telegraphs.append({"pos": pos + way * 112.0 * i, "follow": false, "r": 58.0, "wait": 0.55 * row, "t": 0.95, "life": 0.95, "dmg": 20.0})
+					telegraphs.append({"pos": pos + way * 112.0 * i, "follow": false, "r": 58.0, "wait": 0.55 * row, "t": 0.95, "life": 0.95, "dmg": 17.0})
 			boss.t += 1.0
 			sfx("cast")
 		1:
-			for i in (6 if angry else 4):
-				var e := _enemy(HUSK, boss.pos + Vector2.from_angle(TAU * i / (6.0 if angry else 4.0)) * 95.0)
-				e.voice = 11.0
+			for i in (5 if angry else 4):
+				var e := _enemy(HUSK, boss.pos + Vector2.from_angle(TAU * i / (5.0 if angry else 4.0)) * 95.0)
+				e.voice = 9.0
 				e.hp *= 0.8
 				e.max_hp = e.hp
 			_fx("call", boss.pos, 130.0, 0.8)
@@ -1657,7 +1657,7 @@ func _abbot_pattern() -> void:
 			var n := 18 if angry else 13
 			for wave in 2:
 				for i in n:
-					_shoot(boss.pos, Vector2.from_angle(TAU * (i + 0.5 * wave) / n) * (150.0 + 65.0 * wave), 11.0)
+					_shoot(boss.pos, Vector2.from_angle(TAU * (i + 0.5 * wave) / n) * (150.0 + 65.0 * wave), 9.0)
 
 ## First angle of the beams: the hero stands in the middle between two of them.
 func _beam_start() -> float:
