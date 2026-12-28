@@ -41,6 +41,15 @@ func press(text: String) -> void:
 			return
 	check("find button '%s'" % text, false)
 
+func key(code: Key) -> void:
+	for down in [true, false]:
+		var ev := InputEventKey.new()
+		ev.keycode = code
+		ev.physical_keycode = code
+		ev.pressed = down
+		root.push_input(ev)
+		await process_frame
+
 func shows(text: String) -> bool:
 	if main.hud.panel == null:
 		return false
@@ -57,8 +66,8 @@ func fits(where: String) -> void:
 		var box: Rect2 = c.get_global_rect()
 		if (c is Button or c is Label) and not area.encloses(box):
 			check("%s: '%s' fits the screen %s" % [where, _says(c) if c is Button else c.text, box], false)
-		if c is Button and (box.size.x < 64.0 or box.size.y < 64.0):
-			check("%s: '%s' is big enough to tap" % [where, _says(c)], false)
+		if (c is Button or c is HSlider) and (box.size.x < 87.9 or box.size.y < 87.9):
+			check("%s: '%s' is big enough to tap" % [where, _says(c) if c is Button else "slider"], false)
 		if c is Button:
 			for l in c.find_children("*", "Label", true, false):
 				if not box.grow(1.0).encloses(l.get_global_rect()):
@@ -80,6 +89,21 @@ func _run() -> void:
 	await press("Gravebinder")
 	check("hero button picks the hero", main.hero == "binder" and shows("Gravebinder"))
 	await _snap("1-title")
+	var before: Control = root.gui_get_focus_owner()
+	await key(KEY_TAB)
+	check("Tab moves the focus", root.gui_get_focus_owner() != null and root.gui_get_focus_owner() != before)
+	for b in main.hud.panel.find_children("*", "Button", true, false):
+		if b.text == "Items":
+			b.grab_focus()
+	await key(KEY_ENTER)
+	check("Enter presses the focused button", shows("No items yet"))
+	await key(KEY_ESCAPE)
+	check("Escape goes back", shows("Gravebinder") and not shows("No items yet"))
+	main.build().skills = ["chain", "blades", "nova"]
+	main.hud.show_title()
+	await fits("title with long names")
+	main.build().skills = ["skeletons", "golem", "blink"]
+	main.hud.show_title()
 	await press("Items")
 	check("Items opens with an empty message", shows("No items yet"))
 	await press("Back")

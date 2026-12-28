@@ -10,4 +10,4 @@ Chosen by the owner on 28 Dec 2026. Reading this as: action game UI for ARPG pla
 - **Motif:** the slab with the thick lower edge, and warm light around the hero against cold ground.
 - **Title screen:** the chosen hero is the focal point. The build sits beside it, because the build is what the player decides here.
 - **Motion:** every movement reports something: a hit, a death, a cast, danger. Shake is short and only for heavy blows. "Less motion" in Settings turns off shake, flicker and numbers.
-- **Touch:** targets are at least 64 units on a 720 unit high screen.
+- **Touch:** targets are at least 88 units on a 720 unit high screen, which is 44 dp on a small phone. Stones in the tree are smaller, but a tap picks the nearest one within 42 units.

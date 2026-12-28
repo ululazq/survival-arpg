@@ -18,6 +18,7 @@ var back := Callable() # what Escape and the phone's back button do on this scre
 var stick_id := -1
 var stick_from := Vector2.ZERO
 var stick := Vector2.ZERO
+const TAP := 88.0 # 44 dp on a phone whose short side is 360 dp
 var map_level := 0
 var slot := 0
 var icons := {}
@@ -61,7 +62,7 @@ func _input(ev: InputEvent) -> void:
 			if ev.index == stick_id:
 				_drop_stick()
 			return
-		if Rect2(size.x - 90, 0, 90, 84).has_point(ev.position):
+		if Rect2(size.x - 110, 0, 110, 92).has_point(ev.position):
 			pause()
 			return
 		for i in SLOTS.size():
@@ -149,7 +150,7 @@ func _wrap(l: Label, width: float) -> Label:
 func _button(parent: Node, text: String, action: Callable, box: Vector2, lead := false, chosen := false, sound := "tap") -> Button:
 	var b := Button.new()
 	b.text = text
-	b.custom_minimum_size = box
+	b.custom_minimum_size = box.max(Vector2(TAP, TAP))
 	b.add_theme_font_size_override("font_size", 28 if lead else 25)
 	Look.dress(b, lead, chosen)
 	b.pressed.connect(func():
@@ -184,7 +185,7 @@ func _line(parent: Node, art: String, head: String, sub: String, box: Vector2, c
 	var t := _col(r, -4)
 	t.alignment = BoxContainer.ALIGNMENT_CENTER
 	t.size_flags_horizontal = SIZE_EXPAND_FILL
-	_label(t, head, 23, Look.BONE, Look.strong)
+	_label(t, head, 23, Look.BONE, Look.strong).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	if sub != "":
 		_label(t, sub, 19, Look.ASH).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return b
@@ -237,7 +238,7 @@ func show_title() -> void:
 	var right := _col(sides, 9)
 	right.custom_minimum_size.x = 440
 	right.alignment = BoxContainer.ALIGNMENT_CENTER
-	for pair in [[0, 4], [1, 5], [2], [3]]:
+	for pair in [[0, 4], [1, 5], [2, 3]]:
 		var r := _row(right, 9)
 		for i in pair:
 			var id := _equipped_in(i)
@@ -340,7 +341,7 @@ func show_settings() -> void:
 		s.max_value = 1.0
 		s.step = 0.1
 		s.value = main.audio.get(part[1])
-		s.custom_minimum_size = Vector2(460, 64)
+		s.custom_minimum_size = Vector2(460, TAP)
 		s.tooltip_text = part[0]
 		var track := Look.slab(Look.STONE, Look.SEAM, 1)
 		track.set_content_margin_all(6)
