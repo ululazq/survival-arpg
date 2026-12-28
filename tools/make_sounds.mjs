@@ -1,5 +1,5 @@
 // Builds assets/sounds. Impacts are layered from Kenney recordings (CC0) and synthesised thumps, spells and music are synthesised.
-// Usage: node tools/make_sounds.mjs <folder with impact/ and rpg/>   (needs ffmpeg)
+// Usage: node tools/make_sounds.mjs <folder with impact/ and rpg/> [names to build, all if empty]   (needs ffmpeg)
 import { execFileSync } from "node:child_process"
 import { mkdirSync, writeFileSync, rmSync } from "node:fs"
 import { join, dirname } from "node:path"
@@ -108,7 +108,6 @@ const SFX = {
 }
 
 // --- music -------------------------------------------------------------------
-// D minor. The fight tracks run on war drums, a sawtooth bass ostinato, short strings and low brass.
 const hz = n => 440 * 2 ** ((n - 69) / 12)
 const cache = new Map()
 const once = (key, make) => { if (!cache.has(key)) cache.set(key, make()); return cache.get(key) }
@@ -128,47 +127,6 @@ function saw(sec, note, cutFrom, cutTo, gain, attack, curve, detune = 0.004) {
 const DRUM = {
   taiko: () => sat(mix(tone(0.55, 105, 44, 1.5, 0.001, 2.4, [[1, 1], [1.6, 0.35], [2.4, 0.15]], 0.4), noise(0.09, 1500, 300, 0.9)), 1.7),
   tom: () => sat(mix(tone(0.32, 170, 82, 1.2, 0.001, 2.6, [[1, 1], [1.6, 0.3]], 0.4), noise(0.05, 2200, 600, 0.7)), 1.5),
-  snare: () => sat(mix(hiss(0.17, 1800, 0.9), tone(0.1, 210, 160, 0.8, 0.001, 2)), 1.6),
-  tick: () => hiss(0.045, 7000, 0.6), crash: () => hiss(1.8, 4500, 0.55, 0.002, 2.6),
-}
-function song({ bpm, bars, chords, boss }) {
-  const step = 60 / bpm / 4, out = new Float32Array(Math.round(bars * 16 * step * R)), wet = new Float32Array(out.length)
-  const put = (at, s, g, send = 0) => {
-    const from = Math.round(at * step * R)
-    for (let i = 0; i < s.length; i++) { const j = (from + i) % out.length; out[j] += s[i] * g; if (send) wet[j] += s[i] * g * send }
-  }
-  const drum = (n, at, g, send = 0.15) => put(at, once(n, DRUM[n]), g, send)
-  const beat = boss ? "T.tT..T.T.tTs.tt" : "T..t..T.s..t..tt"
-  const fill = boss ? "TtTtTtTtsstssTTT" : "T..t..T.s.tts.TT"
-  const riff = boss ? [0, 0, 12, 0, 0, 10, 0, 0, 0, 0, 12, 0, 7, 0, 8, 7] : [0, null, 0, 0, null, 0, 12, null, 0, null, 0, 0, null, 10, 7, null]
-  for (let b = 0; b < bars; b++) {
-    const [root, third, fifth] = chords[b % chords.length], part = Math.floor(b / 4) % 4, at = b * 16
-    const line = b % 4 === 3 ? fill : beat
-    for (let i = 0; i < 16; i++) {
-      const c = line[i], swing = 0.9 + 0.1 * rnd()
-      if (c === "T") drum("taiko", at + i, 0.62 * swing)
-      if (c === "t") drum("tom", at + i, 0.4 * swing)
-      if (c === "s") drum("snare", at + i, 0.42 * swing, 0.3)
-      if (part > 0 || boss) drum("tick", at + i, i % 4 === 2 ? 0.2 : 0.1, 0)
-      if (riff[i] !== null) put(at + i, saw(step * 1.5, root - 12 + riff[i], boss ? 1900 : 1300, 300, 0.75, 0.003, 1.2), 0.34)
-      // Short strings carry the drive from the second part on.
-      if (part !== 0 || boss) {
-        const n = [root + 12, third + 12, fifth + 12, third + 12][i % 4] + (part === 3 ? 12 : 0)
-        put(at + i, saw(step * 1.1, n, 3200, 900, 0.5, 0.004, 1.6), i % 4 === 0 ? 0.17 : 0.11, 0.35)
-      }
-    }
-    if (b % 4 === 0) drum("crash", at, 0.3, 0.3)
-    // Low brass holds the harmony; in the loud parts it stabs.
-    for (const n of [root, fifth, third + 12]) {
-      put(at, saw(step * 15, n, 500, 900, 0.5, 0.12, 0.5), part >= 2 || boss ? 0.13 : 0.08, 0.4)
-      if (part >= 2 || boss) for (const i of [0, 6, 12]) put(at + i, saw(step * 2.6, n + 12, 2400, 500, 0.6, 0.006, 1.6), 0.1, 0.4)
-    }
-    if (part === 2 || part === 3) {
-      const tune = [[0, 74, 6], [6, 77, 4], [10, 76, 6], [16, 74, 4], [20, 70, 4], [24, 69, 8], [32, 74, 6], [38, 77, 4], [42, 81, 6], [48, 79, 6], [54, 77, 4], [58, 76, 6]]
-      for (const [s, n, len] of tune) if (Math.floor(s / 16) === b % 4) put(at + s % 16, saw(step * len * 1.1, n, 1500, 2600, 0.6, 0.03, 0.7, 0.007), boss ? 0.15 : 0.13, 0.6)
-    }
-  }
-  return room(out, wet)
 }
 function calm() { // graveyard at rest: menus
   const step = 0.25, bars = 8, out = new Float32Array(Math.round(bars * 16 * step * R)), wet = new Float32Array(out.length)
@@ -193,17 +151,146 @@ function room(dry, wet) { // four combs that wrap round, so the loop stays seaml
   }
   return dry.map((v, i) => Math.tanh((v + sum[i] * 0.55) * 1.15))
 }
-const FIGHT = [[38, 41, 45], [38, 41, 45], [34, 38, 41], [36, 40, 43], [38, 41, 45], [31, 34, 38], [34, 38, 41], [33, 37, 40]]
-const BOSS = [[38, 41, 45], [38, 41, 45], [39, 43, 46], [37, 40, 44], [38, 41, 45], [34, 38, 41], [31, 34, 38], [33, 37, 40]]
+// --- fight music: a metal band with war drums and a choir ---------------------
+/** Distorted guitar playing root, fifth and octave. Muted strokes die at once, open ones ring. */
+function guitar(sec, note, muted) {
+  return once(["guitar", sec.toFixed(3), note, muted].join(), () => {
+    const out = buf(sec), ph = [0, 0.3, 0.6, 0.1, 0.8, 0.45], f = [0, 0.05, 7, 7.06, 12, 11.95].map(d => hz(note + d) / R)
+    let hp = 0, a = 0, b = 0, c = 0, mid = 0
+    for (let i = 0; i < out.length; i++) {
+      const k = i / out.length, t = i / R
+      let v = 0
+      for (let n = 0; n < 6; n++) { ph[n] = (ph[n] + f[n]) % 1; v += (ph[n] * 2 - 1) * (n < 2 ? 1 : 0.75) }
+      const env = muted ? Math.exp(-t * 17) : Math.min(1, 1.25 - k * 0.5)
+      hp += 0.012 * (v - hp)
+      v = Math.tanh((v - hp) * env * 3.2) * 0.8 + Math.tanh((v - hp) * env * 11) * 0.4
+      // The speaker cabinet: nothing above 4 kHz, a push around 1.6 kHz.
+      const cut = muted ? 0.2 + 0.2 * Math.exp(-t * 40) : 0.42
+      a += cut * (v - a); b += cut * (a - b); c += cut * (b - c); mid += 0.12 * (c - mid)
+      out[i] = (c + (c - mid) * 0.8) * Math.min(1, i / 60) * Math.min(1, (out.length - i) / 500)
+    }
+    return out
+  })
+}
+/** Lead: a singing saw with vibrato and some drive. */
+function lead(sec, note) {
+  return once(["lead", sec.toFixed(3), note].join(), () => {
+    const out = buf(sec); let a = 0, b = 0, l1 = 0, l2 = 0
+    for (let i = 0; i < out.length; i++) {
+      const t = i / R, f = hz(note) * (1 + 0.006 * Math.sin(TAU * 5.6 * t) * Math.min(1, t * 4))
+      a = (a + f / R) % 1; b = (b + f * 1.006 / R) % 1
+      l1 += 0.33 * (Math.tanh((a + b - 1) * 4) - l1); l2 += 0.33 * (l1 - l2)
+      out[i] = l2 * Math.min(1, t / 0.012) * Math.min(1, (out.length - i) / 2200)
+    }
+    return out
+  })
+}
+/** Choir on "ah": many slightly wrong voices through three formants. */
+function choir(sec, note, attack = 0.05) {
+  return once(["choir", sec.toFixed(3), note, attack].join(), () => {
+    const out = buf(sec), v = [0, 0.2, 0.4, 0.6, 0.8], d = [0.991, 0.996, 1, 1.005, 1.01], f = hz(note)
+    const form = [[730, 1, 0.09], [1150, 0.6, 0.08], [2600, 0.25, 0.06]].map(([hzf, g, q]) => ({ k: 2 * Math.sin(Math.PI * hzf / R), g, q, low: 0, band: 0 }))
+    for (let i = 0; i < out.length; i++) {
+      const t = i / R; let x = 0
+      for (let n = 0; n < 5; n++) { v[n] = (v[n] + f * d[n] * (1 + 0.004 * Math.sin(TAU * (4.6 + n * 0.3) * t + n)) / R) % 1; x += v[n] - 0.5 }
+      let y = 0
+      for (const m of form) { const high = x - m.low - m.q * 2 * m.band; m.band += m.k * high; m.low += m.k * m.band; y += m.band * m.g }
+      out[i] = y * 0.3 * Math.min(1, t / attack) * Math.min(1, (out.length - i) / 5000)
+    }
+    return out
+  })
+}
+const KIT = {
+  K: [() => sat(mix(tone(0.2, 190, 46, 1.6, 0.0005, 1.9, [[1, 1], [2, 0.2]], 0.32), hiss(0.012, 3000, 1.1)), 2.2), 0.95, 0],
+  S: [() => sat(mix(hiss(0.24, 1500, 1.3, 0.0005, 2.4), tone(0.14, 260, 175, 1.1, 0.0005, 2), noise(0.12, 3000, 700, 1)), 2.4), 0.8, 0.35],
+  T: [DRUM.taiko, 0.6, 0.25], t: [DRUM.tom, 0.45, 0.2],
+  h: [() => hiss(0.05, 8000, 0.7), 0.16, 0], H: [() => hiss(0.22, 7000, 0.7, 0.001, 1.6), 0.2, 0], C: [() => hiss(2, 4200, 0.7, 0.001, 2.4), 0.34, 0.3],
+}
+/**
+ * One line per part of the song: bars, drums (lines of 16 steps played together), riff and what sings above it.
+ * Riff: x = muted stroke, X = open chord, digits = open chord that many half steps up. "-" lets a chord ring on.
+ */
+function metal({ bpm, roots, parts, tune }) {
+  const step = 60 / bpm / 4, bars = parts.reduce((n, p) => n + p.bars, 0)
+  const out = new Float32Array(Math.round(bars * 16 * step * R)), wet = new Float32Array(out.length)
+  const put = (at, s, g, send = 0) => {
+    const from = Math.round(at * step * R)
+    for (let i = 0; i < s.length; i++) { const j = (from + i) % out.length; out[j] += s[i] * g; if (send) wet[j] += s[i] * g * send }
+  }
+  let bar = 0
+  for (const p of parts) {
+    put(bar * 16, once("kitC", KIT.C[0]), KIT.C[1], KIT.C[2])
+    for (let b = 0; b < p.bars; b++, bar++) {
+      const at = bar * 16, [root, minor] = roots[b % roots.length], low = root - 12, last = b === p.bars - 1
+      const drums = last && p.fill ? p.fill : p.drums
+      for (const line of drums) [...line].forEach((c, i) => { const d = KIT[c]; if (d) put(at + i, once("kit" + c, d[0]), d[1] * (0.93 + 0.07 * rnd()), d[2]) })
+      const riff = p.riff[b % p.riff.length]
+      for (let i = 0; i < 16; i++) {
+        const c = riff[i]
+        if (c === "." || c === "-") continue
+        let len = 1; while (riff[i + len] === "-") len++
+        const up = /\d/.test(c) ? +c : 0
+        put(at + i, guitar(step * (c === "x" ? 1.3 : len * 1.02), low + up, c === "x"), c === "x" ? 0.4 : 0.26, c === "x" ? 0 : 0.12)
+        put(at + i, saw(step * (c === "x" ? 1.1 : len), low + up - (low > 30 ? 12 : 0), 900, 260, 0.8, 0.002, 0.8), 0.3)
+      }
+      if (p.strings) for (let i = 0; i < 16; i++) put(at + i, saw(step * 1.1, root + 24 + [0, 7, 12, minor, 12, 7, minor, 7][i % 8], 3600, 1000, 0.5, 0.003, 1.7), i % 4 === 0 ? 0.17 : 0.11, 0.35)
+      if (p.choir === "hold") for (const n of [12, 12 + minor, 19]) put(at, choir(step * 16, root + n, 0.25), 0.2, 0.6)
+      if (p.choir === "stab") for (const i of [0, 3, 6, 10]) for (const n of [12, 19, 24 + minor]) put(at + i, choir(step * 2.2, root + n, 0.012), 0.24, 0.6)
+      if (p.lead) for (const [s, n, len] of tune) if (Math.floor(s / 16) === b % 4) put(at + s % 16, lead(step * len, n), 0.16, 0.45)
+    }
+  }
+  // Headroom, so the drums stay in front of the guitars instead of being flattened with them.
+  const k = 0.42
+  return room(out.map(v => v * k), wet.map(v => v * k))
+}
+const HATS = "h.h.h.h.h.h.h.h."
 const MUSIC = {
   music_night: calm,
-  music_fight: () => song({ bpm: 132, bars: 32, chords: FIGHT, boss: false }),
-  music_boss: () => song({ bpm: 152, bars: 32, chords: BOSS, boss: true }),
+  // The horde: a gallop that never lets go. Graveyard and wood.
+  music_fight: () => metal({ bpm: 150, roots: [[38, 3], [38, 3], [34, 4], [36, 4]],
+    tune: [[0, 74, 6], [6, 77, 4], [10, 81, 6], [16, 79, 6], [22, 77, 4], [26, 76, 6], [32, 77, 6], [38, 82, 4], [42, 81, 6], [48, 79, 4], [52, 76, 4], [56, 74, 8]],
+    parts: [
+      { bars: 8, drums: ["K.KKS.KKK.KKS.KK", HATS], fill: ["K.KKS.KKSStTtTtT"], riff: ["x.xxx.xxx.xxX-x3", "x.xxx.xxx.xx5-3-"] },
+      { bars: 8, drums: ["K.KKS.KKK.KKS.KK", HATS, "T.......T......."], fill: ["K.K.S.S.SSSSTTTT"], riff: ["x.xxX-xxx.xxX-x3", "x.xxX-xxX-x-3-1-"], strings: true, choir: "stab" },
+      { bars: 8, drums: ["KKKKSKKKKKKKSKKK", HATS], fill: ["KKKKSKSKSSSStTtT"], riff: ["X---x.xxX---x.xx"], strings: true, lead: true },
+      { bars: 4, drums: ["K.....K.S.....K.", "T..t..T.....T.tt"], fill: ["K.K.K.K.SSSSSSSS", "TtTtTtTtTtTtTtTt"], riff: ["X-----x.X---3-1-"], choir: "hold" },
+      { bars: 8, drums: ["KKKKSKKKKKKKSKKK", HATS, "T.......T......."], fill: ["K.K.S.S.SSSSTTTT"], riff: ["x.xxX-xxx.xxX-x3", "X---x.xxX-3-5-3-"], strings: true, choir: "hold", lead: true },
+    ] }),
+  // Halls and water: lower, wider, a swinging triplet feel in the riff. Abbey and crypt.
+  music_hunt: () => metal({ bpm: 138, roots: [[36, 3], [36, 3], [37, 4], [34, 3]],
+    tune: [[0, 72, 8], [8, 75, 4], [12, 79, 4], [16, 80, 8], [24, 79, 8], [32, 77, 6], [38, 80, 4], [42, 85, 6], [48, 82, 4], [52, 79, 4], [56, 75, 8]],
+    parts: [
+      { bars: 8, drums: ["K..K..K.S..K..K.", HATS, "T..............."], fill: ["K..K..K.STtSTtTT"], riff: ["x..x..x.X--x..x.", "x..x..x.X--1--3-"], choir: "hold" },
+      { bars: 8, drums: ["K.KKK.K.S.KKK.K.", HATS, "T.....T........."], fill: ["K.KKS.KKSSSSTTTT"], riff: ["x.xxx.x.X-xxx.x.", "x.xxx.x.X-1-3-6-"], strings: true, choir: "stab" },
+      { bars: 8, drums: ["KKKKKKKKSKKKKKKK", "H...H...H...H..."], fill: ["KKKKSKKKSSSStTtT"], riff: ["X-----1-X-------", "X-----3-1-------"], strings: true, lead: true },
+      { bars: 8, drums: ["K.KKS.KKK.KKS.KK", HATS, "T..t..T..t..T.t."], fill: ["SSSSTTTTSSSSTTTT"], riff: ["x.xxx.xxX-x.3-1-"], strings: true, choir: "hold", lead: true },
+    ] }),
+  // Bosses: faster, half steps, double kick almost throughout.
+  music_boss: () => metal({ bpm: 172, roots: [[38, 3], [38, 3], [39, 4], [37, 3]],
+    tune: [[0, 74, 4], [4, 75, 4], [8, 81, 8], [16, 79, 4], [20, 77, 4], [24, 75, 8], [32, 82, 6], [38, 81, 4], [42, 77, 6], [48, 76, 4], [52, 79, 4], [56, 85, 8]],
+    parts: [
+      { bars: 8, drums: ["KKKKSKKKKKKKSKKK", HATS, "T..............."], fill: ["K.K.S.S.SSSSTTTT"], riff: ["xxxxX-xxxxxx1-x-", "xxxxX-xxx-6-5-1-"], choir: "stab" },
+      { bars: 8, drums: ["KKKKSKKKKKKKSKKK", "H...H...H...H..."], fill: ["SSSSKKKKSSSSTTTT"], riff: ["X-xxxxxxX-xx3-1-"], strings: true, lead: true },
+      { bars: 8, drums: ["K.S.K.S.K.S.K.S.", HATS, "T...T...T...T..."], fill: ["KSKSKSKSSSSSSSSS"], riff: ["x.x.x.x.x.x.1-3-", "x.x.x.x.6-5-3-1-"], strings: true, choir: "stab" },
+      { bars: 4, drums: ["K.......S.....KK", "T..T..T...T.T.tt"], fill: ["TTTTTTTTSSSSSSSS"], riff: ["X-------1-------"], choir: "hold" },
+      { bars: 8, drums: ["KKKKSKKKKKKKSKKK", "H...H...H...H...", "T.......T......."], fill: ["SSSSKKKKSSSSTTTT"], riff: ["xxxxX-xxxxxx1-x-", "X---xxxx6-5-3-1-"], strings: true, choir: "hold", lead: true },
+    ] }),
+  // The Hollow King.
+  music_king: () => metal({ bpm: 184, roots: [[33, 3], [33, 3], [34, 4], [32, 4], [33, 3], [36, 4], [34, 4], [40, 4]],
+    tune: [[0, 81, 8], [8, 84, 4], [12, 88, 4], [16, 86, 6], [22, 84, 4], [26, 82, 6], [32, 80, 8], [40, 83, 4], [44, 86, 4], [48, 84, 6], [54, 83, 4], [58, 81, 6]],
+    parts: [
+      { bars: 4, drums: ["T..T..T.T..T..T.", "K.......K......."], fill: ["TTTTTTTTSSSSSSSS"], riff: ["X---------------"], choir: "hold" },
+      { bars: 8, drums: ["KKKKSKKKKKKKSKKK", HATS], fill: ["SSSSKKKKSSSSTTTT"], riff: ["xxxxxxX-xxxxxx1-", "xxxxxxX-6-5-3-1-"], choir: "stab" },
+      { bars: 8, drums: ["K.S.K.S.K.S.K.S.", "H...H...H...H...", "T...T...T...T..."], fill: ["KSKSKSKSSSSSTTTT"], riff: ["X-xxxxxxX-xxxxxx"], strings: true, lead: true, choir: "hold" },
+      { bars: 8, drums: ["KKKKSKKKKKKKSKKK", HATS, "T.......T......."], fill: ["SSSSSSSSTTTTTTTT"], riff: ["x.xxX-x.xx3-1-x.", "X-6-X-5-X-3-1---"], strings: true, choir: "stab" },
+      { bars: 8, drums: ["KKKKSKKKKKKKSKKK", "H...H...H...H...", "T...T...T...T..."], fill: ["SSSSKKKKSSSSTTTT"], riff: ["X---xxxxX---xxxx"], strings: true, lead: true, choir: "hold" },
+    ] }),
 }
 
 mkdirSync(OUT, { recursive: true })
-const report = []
+const report = [], wanted = process.argv.slice(3)
 for (const [name, make] of Object.entries({ ...SFX, ...MUSIC })) {
+  if (wanted.length && !wanted.includes(name)) continue
   const s = make(); let top = 0, sum = 0
   for (const v of s) { top = Math.max(top, Math.abs(v)); sum += v * v }
   const goal = name in MUSIC ? 0.8 : 0.92, wav = Buffer.alloc(44 + s.length * 2)

@@ -93,7 +93,7 @@ jobs:
       - name: Check scripts
         run: |
           for f in scripts/*.gd tests/*.gd; do
-            timeout 30 godot --headless --path . --check-only --script "$f" 2>&1
+            timeout 30 godot --headless --path . --check-only --script "$f" 2>&1 || echo "FAILED $f"
           done | tee check.log
           if grep -E "SCRIPT ERROR|Parse Error|Compile Error" import.log check.log; then exit 1; fi
 
@@ -130,18 +130,18 @@ jobs:
           export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$KEY_PASSWORD"
           sed -i "s|^version/code=.*|version/code=$GITHUB_RUN_NUMBER|" export_presets.cfg
           mkdir -p build
-          godot --headless --path . --export-release Android build/survival-arpg.apk
+          godot --headless --path . --export-release Android build/tollgrave.apk
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$tools/apksigner" verify --print-certs build/survival-arpg.apk | tee /tmp/certs
+          "$tools/apksigner" verify --print-certs build/tollgrave.apk | tee /tmp/certs
           grep -q "$CERT_SHA256" /tmp/certs
           rm /tmp/game.p12
-          "$tools/aapt2" dump badging build/survival-arpg.apk | grep -E "^package|dkVersion|native-code|launchable"
+          "$tools/aapt2" dump badging build/tollgrave.apk | grep -E "^package|dkVersion|native-code|launchable"
           ls -lh build
 
       - uses: actions/upload-artifact@v4
         with:
           name: apk
-          path: build/survival-arpg.apk
+          path: build/tollgrave.apk
           compression-level: 0
 
   # Each map is tested on its own machine, so everything finishes sooner.
@@ -217,11 +217,11 @@ jobs:
         run: |
           tag=build-$GITHUB_RUN_NUMBER
           gh release create "$tag" --prerelease --target "$GITHUB_SHA" \
-            --title "Prototype build $GITHUB_RUN_NUMBER" \
+            --title "Tollgrave build $GITHUB_RUN_NUMBER" \
             --notes "Installs over build 4 and later. Remove builds 1 to 3 first."
           # Uploads to GitHub sometimes hang, so cap each try.
           for try in 1 2 3; do
-            timeout 60 gh release upload "$tag" build/survival-arpg.apk --clobber && exit 0
+            timeout 60 gh release upload "$tag" build/tollgrave.apk --clobber && exit 0
             sleep 3
           done
           exit 1

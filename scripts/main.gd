@@ -25,6 +25,7 @@ var gear := {}  # place -> unique worn there
 var ranks := {} # unique id -> rank, 1 when missing
 var dropped: Array = [] # won in the last run: [unique id, rank]
 var calm := false # "Less motion" setting
+var leaving := false
 var autoplay := true # tests turn this off and step the sim themselves
 var hold := 0.0 # the world stops for a blink on heavy blows
 var since_hold := 9.0
@@ -220,13 +221,20 @@ func save() -> void:
 	cfg.set_value("settings", "calm", calm)
 	cfg.save(SAVE)
 
+## The quit button. Android keeps a game in memory, so it has to end itself.
+func leave() -> void:
+	save()
+	leaving = true
+	if autoplay:
+		get_tree().quit()
+
 func start(map_level: int, rng_seed := 0) -> void:
 	sim = Sim.new(map_level, rng_seed, hero, build(), worn(), map_id, ranks)
 	ending = 0.0
 	save()
 	view.show_sim(sim)
 	hud.begin()
-	audio.music("music_fight")
+	audio.music("music_hunt" if map_id in ["abbey", "crypt", "pit"] else "music_fight")
 
 func _process(dt: float) -> void:
 	if sim == null:
@@ -252,8 +260,9 @@ func _process(dt: float) -> void:
 	if sim.jolt >= 5.5 and not calm and since_hold > 0.4:
 		hold = 0.045
 		since_hold = 0.0
-	if sim.boss and audio.tune != "music_boss":
-		audio.music("music_boss")
+	var anthem := "music_king" if map_id == "throne" else "music_boss"
+	if sim.boss and audio.tune != anthem:
+		audio.music(anthem)
 	if sim.state != before:
 		state_changed()
 

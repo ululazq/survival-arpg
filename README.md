@@ -1,6 +1,6 @@
-# Survival ARPG
+# Tollgrave
 
-Prototype of a horde survival game with ARPG heroes and boss duels, made with Godot for Android.
+An action RPG for Android: fight through hordes of the dead to the boss of each map, and build any hero into anything. Made with Godot.
 
 On four maps you survive 3 minutes and then fight the boss: the Graveyard, the Ashen Abbey, the Drowned Crypt and the Gallows Wood. A miniboss comes after one minute and an elite boss after two. The Bone Pit is all four bosses in a row without a horde, and the Hollow King on his throne is the final boss.
 

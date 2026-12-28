@@ -134,6 +134,8 @@ func _run() -> void:
 	await press("Off")
 	check("less motion turns on", main.calm)
 	await _snap("2-settings")
+	await press("Quit game")
+	check("Quit game leaves the game", main.leaving)
 	await press("On")
 	check("less motion turns off", not main.calm)
 	main.hud.go_back()

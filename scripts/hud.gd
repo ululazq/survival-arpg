@@ -558,6 +558,9 @@ func show_settings() -> void:
 		main.save()
 		show_settings(), Vector2(130, 66), false, main.calm)
 	_label(r, "No screen shake, flicker or damage numbers.", 23, Look.ASH)
+	var leave := _row(page, 24)
+	_button(leave, "Quit game", main.leave, Vector2(190, 88))
+	_label(leave, "Progress is saved.", 23, Look.ASH).size_flags_vertical = SIZE_SHRINK_CENTER
 	_wrap(_label(page, "Models: KayKit by Kay Lousberg (CC0). Impact and RPG sounds: Kenney (CC0). Icons from game-icons.net by Lorc, Delapouite, Carl Olsen, Willdabeast, Sbed and Skoll (CC BY 3.0). Fonts: Grenze and Grenze Gotisch (OFL). Made with Godot Engine.", 19, Look.ASH), 900)
 
 func show_tree() -> void:

@@ -10,7 +10,7 @@ const VOLUME := {"swing1": -10.0, "swing2": -11.0, "axe": -7.0, "punch": -8.0, "
 	"quake": -2.0, "star": -4.0, "ice": -1.0, "block": 0.0, "level": -5.0, "win": -2.0, "lose": -2.0, "open": 0.0, "loot": 0.0}
 const GAP := {"pickup": 70, "hit1": 70, "hit2": 65, "crit": 90, "fire": 90, "blast": 80, "zap": 90, "boom": 90, "ice": 120, "swing2": 110, "raise": 200, "quake": 150, "cast": 120}
 const HEAVY := ["boom", "slam", "quake", "star", "bell", "hurt"]
-const TUNES := {"music_night": -4.0, "music_fight": -5.0, "music_boss": -6.5}
+const TUNES := {"music_night": -4.0, "music_fight": -4.0, "music_hunt": -3.5, "music_boss": -4.0, "music_king": -4.0}
 
 var streams := {}
 var last := {}

@@ -1028,19 +1028,19 @@ func _draw_wave(w: Dictionary) -> void:
 		marks_below.add(Basis(d * 4.0, Vector3(d.z, 0, -d.x) * 1.1, Vector3.UP), c + d * 5.0 + Vector3(0, 0.05, 0), Color(0.5, 0.95, 1.0, 0.35), Color(DISC, 0.3, 0, 0))
 		return
 	var r: float = w.r / U
-	var free: float = w.half
+	var gap: float = w.half
 	var n := clampi(int(r * 5.0), 16, 56)
 	var fade := clampf((18.0 - r) * 0.5, 0.0, 1.0)
 	var last := Vector3.ZERO
 	for i in n + 1:
-		var a: float = w.gap + free + (TAU - 2.0 * free) * i / n
+		var a: float = w.gap + gap + (TAU - 2.0 * gap) * i / n
 		var p := c + Vector3(cos(a) * r, 0.35, sin(a) * r)
 		if i > 0 and absf(p.x - focus.x) < 26.0:
 			_line(last, p, 0.42, Color(0.35, 0.7, 1.0, 0.55 * fade))
 			_line(last, p, 0.13, Color(0.85, 0.96, 1.0, fade))
 		last = p
 	for side in [-1.0, 1.0]:
-		var a: float = w.gap + free * side
+		var a: float = w.gap + gap * side
 		_bill(LIGHT, c + Vector3(cos(a) * r, 0.5, sin(a) * r), 0.8, Color(0.6, 0.9, 1.0, 0.9 * fade))
 
 func _draw_crowd() -> void:
