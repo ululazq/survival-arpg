@@ -82,19 +82,25 @@ jobs:
           if-no-files-found: ignore
 
       - name: Export APK
+        env:
+          KEY_BASE64: ${{ secrets.SIGNING_KEY_BASE64 }}
+          KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          # Public fingerprint of the permanent key. Phones refuse updates signed by any other.
+          CERT_SHA256: b7b219eb4e91557ff60b078f14e802176123f9591bcda921d1d0bf51fab8ac8c
         run: |
-          # Throwaway key: each build is signed differently, so updates need a reinstall.
-          pass=$(openssl rand -hex 16); echo "::add-mask::$pass"
-          keytool -genkeypair -keystore /tmp/temp.keystore -alias game -storepass "$pass" -keypass "$pass" \
-            -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Survival ARPG"
-          export GODOT_ANDROID_KEYSTORE_RELEASE_PATH=/tmp/temp.keystore
+          umask 077
+          printf %s "$KEY_BASE64" | base64 -d > /tmp/game.p12
+          umask 022
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PATH=/tmp/game.p12
           export GODOT_ANDROID_KEYSTORE_RELEASE_USER=game
-          export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$pass"
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$KEY_PASSWORD"
           sed -i "s|^version/code=.*|version/code=$GITHUB_RUN_NUMBER|" export_presets.cfg
           mkdir -p build
           godot --headless --path . --export-release Android build/survival-arpg.apk
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$tools/apksigner" verify --verbose build/survival-arpg.apk | head -5
+          "$tools/apksigner" verify --print-certs build/survival-arpg.apk | tee /tmp/certs
+          grep -q "$CERT_SHA256" /tmp/certs
+          rm /tmp/game.p12
           "$tools/aapt2" dump badging build/survival-arpg.apk | grep -E "^package|dkVersion|native-code|launchable"
           ls -lh build
 
@@ -105,7 +111,7 @@ jobs:
           tag=build-$GITHUB_RUN_NUMBER
           gh release create "$tag" --prerelease --target "$GITHUB_SHA" \
             --title "Prototype build $GITHUB_RUN_NUMBER" \
-            --notes "Uninstall the previous build before installing this one."
+            --notes "Installs over build 4 and later. Remove builds 1 to 3 first."
           # Uploads to GitHub sometimes hang, so cap each try.
           for try in 1 2 3; do
             timeout 60 gh release upload "$tag" build/survival-arpg.apk --clobber && exit 0
