@@ -254,7 +254,7 @@ func _tile(parent: Node, art: String, text: String, box: Vector2, chosen: bool, 
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	# Room for two lines everywhere, so frames in one row line up.
-	l.custom_minimum_size.y = 49
+	l.custom_minimum_size.y = 49 if caption == "" else 44
 	return b
 
 func _kind_of(i: int) -> String:
