@@ -1766,8 +1766,8 @@ func _number(at: Vector2, dmg: float, big: bool) -> void:
 	fx.append({"kind": "num", "pos": at + Vector2(rng.randf_range(-10, 10), -40), "r": 0.0, "t": 0.0, "life": 0.6, "ang": 0.0, "text": str(roundi(dmg)), "big": big})
 
 func _hurt_boss(dmg: float, plain := false) -> void:
-	# His rage after 100 seconds also leaves him open, so even a weak build ends the duel.
-	dmg *= (1.0 + m("bossdmg")) * (0.55 if choir() > 0 else 1.0) * (1.0 + 0.025 * maxf(0.0, boss.age - 100.0))
+	# His rage after 90 seconds also leaves him open, so even a weak build ends the duel.
+	dmg *= (1.0 + m("bossdmg")) * (0.55 if choir() > 0 else 1.0) * (1.0 + 0.04 * maxf(0.0, boss.age - 90.0))
 	if not plain:
 		dmg = _final(dmg, boss)
 		_on_hit(boss, dmg)
@@ -1820,7 +1820,7 @@ func hurt_player(dmg: float) -> void:
 	_fx("hurt", pos, 40.0, 0.25)
 
 func _spawn(dt: float) -> void:
-	spawn_acc += dt * (1.1 + minf(time, 300.0) / 32.0)
+	spawn_acc += dt * (1.0 + minf(time, 300.0) / 36.0)
 	while spawn_acc >= 1.0:
 		spawn_acc -= 1.0
 		if enemies.size() >= MAX_ENEMIES:
@@ -1848,7 +1848,7 @@ func _packs() -> void:
 		if p.distance_to(pos) > 780.0:
 			continue
 		land.packs.erase(p)
-		var n := 8 + int(minf(time, 240.0) / 20.0)
+		var n := 6 + int(minf(time, 240.0) / 24.0)
 		for i in n:
 			if enemies.size() < MAX_ENEMIES:
 				_enemy(_kind(), p + Vector2.from_angle(TAU * i / n) * rng.randf_range(20.0, 110.0))
@@ -1928,7 +1928,7 @@ func _chief_comes(row: Array, big: bool, at: Vector2) -> void:
 	e.chief = row
 	e.big = big
 	e.r = 34.0 if big else 30.0
-	e.hp = (4200.0 if big else 1500.0) * _grow(1.3, 1.2)
+	e.hp = (3800.0 if big else 1200.0) * _grow(1.3, 1.2)
 	if big or tier > 0:
 		e.elite = ELITES[rng.randi() % ELITES.size()]
 	if e.elite == "stout":
@@ -2061,8 +2061,8 @@ func _enemies(dt: float) -> void:
 			continue
 		var k: Dictionary = KINDS[e.kind]
 		var to: Vector2 = pos - e.pos
-		if e.chief.is_empty() and to.length() > 1500.0:
-			# Left far behind: it comes back from somewhere near.
+		if to.length() > (1500.0 if e.chief.is_empty() else 1100.0):
+			# Left far behind: it comes back from somewhere near. A miniboss too, or his seal could never break.
 			var there := land.outside(rng)
 			if there != Vector2.INF:
 				e.pos = there
@@ -2294,7 +2294,7 @@ func _start_boss() -> void:
 	# At the far side, so the hero sees who waits there.
 	boss.pos = boss_center + (boss_center - pos).normalized() * 230.0
 	# In the pit four of them come in a row, so each has less life.
-	boss.max_hp = 9500.0 * boss.info.hp * (0.7 if Data.MAPS[map_id].bosses.size() > 1 else 1.0) * _grow(1.26, 1.2)
+	boss.max_hp = 9500.0 * boss.info.hp * {1: 1.0, 4: 0.7}.get(Data.MAPS[map_id].bosses.size(), 0.85) * _grow(1.26, 1.2)
 	boss.hp = boss.max_hp
 	hp = minf(max_hp, hp + max_hp * 0.3)
 	_fx("wave", boss.pos, 300.0, 0.8)
