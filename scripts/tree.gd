@@ -42,7 +42,7 @@ static func _build() -> Dictionary:
 	for i in 6:
 		for slot in SLOTS:
 			var id := "%d%s" % [i, slot]
-			var at := Vector2.from_angle(deg_to_rad(-90 + 60 * i + SLOTS[slot][1])) * SLOTS[slot][0]
+			var at: Vector2 = Vector2.from_angle(deg_to_rad(-90 + 60 * i + SLOTS[slot][1])) * SLOTS[slot][0]
 			var node := {"pos": at, "links": [], "mods": {}, "name": "", "kind": "small"}
 			var d = SECTORS[i].get(slot)
 			match slot:
