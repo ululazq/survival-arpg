@@ -363,7 +363,10 @@ func _run() -> void:
 	await _snap("13-abbot-fire")
 	_until(func(): return hall.choir() > 2 and hall.enemies[0].age > 0.6 or hall.state == "won")
 	await _snap("13-abbot-choir")
-	_until(func(): return (hall.boss.mode == "beams" and hall.boss.t < 3.0) or hall.state == "won")
+	_until(func():
+		# Kept alive, or he can fall before he gets to them.
+		hall.boss.hp = maxf(hall.boss.hp, hall.boss.max_hp * 0.4)
+		return (hall.boss.mode == "beams" and hall.boss.t < 3.0) or hall.state == "won")
 	check("the Abbot uses his beams", hall.boss.mode == "beams")
 	await _snap("13-abbot-beams")
 	# The newer maps: their crowd, a miniboss, and the main moves of each boss.
