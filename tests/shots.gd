@@ -34,7 +34,7 @@ func _says(b: Button) -> String:
 func press(text: String) -> void:
 	await process_frame
 	for b in main.hud.panel.find_children("*", "Button", true, false):
-		if _says(b).contains(text) and not b.disabled:
+		if (_says(b).contains(text) if text.length() > 1 else b.text == text) and not b.disabled:
 			pressed += 1
 			b.pressed.emit()
 			await process_frame
@@ -141,7 +141,7 @@ func _run() -> void:
 	await press("Back")
 	await press("+")
 	check("+ raises the map level", main.hud.map_level == main.unlocked or main.hud.map_level == 2)
-	while main.hud.map_level > 1:
+	for i in main.hud.map_level - 1:
 		await press("-")
 	check("- lowers the map level", main.hud.map_level == 1)
 	await press("Enter the graveyard")

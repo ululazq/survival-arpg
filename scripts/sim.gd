@@ -438,11 +438,11 @@ func _minions(dt: float) -> void:
 				g.since = 0.0
 				var tags := ["minion", "phys"]
 				if big:
-					_area(g.pos, 92.0 * area(), power(2.8 * (1.0 + 0.5 * up("titan")), tags), 170.0)
+					_area(g.pos, 92.0 * area(), power(2.1 * (1.0 + 0.5 * up("titan")), tags), 170.0)
 					_fx("slam", g.pos, 92.0 * area(), 0.3)
 					sfx("quake")
 				else:
-					_area(goal, 24.0, power(0.85, tags), 40.0)
+					_area(goal, 24.0, power(0.55, tags), 40.0)
 		elif to.length() > 6.0:
 			g.moving = true
 			g.dir = to

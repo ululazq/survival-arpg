@@ -4,7 +4,7 @@ extends Control
 const Data = preload("res://scripts/data.gd")
 const Passives = preload("res://scripts/tree.gd")
 const Look = preload("res://scripts/look.gd")
-const SQUASH := Vector2(0.9, 0.62) # the tree is a circle, the screen is wide
+const SQUASH := Vector2(0.9, 0.585) # the tree is a circle, the screen is wide
 
 signal changed
 var main
@@ -16,7 +16,7 @@ func _ready() -> void:
 	mouse_default_cursor_shape = CURSOR_POINTING_HAND
 
 func at(id: String) -> Vector2:
-	return size * 0.5 + Passives.nodes[id].pos * SQUASH
+	return size * 0.5 - Vector2(0, 12) + Passives.nodes[id].pos * SQUASH
 
 func radius(id: String) -> float:
 	return {"small": 13.0, "notable": 19.0, "keystone": 26.0, "start": 17.0}[Passives.nodes[id].kind]

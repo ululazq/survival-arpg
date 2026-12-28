@@ -136,6 +136,8 @@ func _label(parent: Node, text: String, px: int, color := Look.BONE, font: Font 
 	l.add_theme_font_override("font", font)
 	l.add_theme_font_size_override("font_size", px)
 	l.add_theme_color_override("font_color", color)
+	# Grenze has tall line gaps, so wrapped text is pulled together.
+	l.add_theme_constant_override("line_spacing", -int(px * 0.32))
 	parent.add_child(l)
 	return l
 
@@ -284,7 +286,7 @@ func show_skills() -> void:
 	var now := _equipped_in(slot)
 	var info: Dictionary = _pool(slot)[now]
 	_label(side, info.name, 34, Look.CANDLE, Look.title)
-	var recharge := "  Recharges in %s seconds." % String.num(info.cd, 1) if info.has("cd") else ""
+	var recharge := " Recharges in %s seconds." % String.num(info.cd, 1) if info.has("cd") else ""
 	_wrap(_label(side, info.text + recharge, 23), 780).custom_minimum_size.y = 62
 	var grid := GridContainer.new()
 	grid.columns = 5 if slot == 0 or slot > 3 else 6
@@ -398,10 +400,13 @@ func show_tree() -> void:
 		act.disabled = not (tree.Passives.can_refund(taken, sector, id) if mine else main.points_left() > 0 and tree.Passives.can_take(taken, sector, id))
 	tree.changed.connect(refresh)
 	refresh.call()
-	_button(side, "Refund all", func():
+	var clear := _button(side, "Refund all", func():
 		main.build().tree.clear()
 		main.save()
-		show_tree(), Vector2(250, 66)).disabled = main.build().tree.is_empty()
+		show_tree(), Vector2(250, 66))
+	var free := func() -> void: clear.disabled = main.build().tree.is_empty()
+	tree.changed.connect(free)
+	free.call()
 
 func show_choices() -> void:
 	var sim = main.sim
