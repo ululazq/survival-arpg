@@ -18,6 +18,10 @@ var ready_flash := [0.0, 0.0]
 var angry_t := 0.0
 var was_angry := false
 var boss_seen = null # several bosses can come in one run
+const MAP_CELL := 4.6  # size of one cell on the small map
+var map_picture: ImageTexture
+var map_of = null
+var map_seen := -1
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -72,6 +76,9 @@ func _draw() -> void:
 		if chief:
 			_chief(chief)
 	_corner(sim)
+	_blessings(sim)
+	if sim.boss == null and not sim.duel:
+		_map(sim)
 	if hud.panel:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.04, 0.04, 0.06, 0.84))
 		return
@@ -196,9 +203,71 @@ func _timer(sim) -> void:
 		var all: int = Data.MAPS[sim.map_id].bosses.size()
 		_text(c + Vector2(0, 42), "%d of %d" % [mini(sim.fallen + 1, all), all] if all > 1 else "Duel", 32, Look.BONE, 130, Look.title)
 	else:
-		var left: float = maxf(0.0, sim.BOSS_TIME - sim.time)
-		_text(c + Vector2(0, 42), hud._clock(left), 38, Look.CANDLE if left < 15.0 else Look.BONE, 130, Look.title)
-	_text(c + Vector2(0, 61), "Level %d" % sim.level_map, 16, Look.ASH, 120, Look.body)
+		_text(c + Vector2(0, 40), hud._clock(sim.time), 36, Look.BONE, 130, Look.title)
+	# What has to be done next, since the boss waits behind two seals.
+	var next := "Level %d" % sim.level_map
+	if not sim.duel:
+		next = ["Go to the boss", "1 seal left", "2 seals left"][sim.seals]
+	_text(c + Vector2(0, 61), next, 17, Look.CANDLE if not sim.duel and sim.seals == 0 else Look.BONE, 130, Look.body)
+
+## The part of the map around the hero that was already seen. Seals and the boss are marked from the start.
+func _map(sim) -> void:
+	var land = sim.land
+	if sim != map_of or land.seen_n != map_seen:
+		map_of = sim
+		map_seen = land.seen_n
+		var data := PackedByteArray()
+		data.resize(land.w * land.h * 4)
+		for n in land.w * land.h:
+			if land.seen[n] == 1 and land.open[n] == 1:
+				data[n * 4] = 150
+				data[n * 4 + 1] = 148
+				data[n * 4 + 2] = 160
+				data[n * 4 + 3] = 255
+		map_picture = ImageTexture.create_from_image(Image.create_from_data(land.w, land.h, false, Image.FORMAT_RGBA8, data))
+	var box := Rect2(size.x - 210, 92, 182, 132)
+	draw_rect(box, Color(Look.NIGHT, 0.82))
+	var here: Vector2 = (sim.pos - land.base) / land.CELL
+	var span := box.size / MAP_CELL
+	# Cut to the part that exists, so nothing is stretched at the border.
+	var from := (here - span * 0.5).max(Vector2.ZERO)
+	var to := (here + span * 0.5).min(Vector2(land.w, land.h))
+	if to.x > from.x and to.y > from.y:
+		draw_texture_rect_region(map_picture, Rect2(box.get_center() + (from - here) * MAP_CELL, (to - from) * MAP_CELL), Rect2(from, to - from))
+	for p in sim.prizes:
+		if not p.used and land.seen[land.index(p.pos)] == 1:
+			var c := box.get_center() + (p.pos - sim.pos) / land.CELL * MAP_CELL
+			if box.grow(-5).has_point(c):
+				draw_circle(c, 5.0, Look.EDGE)
+				draw_circle(c, 3.5, Look.CANDLE)
+	for g in sim.guards:
+		if not g[2]:
+			_pin(box, (g[0] - sim.pos) / land.CELL * MAP_CELL, 6.0, Color("e0644f"))
+	var chief = sim.chief()
+	if chief:
+		_pin(box, (chief.pos - sim.pos) / land.CELL * MAP_CELL, 6.0, Color("e0644f"))
+	_pin(box, (land.goal - sim.pos) / land.CELL * MAP_CELL, 9.0, Color("e0644f") if sim.seals > 0 else Look.CANDLE)
+	draw_circle(box.get_center(), 5.5, Look.EDGE)
+	draw_circle(box.get_center(), 4.0, Look.BONE)
+	draw_rect(box, IRON_LIT, false, 2.0)
+
+## A diamond on the small map. Too far away, it stays at the border and shows the direction.
+func _pin(box: Rect2, off: Vector2, r: float, tint: Color) -> void:
+	var half := box.size * 0.5 - Vector2(r + 3.0, r + 3.0)
+	var k := maxf(absf(off.x) / half.x, absf(off.y) / half.y)
+	var c := box.get_center() + (off / k if k > 1.0 else off)
+	for layer in [[r + 2.5, Look.EDGE], [r, tint]]:
+		var g: float = layer[0]
+		draw_colored_polygon(PackedVector2Array([c + Vector2(0, -g), c + Vector2(g, 0), c + Vector2(0, g), c + Vector2(-g, 0)]), layer[1])
+
+## Shrines that still work, with the seconds they have left.
+func _blessings(sim) -> void:
+	var y := 172.0
+	for row in [[sim.might_t, "Might"], [sim.haste_t, "Haste"]]:
+		if row[0] > 0.0:
+			draw_rect(Rect2(196, y - 20, 112, 27), Color(Look.NIGHT, 0.82))
+			_text(Vector2(252, y), "%s %d" % [row[1], ceili(row[0])], 20, Look.CANDLE, 108)
+			y += 31.0
 
 ## Life of the miniboss, smaller than the bar of a boss and below the clock.
 func _chief(e) -> void:
@@ -231,14 +300,16 @@ func _boss(sim) -> void:
 func _corner(sim) -> void:
 	# Dark enough to keep the text readable with a white explosion behind it.
 	var streak: bool = sim.streak >= 20 and sim.boss == null
-	draw_rect(Rect2(size.x - 210, 14, 182, 166 if streak else 68), Color(Look.NIGHT, 0.82))
+	draw_rect(Rect2(size.x - 210, 14, 182, 68), Color(Look.NIGHT, 0.82))
+	if streak:
+		draw_rect(Rect2(size.x - 210, 234, 182, 92), Color(Look.NIGHT, 0.82))
 	draw_rect(Rect2(size.x - 72, 26, 9, 32), Look.BONE)
 	draw_rect(Rect2(size.x - 54, 26, 9, 32), Look.BONE)
 	_icon("onkill", Vector2(size.x - 190, 40), 14.0, Look.ASH)
 	_text(Vector2(size.x - 138, 48), str(sim.kills), 24, Look.BONE, 80)
 	_text(Vector2(size.x - 150, 74), "%d fps" % Engine.get_frames_per_second(), 16, Look.ASH, 90, Look.body)
 	if streak:
-		var at := Vector2(size.x - 120, 140)
+		var at := Vector2(size.x - 120, 284)
 		_text(at, str(sim.streak), 46 + int(8.0 * maxf(0.0, sim.streak_t - 2.8) / 0.2), Look.CANDLE, 160, Look.title)
 		_text(at + Vector2(0, 24), "kills in a row", 18, Look.BONE, 160, Look.body)
 		draw_rect(Rect2(at.x - 45, at.y + 32, 90.0 * sim.streak_t / 3.0, 3), Look.CANDLE)

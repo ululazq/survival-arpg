@@ -30,28 +30,52 @@ const BOSS_LOOK := {
 	"abbot": ["Skeleton_Mage", "fire", 1.9, Color(1.1, 0.82, 0.62), Color(1.5, 0.7, 0.6)],
 	"ringer": ["Knight", "axe", 2.0, Color(0.42, 0.78, 0.95), Color(0.6, 0.75, 1.5)],
 	"huntress": ["Rogue_Hooded", "bow", 1.8, Color(1.2, 1.2, 1.35), Color(1.6, 0.85, 0.85)],
+	"plaguer": ["Mage", "fire", 1.9, Color(0.62, 0.95, 0.4), Color(1.1, 1.2, 0.3)],
+	"gaoler": ["Knight", "sword", 2.2, Color(0.62, 0.6, 0.66), Color(1.4, 0.6, 0.5)],
+	"matron": ["Skeleton_Mage", "fire", 1.9, Color(1.2, 0.75, 1.0), Color(1.6, 0.6, 0.8)],
+	"duelist": ["Rogue", "sword", 1.8, Color(1.4, 0.42, 0.42), Color(1.9, 0.5, 0.3)],
+	"colossus": ["Skeleton_Warrior", "axe", 3.0, Color(1.15, 1.1, 0.95), Color(1.6, 0.8, 0.5)],
+	"smith": ["Barbarian", "axe", 2.3, Color(1.1, 0.6, 0.4), Color(1.9, 0.7, 0.25)],
+	"seer": ["Mage", "fire", 1.9, Color(0.6, 0.7, 1.5), Color(1.1, 0.7, 1.8)],
 	"king": ["Skeleton_Warrior", "sword", 2.7, Color(1.35, 1.0, 0.5), Color(1.7, 0.6, 0.3)],
 }
-## Colour of the ground, and how much of it is earth instead of stone.
-const GROUND := {"graveyard": [Vector3(0.8, 0.86, 1.08), 0.55], "abbey": [Vector3(1.0, 0.88, 0.86), 0.68], "crypt": [Vector3(0.62, 0.92, 0.98), 0.72],
-	"wood": [Vector3(0.86, 0.9, 0.76), 0.36], "pit": [Vector3(1.06, 0.92, 0.8), 0.45], "throne": [Vector3(0.86, 0.76, 0.98), 0.85]}
-## What stands on the newer maps. "things": [highest roll, props, size, height of its light or 0]. "rim" closes the arena.
-const LAND := {
-	"crypt": {"seed": 31, "step": 160.0, "pillars": ["pillar", "pillar", "hall_pillar", "hall_rubble_half"], "things": [
-		[0.05, ["plaque_candles", "shrine_candles", "candle_triple"], 1.0, 0.8], [0.13, ["coffin", "grave_B", "grave_A_destroyed"], 1.0, 0.0],
-		[0.18, ["hall_rubble_large", "ribcage", "bone_A", "skull"], 0.85, 0.0], [0.22, ["hall_wall_broken"], 0.7, 0.0]],
-		"rim": ["hall_wall", "hall_wall_broken", "hall_wall"], "count": 76},
-	"wood": {"seed": 47, "step": 140.0, "pillars": [], "things": [
-		[0.03, ["post_lantern", "lantern_standing"], 1.0, 1.4], [0.17, ["tree_dead_small", "tree_dead_medium"], 1.05, 0.0],
-		[0.25, ["tree_dead_large", "tree_pine_orange_medium"], 1.0, 0.0], [0.30, ["post_skull", "bone_A", "gravemarker_B", "ribcage"], 1.0, 0.0]],
-		"rim": ["tree_dead_large", "tree_pine_orange_large", "tree_dead_medium"], "count": 90},
-	"pit": {"seed": 59, "step": 150.0, "pillars": [], "things": [
-		[0.04, ["post_lantern", "candle_triple"], 1.0, 1.2], [0.22, ["ribcage", "bone_A", "skull", "bone_A"], 1.3, 0.0], [0.27, ["post_skull", "hall_rubble_large"], 1.1, 0.0]],
-		"rim": ["fence_pillar", "post_skull", "fence_broken"], "count": 84},
-	"throne": {"seed": 71, "step": 150.0, "pillars": ["hall_pillar_decorated", "hall_pillar_decorated", "hall_pillar"], "things": [
-		[0.06, ["candle_triple", "shrine_candles", "plaque_candles"], 1.1, 0.9], [0.11, ["coffin", "ribcage", "skull"], 1.0, 0.0], [0.15, ["hall_rubble_large", "shrine"], 0.9, 0.0]],
-		"rim": ["hall_wall_archedwindow_open", "hall_wall", "hall_wall_archedwindow_open"], "count": 76},
+## Look of each map. "edge" stands on the border of the floor, "low" on the side of the camera, "" leaves a gap. "beyond" grows
+## outside, "near" where tall things would hide the hero. "deep" is what lies there: 0 dark earth, 1 water, 2 abyss, 3 lava, 4 stars.
+const STYLE := {
+	"graveyard": {"tone": Vector3(0.8, 0.86, 1.08), "dirt": 0.55, "deep": 0, "edge": ["fence", "fence", "fence", "fence_broken"], "low": ["fence", "fence_broken"],
+		"beyond": ["tree_dead_large", "tree_pine_orange_large", "grave_A", "grave_B", "gravestone"], "near": ["gravestone", "gravemarker_A", "gravemarker_B"], "fill": 0.34,
+		"small": ["bone_A", "path_A", "path_B", "skull"], "lamp": ["post_lantern", 0.8, 2.3]},
+	"village": {"tone": Vector3(0.92, 0.96, 0.8), "dirt": 0.42, "deep": 0, "edge": ["fence", "fence_broken", "hall_barrier", ""], "low": ["hall_barrier", "fence_broken", ""],
+		"beyond": ["tree_pine_yellow_large", "tree_dead_medium", "pumpkin_orange", "hall_crates_stacked", "hall_barrel_large"], "near": ["pumpkin_orange", "pumpkin_orange_jackolantern", "hall_keg"], "fill": 0.3,
+		"small": ["path_A", "path_B", "path_C", "bone_B"], "lamp": ["post_lantern", 0.8, 2.3]},
+	"abbey": {"tone": Vector3(1.0, 0.88, 0.86), "dirt": 0.68, "deep": 0, "edge": ["hall_wall", "hall_wall", "hall_wall_archedwindow_open", "hall_wall_window_closed", "hall_wall_broken"], "low": ["hall_barrier"],
+		"beyond": [], "near": [], "fill": 0.0, "small": ["bone_A", "candle_triple"], "lamp": ["shrine_candles", 0.8, 1.2]},
+	"gaol": {"tone": Vector3(0.74, 0.8, 0.86), "dirt": 0.6, "deep": 0, "edge": ["hall_wall_gated", "hall_wall", "hall_wall_cracked", "hall_wall_gated"], "low": ["hall_barrier", "hall_barrier_column"],
+		"beyond": [], "near": [], "fill": 0.0, "small": ["bone_A", "skull", "bone_C"], "lamp": ["candle_triple", 1.3, 0.9]},
+	"crypt": {"tone": Vector3(0.62, 0.92, 0.98), "dirt": 0.72, "deep": 1, "edge": ["", "", "", "hall_barrier"], "low": ["", "", "hall_barrier"],
+		"beyond": ["pillar", "grave_B", "coffin"], "near": ["coffin", "skull"], "fill": 0.05, "small": ["bone_A", "skull"], "lamp": ["shrine_candles", 0.8, 1.2]},
+	"wood": {"tone": Vector3(0.86, 0.9, 0.76), "dirt": 0.36, "deep": 0, "edge": [""], "low": [""],
+		"beyond": ["tree_dead_large", "tree_dead_large_decorated", "tree_dead_medium", "tree_dead_large"], "near": ["tree_dead_small", "gravemarker_B", "skull"], "fill": 0.62,
+		"small": ["bone_A", "path_C", "bone_B"], "lamp": ["post_lantern", 0.8, 2.3]},
+	"orchard": {"tone": Vector3(1.0, 0.86, 0.68), "dirt": 0.34, "deep": 0, "edge": ["fence_broken", "", ""], "low": ["", "", "fence_broken"],
+		"beyond": ["tree_pine_orange_large", "tree_pine_yellow_large", "tree_pine_yellow_medium"], "near": ["pumpkin_orange", "skull"], "fill": 0.55,
+		"small": ["path_A", "path_B", "bone_A"], "lamp": ["post_lantern", 0.8, 2.3]},
+	"causeway": {"tone": Vector3(0.86, 0.86, 0.94), "dirt": 0.82, "deep": 2, "edge": ["hall_barrier", "hall_barrier_column", "hall_barrier", ""], "low": ["hall_barrier", "hall_barrier_column", ""],
+		"beyond": [], "near": [], "fill": 0.0, "small": ["bone_A", "path_B"], "lamp": ["lantern_standing", 1.1, 0.7]},
+	"ossuary": {"tone": Vector3(1.08, 0.98, 0.84), "dirt": 0.4, "deep": 0, "edge": ["hall_rubble_large"], "low": ["hall_rubble_large"], "size": 0.42, "out": 0.5,
+		"beyond": ["ribcage", "skull"], "near": ["skull", "ribcage"], "fill": 0.2, "small": ["bone_A", "bone_B", "bone_C", "skull"], "lamp": ["skull_candle", 1.0, 1.1]},
+	"forge": {"tone": Vector3(1.02, 0.78, 0.7), "dirt": 0.7, "deep": 3, "edge": ["hall_barrier_column", "", "", "hall_barrier"], "low": ["", "", "hall_barrier"],
+		"beyond": [], "near": [], "fill": 0.0, "small": ["bone_A", "bone_C"], "lamp": ["candle_triple", 1.3, 0.9]},
+	"observatory": {"tone": Vector3(0.82, 0.82, 1.14), "dirt": 0.86, "deep": 4, "edge": ["hall_wall_broken", "hall_wall_archedwindow_open", "", "", ""], "low": ["", "", "hall_barrier"],
+		"beyond": [], "near": [], "fill": 0.0, "small": ["candle_triple", "path_A"], "lamp": ["shrine_candles", 0.8, 1.2]},
+	"pit": {"tone": Vector3(1.06, 0.92, 0.8), "dirt": 0.45, "deep": 0, "edge": ["hall_rubble_large"], "low": ["hall_rubble_large"], "size": 0.42, "out": 0.5,
+		"beyond": ["ribcage", "post_skull"], "near": ["skull"], "fill": 0.3, "small": ["bone_A", "skull", "bone_B"], "lamp": ["post_lantern", 0.8, 2.3]},
+	"night": {"tone": Vector3(0.7, 0.74, 1.1), "dirt": 0.8, "deep": 4, "edge": ["hall_barrier_column", "hall_barrier", ""], "low": ["hall_barrier_column", ""],
+		"beyond": [], "near": [], "fill": 0.0, "small": ["bone_A"], "lamp": ["shrine_candles", 0.8, 1.2]},
+	"throne": {"tone": Vector3(0.86, 0.76, 0.98), "dirt": 0.85, "deep": 0, "edge": ["hall_wall_pillar", "hall_wall_archedwindow_open", "hall_wall_archedwindow_open"], "low": ["hall_barrier_column"],
+		"beyond": [], "near": [], "fill": 0.0, "small": ["bone_A"], "lamp": ["shrine_candles", 0.8, 1.2]},
 }
+const CHUNK := 12.0 # metres
 const ELITE := Color(0.8, 0.45, 1.0)
 const HOLY := Color(1.0, 0.86, 0.5)
 
@@ -78,8 +102,9 @@ var stones: Batch
 var domes: Batch
 var blades: Batch
 var axes: Batch
-var props: Array = [] # [kind, place, yaw, size]
+var props := {} # chunk -> [[kind, place, basis]]
 var prop_batches := {}
+var see_through: Array = [] # materials that open where they would hide the hero
 var lanterns: Array = []
 var shade: Texture2D
 
@@ -159,7 +184,9 @@ func _ready() -> void:
 	blades = Batch.new(self, load(Models.DIR + "weapon_sword.res"), _shader("solid", true), 90)
 	axes = Batch.new(self, load(Models.DIR + "weapon_hatchet.res"), _shader("solid", true), 60)
 	for id in Models.PROPS:
-		prop_batches[id] = Batch.new(self, load(Models.DIR + "prop_%s.res" % id), _shader("solid", true), 120)
+		var paint := _shader("solid", true)
+		see_through.append(paint)
+		prop_batches[id] = Batch.new(self, load(Models.DIR + "prop_%s.res" % id), paint, 200)
 	get_viewport().size_changed.connect(_sharpness)
 	_sharpness()
 
@@ -232,109 +259,75 @@ static func at(p: Vector2, h := 0.0) -> Vector3:
 func _calm() -> bool:
 	return calm_now or (main != null and main.calm)
 
-## The abbey: two rows of pillars down the nave, broken walls and benches, and a wall all around.
-func _lay_out_abbey() -> void:
-	props.clear()
-	lanterns.clear()
-	var dice := RandomNumberGenerator.new()
-	dice.seed = 23
-	var limit := 1500.0
-	for x in range(-9, 10):
-		for y in range(-9, 10):
-			var c := Vector2(x, y) * 160.0
-			if c.length() > limit - 80.0 or c.length() < 90.0:
-				continue
-			var roll := dice.randf()
-			if x % 3 == 0 and y % 2 == 0:
-				# Pillars keep a strict grid, so the ruin still reads as a building.
-				props.append([["hall_pillar", "hall_pillar", "hall_pillar_decorated", "hall_rubble_half"][dice.randi() % 4], at(c), 0.0, 1.0])
-				continue
-			c += Vector2(dice.randf_range(-40, 40), dice.randf_range(-40, 40))
-			if roll < 0.05:
-				var id: String = ["plaque_candles", "shrine_candles", "shrine", "lantern_standing"][dice.randi() % 4]
-				props.append([id, at(c), dice.randf_range(-0.2, 0.2), 1.0])
-				lanterns.append([at(c, 0.9), dice.randf() * TAU])
-			elif roll < 0.15:
-				props.append(["bench", at(c), dice.randf_range(-0.25, 0.25), 1.1])
-			elif roll < 0.18:
-				props.append([["hall_wall_broken", "hall_wall_archedwindow_open"][dice.randi() % 2], at(c), PI / 2 * (dice.randi() % 2), 0.8])
-			elif roll < 0.22:
-				props.append([["hall_table_long_broken", "hall_rubble_large", "coffin", "candle_triple", "bone_A", "ribcage"][dice.randi() % 6], at(c), dice.randf() * TAU, 0.8])
-	var n := 76
-	for i in n:
-		var a := TAU * i / n
-		var p := Vector2.from_angle(a) * (limit + 40.0)
-		props.append([["hall_wall", "hall_wall_archedwindow_open", "hall_wall_broken"][i % 3], at(p), -a + PI / 2, 1.0])
-		if i % 4 == 0:
-			lanterns.append([at(p * 0.97, 1.6), i * 1.0])
+## Puts one thing where only the chunks around the camera are looked through when drawing.
+func _put(id: String, p: Vector3, yaw: float, size: Vector3) -> void:
+	var key := Vector2i(floori(p.x / CHUNK), floori(p.z / CHUNK))
+	if not props.has(key):
+		props[key] = []
+	props[key].append([id, p, Basis(Vector3.UP, yaw).scaled_local(size)])
 
-## The graveyard: graves in loose rows, dead trees, lights, and a fence with a wood behind it.
+## Dresses the ground plan of this run: border, what lies beyond it, obstacles, lights.
 func _lay_out() -> void:
 	props.clear()
 	lanterns.clear()
+	var land = sim.land
+	var style: Dictionary = STYLE[sim.map_id]
 	var dice := RandomNumberGenerator.new()
-	dice.seed = 11
-	var limit: float = 1500.0
-	for x in range(-10, 10):
-		for y in range(-10, 10):
-			var c := Vector2(x + 0.5, y + 0.5) * 150.0 + Vector2(dice.randf_range(-45, 45), dice.randf_range(-45, 45))
-			var roll := dice.randf()
-			if c.length() > limit - 60.0 or c.length() < 90.0 or roll > 0.34:
-				continue
-			var id: String
-			if roll < 0.035:
-				id = ["post_lantern", "shrine_candles", "lantern_standing", "plaque_candles"][dice.randi() % 4]
-				lanterns.append([at(c, 1.6 if id == "post_lantern" else 0.8), dice.randf() * TAU])
-			elif roll < 0.075:
-				id = ["tree_dead_small", "tree_dead_medium", "tree_dead_large"][dice.randi() % 3]
-			elif roll < 0.10:
-				id = ["ribcage", "coffin", "post_skull", "skull", "bone_A"][dice.randi() % 5]
-			else:
-				id = ["gravestone", "gravemarker_A", "gravemarker_B", "grave_A", "grave_B", "grave_A_destroyed"][dice.randi() % 6]
-			props.append([id, at(c), dice.randf_range(-0.35, 0.35), dice.randf_range(0.9, 1.15)])
-	for p in [Vector2(-820, -760), Vector2(900, -520), Vector2(-700, 880), Vector2(760, 900)]:
-		props.append(["crypt", at(p), 0.0, 1.0])
-		lanterns.append([at(p + Vector2(0, 110), 1.2), 0.0])
-		props.append(["lantern_standing", at(p + Vector2(75, 100)), 0.0, 1.0])
-	var n := 74
-	for i in n:
-		var a := TAU * i / n
-		var p := Vector2.from_angle(a) * (limit + 25.0)
-		props.append(["fence_broken" if dice.randf() < 0.12 else "fence", at(p), -a + PI / 2, 1.0])
-	for i in 110:
-		var p := Vector2.from_angle(dice.randf() * TAU) * (limit + dice.randf_range(90.0, 420.0))
-		props.append([["tree_dead_large", "tree_pine_orange_large", "tree_pine_orange_medium", "tree_dead_medium"][dice.randi() % 4], at(p), dice.randf() * TAU, dice.randf_range(1.0, 1.7)])
-
-## The newer maps, from their rows in LAND.
-func _lay_out_land(land: Dictionary) -> void:
-	props.clear()
-	lanterns.clear()
-	var dice := RandomNumberGenerator.new()
-	dice.seed = land.seed
-	var limit := 1500.0
-	var n := int(limit / land.step)
-	for x in range(-n, n + 1):
-		for y in range(-n, n + 1):
-			var c: Vector2 = Vector2(x, y) * land.step
-			if c.length() > limit - 80.0 or c.length() < 90.0:
-				continue
-			if x % 3 == 0 and y % 2 == 0 and not land.pillars.is_empty():
-				props.append([land.pillars[dice.randi() % land.pillars.size()], at(c), 0.0, 1.0])
-				continue
-			c += Vector2(dice.randf_range(-42, 42), dice.randf_range(-42, 42))
-			var roll := dice.randf()
-			for row in land.things:
-				if roll < row[0]:
-					props.append([row[1][dice.randi() % row[1].size()], at(c), dice.randf_range(-0.6, 0.6), row[2] * dice.randf_range(0.9, 1.12)])
-					if row[3] > 0.0:
-						lanterns.append([at(c, row[3]), dice.randf() * TAU])
-					break
-	for i in land.count:
-		var a: float = TAU * i / land.count
-		var p := Vector2.from_angle(a) * (limit + 35.0)
-		props.append([land.rim[i % land.rim.size()], at(p), -a + PI / 2, 1.0])
-		if i % 5 == 0:
-			lanterns.append([at(p * 0.97, 1.5), i * 1.0])
+	dice.seed = sim.seed_n
+	var cell: float = land.CELL / U
+	var size: float = style.get("size", 0.625)
+	var out: float = style.get("out", 0.0)
+	for n in land.open.size():
+		var here := at(land.center(n))
+		if land.open[n] == 1:
+			for k in 4:
+				var d: Vector2i = land.SIDES[k]
+				if land.open[n + d.y * land.w + d.x] == 1:
+					continue
+				var low: bool = d.y > 0
+				var pool: Array = style.low if low else style.edge
+				var id: String = pool[dice.randi() % pool.size()]
+				if id == "":
+					continue
+				var p := here + Vector3(d.x, 0, d.y) * (cell * 0.5 + out)
+				_put(id, p, 0.0 if d.x == 0 else PI / 2, Vector3(size * 1.02, size * (0.45 if low and id == "hall_rubble_large" else 1.0), size))
+			if land.rough[n] == 0 and dice.randf() < 0.05 and land.center(n).distance_to(land.goal) > sim.BOSS_ARENA:
+				_put(style.small[dice.randi() % style.small.size()], here + Vector3(dice.randf_range(-0.8, 0.8), 0, dice.randf_range(-0.8, 0.8)), dice.randf() * TAU, Vector3.ONE * dice.randf_range(0.55, 0.75))
+		elif style.fill > 0.0 and dice.randf() < style.fill:
+			var x: int = n % land.w
+			var y: int = n / land.w
+			var close := false
+			var behind := false # floor to the north, which tall things would cover
+			for dx in range(-2, 3):
+				for dy in range(-3, 3):
+					if x + dx >= 0 and x + dx < land.w and y + dy >= 0 and y + dy < land.h and land.open[(y + dy) * land.w + x + dx] == 1:
+						close = true
+						behind = behind or (dy < 0 and absi(dx) < 2)
+			if close:
+				var pool: Array = style.near if behind else style.beyond
+				_put(pool[dice.randi() % pool.size()], here + Vector3(dice.randf_range(-0.35, 0.35), -0.6 if style.deep == 1 else 0.0, dice.randf_range(-0.35, 0.35)), dice.randf_range(-0.6, 0.6), Vector3.ONE * dice.randf_range(0.7, 0.95))
+	for s in land.solids:
+		if s[2] == "lamp":
+			var face := 0.0 if land.is_floor(s[0] + Vector2(0, 60)) else PI
+			_put(style.lamp[0], at(s[0]), face, Vector3.ONE * style.lamp[1])
+			lanterns.append([at(s[0], style.lamp[2]) + Vector3(0, 0, 0.9 if style.lamp[0] == "post_lantern" else 0.0) * (1.0 if face == 0.0 else -1.0), dice.randf() * TAU])
+		else:
+			_put(s[2], at(s[0]), dice.randf_range(-0.5, 0.5), Vector3.ONE * s[4])
+	for p in sim.prizes:
+		_put({"chest": "hall_chest_gold", "might": "shrine_candles", "haste": "plaque_candles", "well": "shrine"}[p.kind], at(p.pos), 0.0, Vector3.ONE * 0.95)
+	# The ground shader reads the plan from a small picture with one dot per cell.
+	var plan := PackedByteArray()
+	plan.resize(land.open.size())
+	for n in land.open.size():
+		plan[n] = land.open[n] * 255
+	var paint: ShaderMaterial = ground.material_override
+	paint.set_shader_parameter("plan", ImageTexture.create_from_image(Image.create_from_data(land.w, land.h, false, Image.FORMAT_L8, plan)))
+	paint.set_shader_parameter("plan_at", land.base / U)
+	paint.set_shader_parameter("plan_size", Vector2(land.w, land.h) * cell)
+	paint.set_shader_parameter("planned", 1.0)
+	paint.set_shader_parameter("deep", style.deep)
+	paint.set_shader_parameter("tone", style.tone)
+	paint.set_shader_parameter("dirt_from", style.dirt)
 
 ## The corner of the graveyard behind the title.
 func _lay_out_title() -> void:
@@ -343,7 +336,7 @@ func _lay_out_title() -> void:
 	for p in [["gravestone", -1.9, -1.8, 0.3, 0.9], ["gravemarker_A", 2.2, -1.0, -0.4, 1.0], ["shrine_candles", 1.7, 0.5, -0.5, 0.9], ["tree_dead_large", -3.9, -4.6, 0.4, 1.2],
 		["crypt", 2.6, -11.5, 0.1, 1.1], ["fence", -5.4, -6.6, 0.0, 1.0], ["fence_broken", -1.6, -6.6, 0.0, 1.0], ["fence", 5.6, -6.6, 0.0, 1.0], ["tree_dead_medium", 5.8, -5.0, 1.2, 1.1],
 		["gravemarker_B", -3.3, -3.0, 0.2, 1.0], ["grave_B", 4.0, -2.8, 0.1, 1.0], ["post_lantern", -2.9, 0.1, 0.5, 1.0], ["tree_pine_orange_large", -8.4, -8.8, 0.0, 1.4], ["tree_pine_orange_medium", 8.4, -8.6, 0.0, 1.4], ["skull", -1.5, 0.2, 0.6, 0.5]]:
-		props.append([p[0], Vector3(p[1], 0, p[2]), p[3], p[4]])
+		_put(p[0], Vector3(p[1], 0, p[2]), p[3], Vector3.ONE * p[4])
 	lanterns = [[Vector3(-2.6, 1.7, 0.3), 0.0], [Vector3(1.7, 0.9, 0.6), 1.0], [Vector3(2.6, 1.6, -8.6), 2.0]]
 
 func _hero(id: String, weapon: String) -> void:
@@ -365,6 +358,7 @@ func _hero(id: String, weapon: String) -> void:
 func show_title(id: String, weapon: String) -> void:
 	if sim != null or props.is_empty() or hero_key == "":
 		_lay_out_title()
+		ground.material_override.set_shader_parameter("planned", 0.0)
 		ground.material_override.set_shader_parameter("dirt_from", 0.55)
 		ground.material_override.set_shader_parameter("tone", Vector3(0.8, 0.86, 1.08))
 	sim = null
@@ -377,15 +371,7 @@ func show_title(id: String, weapon: String) -> void:
 func show_sim(new_sim) -> void:
 	sim = new_sim
 	_forget()
-	match sim.map_id:
-		"graveyard":
-			_lay_out()
-		"abbey":
-			_lay_out_abbey()
-		_:
-			_lay_out_land(LAND[sim.map_id])
-	ground.material_override.set_shader_parameter("tone", GROUND[sim.map_id][0])
-	ground.material_override.set_shader_parameter("dirt_from", GROUND[sim.map_id][1])
+	_lay_out()
 	_hero(sim.hero_id, sim.weapon_id)
 	focus = at(sim.pos)
 	var wanted: Array = Data.MAPS[sim.map_id].bosses
@@ -628,7 +614,7 @@ func _step_boss(dt: float) -> void:
 		now = "wind"
 	elif b.mode == "charge":
 		now = "charge"
-	elif b.mode in ["beams", "drag"]:
+	elif b.mode in ["beams", "drag", "spiral"]:
 		now = "sing"
 	elif b.mode == "fans":
 		now = "shoot%d" % b.count
@@ -646,7 +632,7 @@ func _step_boss(dt: float) -> void:
 			"wind": a.act(a.clip("Taunt") if bones else a.clip("Cheer"), 0.8)
 			"slam": a.act(a.clip("2H_Melee_Attack_Chop", 0.2, 0.75), 0.6)
 			"shoot": a.act(a.clip("2H_Ranged_Shoot", 0.1, 0.8), 0.5)
-			"sing": a.act(a.clip("Spellcast_Long"), 4.2 if b.mode == "beams" else 1.5)
+			"sing": a.act(a.clip("Spellcast_Long"), {"beams": 4.2, "spiral": 2.4}.get(b.mode, 1.5))
 			"burst": a.act(a.clip("Spellcast_Raise", 0.2, 0.7), 0.7)
 	elif now == "slam" and fmod(clock, 0.45) < dt:
 		a.act(a.clip("2H_Melee_Attack_Chop", 0.3, 0.7), 0.45)
@@ -821,17 +807,10 @@ func _seen(p: Vector2) -> bool:
 
 func _draw_all() -> void:
 	_aim_camera()
-	for p in props:
-		var d: Vector3 = p[1] - focus
-		if absf(d.x) < 34.0 and d.z > -34.0 and d.z < 17.0 and (sim == null or (sim.boss == null and sim.fallen == 0) or p[1].distance_to(at(sim.boss_center)) > sim.BOSS_ARENA / U + 0.6):
-			# Graves sink away while the hero stands right behind them.
-			var sink := 0.0
-			if sim and not "tree" in p[0]:
-				if "hall" in p[0]:
-					sink = clampf(3.4 - p[1].distance_to(hero_node.position + Vector3(0, 0, 2.0)), 0.0, 1.0) * 3.3
-				else:
-					sink = clampf(1.6 - p[1].distance_to(hero_node.position + Vector3(0, 0, 1.1)), 0.0, 1.0) * 1.7
-			prop_batches[p[0]].add(Basis(Vector3.UP, p[2]).scaled(Vector3.ONE * p[3]), p[1] - Vector3(0, sink, 0), Color.WHITE, Color(0, 0, 0, 0))
+	for x in range(floori((focus.x - 30.0) / CHUNK), floori((focus.x + 30.0) / CHUNK) + 1):
+		for y in range(floori((focus.z - 32.0) / CHUNK), floori((focus.z + 16.0) / CHUNK) + 1):
+			for p in props.get(Vector2i(x, y), []):
+				prop_batches[p[0]].add(p[2], p[1], Color.WHITE, Color(0, 0, 0, 0))
 	if sim:
 		_draw_floor()
 		_draw_crowd()
@@ -881,7 +860,7 @@ func _light() -> void:
 		for s in sim.strikes:
 			if s.life >= 0.3 and s.tags[1] == "fire" and list.size() < 6:
 				list.append([fall_spot(s), 8.0, FIRE * 1.6])
-	var near := lanterns.duplicate()
+	var near := lanterns.filter(func(l): return absf(l[0].x - focus.x) < 24.0 and absf(l[0].z - focus.z) < 20.0)
 	near.sort_custom(func(a, b): return a[0].distance_squared_to(focus) < b[0].distance_squared_to(focus))
 	for l in near:
 		if list.size() >= 8:
@@ -905,6 +884,8 @@ func _light() -> void:
 		m.set_shader_parameter("lamps", places)
 		m.set_shader_parameter("lamp_tints", tints)
 		m.set_shader_parameter("eye_at", focus)
+	for m in see_through:
+		m.set_shader_parameter("keep_clear", Vector4(hero_node.position.x, 1.0, hero_node.position.z, 1.25 if sim else 0.0))
 
 func _draw_bits() -> void:
 	for m in stains:
@@ -963,6 +944,7 @@ func _draw_floor() -> void:
 		_flat(RING, at(sim.boss.pos), 185.0 / U, Color(0.4, 0.75, 1.0, 0.8), 0.5, 0.04)
 		for i in 5:
 			_flat(RING, at(sim.boss.pos), 14.0 * (1.0 - fposmod(clock * 0.8 + i / 5.0, 1.0)) + 0.5, Color(0.3, 0.6, 0.9, 0.45), 0.6, 0.02)
+	_draw_goals()
 	for p in sim.pools:
 		var r: float = p.r / U
 		var there := minf(1.0, minf((p.life - p.t) * 3.0, p.t * 2.0))
@@ -1019,6 +1001,31 @@ func _draw_floor() -> void:
 			var p := at(o.pos, 0.42 + sin(clock * 3.0 + o.pos.x) * 0.08)
 			_solid(solids, p, Basis(Vector3.UP, clock * 2.0 + o.pos.y).scaled(Vector3(size * 0.75, size * 1.3, size * 0.75)), Color(0.35, 0.78, 1.0), 0.45)
 			_flat(LIGHT, at(o.pos), size * 3.2, Color(0.2, 0.6, 0.9, 0.35), 1.0)
+
+## The sealed ring around the boss's arena, and light over chests and shrines that are still full.
+func _draw_goals() -> void:
+	if sim.boss == null and sim.fallen == 0 and sim.state != "won":
+		var c := at(sim.boss_center)
+		var r: float = (sim.BOSS_ARENA + 24.0) / U
+		if c.distance_to(focus) < r + 26.0:
+			var shut: bool = sim.seals > 0
+			var tint := Color(1.0, 0.25, 0.14) if shut else Color(1.0, 0.72, 0.3)
+			_flat(RING, c, r, Color(tint, 0.9 if shut else 0.5), 0.5, 0.012)
+			_flat(RUNE, c, 7.0, Color(tint, 0.4), 0.7, clock * 0.15)
+			if shut:
+				for i in 60:
+					var a := TAU * i / 60.0
+					var p := c + Vector3(cos(a), 0, sin(a)) * r
+					if absf(p.x - focus.x) < 24.0 and absf(p.z - focus.z) < 18.0:
+						_bill(LIGHT, p + Vector3(0, 0.8, 0), 1.6, Color(1.0, 0.25, 0.12, 0.3), 0.9)
+						_bill(FLAME, p + Vector3(0, 0.6, 0), 0.85, Color(1.0, 0.32, 0.12), 0.9, 0.12, 0.0, fposmod(i * 0.37 - clock * 0.7, 1.0))
+	for p in sim.prizes:
+		if p.used or not _seen(p.pos):
+			continue
+		var tint: Color = {"chest": Color(1.0, 0.78, 0.35), "might": Color(1.0, 0.36, 0.2), "haste": COLD, "well": TEAL}[p.kind]
+		_flat(RING, at(p.pos), 1.5, Color(tint, 0.85), 0.6, 0.05)
+		_flat(LIGHT, at(p.pos), 2.4, Color(tint, 0.4), 1.0)
+		_bill(LIGHT, at(p.pos, 1.7 + 0.15 * sin(clock * 2.0)), 0.7, Color(tint, 0.75))
 
 ## The toll of a bell: a wall of light with one opening. Before it leaves, the opening is already marked.
 func _draw_wave(w: Dictionary) -> void:

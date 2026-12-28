@@ -30,7 +30,12 @@ func _run() -> void:
 	for i in Models.MONSTERS.size():
 		_monster(i)
 	for id in Models.PROPS:
-		var node := _model("floors/%s.gltf.glb" % id.trim_prefix("hall_") if id.begins_with("hall_") else "props/%s.gltf" % id)
+		var file := "props/%s.gltf" % id
+		if id.begins_with("hall_"):
+			file = "floors/%s.gltf.glb" % id.trim_prefix("hall_")
+			if not FileAccess.file_exists(dir.path_join(file)):
+				file = file.replace(".gltf", "")
+		var node := _model(file)
 		_store(_flatten(node), "prop_" + id)
 		node.free()
 	_noise()

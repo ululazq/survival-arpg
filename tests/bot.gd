@@ -1,6 +1,17 @@
 extends RefCounted
 ## Plays roughly like a cautious person so balance can be measured without a phone.
 
+static func _onward(sim) -> Vector2:
+	var land = sim.land
+	var n: int = land.index(sim.pos)
+	if n < 0 or land.far[n] <= 0:
+		return Vector2.ZERO
+	for d in land.SIDES:
+		var o: int = n + d.y * land.w + d.x
+		if land.far[o] == land.far[n] - 1 and land._free(n, d):
+			return (land.center(o) - sim.pos).normalized()
+	return Vector2.ZERO
+
 static func play(sim, dt: float) -> void:
 	if sim.state == "levelup":
 		sim.pick(sim.rng.randi_range(0, sim.choices.size() - 1))
@@ -36,7 +47,11 @@ static func play(sim, dt: float) -> void:
 		if e.wind > 0.0 and not e.chief.is_empty():
 			var side: Vector2 = e.aim.orthogonal()
 			away += side * signf(side.dot(sim.pos - e.pos) + 0.01) * 5.0
-	var home: Vector2 = -sim.pos / 900.0
+	# Walks on toward the boss while it is calm, stands and fights when it is not.
+	var chief = sim.chief()
+	var home := Vector2.ZERO
+	if sim.boss == null and crowd < 7 and (chief == null or chief.pos.distance_to(sim.pos) > 700.0):
+		home = _onward(sim) * 0.9
 	if sim.boss:
 		var d: Vector2 = sim.pos - sim.boss.pos
 		home = (sim.boss_center - sim.pos) / 400.0
@@ -73,6 +88,9 @@ static func play(sim, dt: float) -> void:
 			if o.pos.distance_squared_to(sim.pos) < best.pos.distance_squared_to(sim.pos):
 				best = o
 		home += (best.pos - sim.pos).normalized()
+	if sim.boss == null and away.length() > 0.2 and sim.land.push(sim.pos + away.limit_length(1.0) * 60.0, sim.SIZE).distance_to(sim.pos) < 30.0:
+		# With the back to a wall, slip along it.
+		away += _onward(sim) * 3.0
 	var move := (away + home).limit_length(1.0)
 	if crowd > 9 or danger:
 		sim.facing = move.normalized() if move.length() > 0.1 else sim.facing

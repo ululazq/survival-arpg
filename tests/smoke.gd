@@ -57,25 +57,55 @@ func _init() -> void:
 			var most := 0
 			var slow := 0
 			var steps := 0
+			var met := 0.0 # when the first boss came
 			while sim.state in ["run", "levelup"] and steps < 60 * 420:
 				var t0 := Time.get_ticks_usec()
 				Bot.play(sim, 1.0 / 60.0)
 				slow = maxi(slow, Time.get_ticks_usec() - t0)
 				most = maxi(most, sim.enemies.size())
 				steps += 1
+				if met == 0.0 and sim.boss != null:
+					met = sim.time
 			bosses += int(sim.boss != null or sim.fallen > 0)
 			fails += int(not sim.state in ["won", "dead"])
-			print("%-16s map %d %s %-4s t=%.0f hp=%.0f lv=%d kills=%d boss=%.0f%% peak=%d slowest=%.1fms" % [
-				hero + "@" + place, map_level, ("free " if free else "base ") + b.weapon + "/" + b.main + " [" + "+".join(b.supports) + "] " + b.move + "+" + b.second + " " + "+".join(b.passives) + " " + "+".join(gear) + " " + "".join(Passives.keystones(b.tree)), sim.state, sim.time, sim.hp, sim.level, sim.kills,
+			print("%-16s map %d %s %-4s start=%.0f t=%.0f hp=%.0f lv=%d kills=%d boss=%.0f%% peak=%d slowest=%.1fms" % [
+				hero + "@" + place, map_level, ("free " if free else "base ") + b.weapon + "/" + b.main + " [" + "+".join(b.supports) + "] " + b.move + "+" + b.second + " " + "+".join(b.passives) + " " + "+".join(gear) + " " + "".join(Passives.keystones(b.tree)), sim.state, met, sim.time, sim.hp, sim.level, sim.kills,
 				100.0 * sim.boss.hp / sim.boss.max_hp if sim.boss else -1.0, most, slow / 1000.0])
 	if Main.points_for(499) != 0 or Main.points_for(500) != 1 or Main.points_for(1100) != 2 or Main.reward(100, true, 1) != 900:
 		printerr("SCRIPT ERROR: XP or point maths changed")
 	if hero == "reaver" and place == "graveyard":
+		_check_lands()
 		_check_old_builds()
 		_check_saves()
 		_use_everything()
 	print("SMOKE " + hero + " reached_boss=%d unfinished=%d" % [bosses, fails])
 	quit(0 if bosses > 0 and fails == 0 else 1)
+
+## Every plan must lead from the start to the boss, with room to walk past everything that stands in the way.
+func _check_lands() -> void:
+	var Land = Sim.Land
+	for id in Data.MAPS:
+		var most := 0
+		var short := 9999
+		var long := 0
+		for s in range(1, 25):
+			var luck := RandomNumberGenerator.new()
+			luck.seed = s * 7919
+			var t0 := Time.get_ticks_usec()
+			var land = Land.new(Data.MAPS[id].plan, luck)
+			most = maxi(most, Time.get_ticks_usec() - t0)
+			short = mini(short, land.longest)
+			long = maxi(long, land.longest)
+			if not land.is_floor(Vector2.ZERO) or not land.is_floor(land.goal) or land.route.size() < 8 or land.route[-1] != land.index(land.goal):
+				printerr("SCRIPT ERROR: no way to the boss on %s, seed %d" % [id, luck.seed])
+			for e in land.ends:
+				if not land.is_floor(e):
+					printerr("SCRIPT ERROR: a side way ends in a wall on %s, seed %d" % [id, luck.seed])
+			for i in range(1, land.solids.size()):
+				for k in i:
+					if land.solids[i][0].distance_to(land.solids[k][0]) < land.solids[i][1] + land.solids[k][1] + 34.0:
+						printerr("SCRIPT ERROR: obstacles too close on %s, seed %d: %s %s" % [id, luck.seed, land.solids[i], land.solids[k]])
+		print("LAND %-12s way %d to %d steps, slowest %.1f ms" % [id, short, long, most / 1000.0])
 
 ## Builds saved by v0.4 must load with their skills kept, and every support must be usable by some main skill.
 func _check_old_builds() -> void:
@@ -137,6 +167,8 @@ func _check_saves() -> void:
 	m.beaten = {"graveyard": 5, "abbey": 5, "crypt": 5, "wood": 4}
 	want.call("before the king", "graveyard", 5)
 	want.call("before the king", "pit", 1)
+	want.call("before the king", "village", 1)
+	want.call("before the king", "night", 0)
 	want.call("before the king", "throne", 4)
 	m.beaten.wood = 5
 	m.beaten.throne = 5
@@ -166,7 +198,7 @@ func _use_everything() -> void:
 		var gear: Array = Data.GEAR.keys().map(func(p):
 			var fit: Array = Data.UNIQUES.keys().filter(func(id): return Data.UNIQUES[id].slot == p)
 			return fit[i % fit.size()])
-		var sim = Sim.new(1, i + 1, "monk", b, gear, ["graveyard", "wood", "throne"][i % 3])
+		var sim = Sim.new(1, i + 1, "monk", b, gear, ["graveyard", "forge", "throne"][i % 3])
 		var done := {"move": 0, "second": 0}
 		for n in 60 * 26:
 			if sim.state == "levelup":

@@ -17,10 +17,12 @@ var seen_n := 0                # grows whenever something new is seen
 var far := PackedInt32Array()  # steps to the boss
 var longest := 1
 var goal := Vector2.ZERO
-var solids: Array = []         # [place, radius, prop, tall]
+var solids: Array = []         # [place, radius, prop, tall, size]
+var over_void := false         # water, lava or an abyss: shots fly across, feet do not
 var bucket := {}               # cell -> obstacles that reach into it
 var route: Array = []          # cells from the start to the boss
 var ends: Array = []           # places at the end of side ways
+var lamps: Array = []          # lights beside the way to the boss
 var packs: Array = []          # places where monsters wait
 var cells := {}                # floor while the plan is made
 var dice: RandomNumberGenerator
@@ -52,6 +54,8 @@ func _init(plan: Dictionary, dice_: RandomNumberGenerator) -> void:
 	_disc(start, 3.4)
 	_disc(goal, BOSS_CELLS)
 	_settle(start)
+	over_void = plan.get("open", false)
+	_place_lamps()
 	_place_obstacles(plan)
 	_place_packs()
 	follow(Vector2.ZERO)
@@ -339,6 +343,29 @@ func _spread(at: int) -> PackedInt32Array:
 				line.append(o)
 	return out
 
+## A light every few steps along the way, so the road to the boss can be seen from afar.
+func _place_lamps() -> void:
+	for i in range(3, route.size() - 9, 6):
+		var side := 1 if i % 12 == 3 else -1
+		var best := -1
+		var out := Vector2.ZERO
+		for k in 8:
+			var d: Vector2i = SIDES[k * side]
+			var n: int = route[i]
+			for far_ in 5:
+				var o: int = n + d.y * w + d.x
+				if open[o] == 0:
+					if best < 0 and k < 4:
+						best = n
+						out = Vector2(d)
+					break
+				n = o
+		if best >= 0:
+			var at := center(best) + out * (CELL * 0.5 - 14.0)
+			if lamps.all(func(l): return l.distance_to(at) > 200.0) and at.length() > 90.0:
+				lamps.append(at)
+				add_solid(at, 11.0, "lamp", false)
+
 ## Obstacles never touch each other or a wall, so there is always a way around.
 func _place_obstacles(plan: Dictionary) -> void:
 	var rows: Array = plan.get("solids", [])
@@ -361,10 +388,10 @@ func _place_obstacles(plan: Dictionary) -> void:
 		var row: Array = rows[0] if pillar else rows[dice.randi() % rows.size()]
 		taken[c] = true
 		var at := p + (Vector2.ZERO if pillar else Vector2(dice.randf_range(-14, 14), dice.randf_range(-14, 14)))
-		add_solid(at, row[1], row[0], row[2])
+		add_solid(at, row[1], row[0], row[2], row[3] if row.size() > 3 else 1.0)
 
-func add_solid(at: Vector2, r: float, prop: String, tall: bool) -> void:
-	var s := [at, r, prop, tall]
+func add_solid(at: Vector2, r: float, prop: String, tall: bool, size := 1.0) -> void:
+	var s := [at, r, prop, tall, size]
 	solids.append(s)
 	for x in [-1, 0, 1]:
 		for y in [-1, 0, 1]:
@@ -462,8 +489,10 @@ func near_floor(p: Vector2) -> Vector2:
 ## True where a projectile stops.
 func stops(p: Vector2) -> bool:
 	var n := index(p)
-	if n < 0 or open[n] == 0:
+	if n < 0:
 		return true
+	if open[n] == 0:
+		return not over_void
 	if rough[n] == 0:
 		return false
 	var list = bucket.get(n)
@@ -475,6 +504,8 @@ func stops(p: Vector2) -> bool:
 
 ## No wall between two places. Obstacles do not count, one can shoot past them.
 func sees(a: Vector2, b: Vector2) -> bool:
+	if over_void:
+		return true
 	var n := ceili(a.distance_to(b) / 36.0)
 	for i in range(1, n):
 		var c := index(a.lerp(b, float(i) / n))

@@ -304,7 +304,7 @@ func _run() -> void:
 	await _snap("6-levelup")
 	await press("of ")
 	check("a card is taken", sim.state == "run" and sim.ups.size() == 1)
-	_until(func(): return sim.time > 120.0 and sim.state == "run" and sim.minions.size() > 5 and sim.minions.any(func(g): return g.kind == "golem" and g.age > 2.0))
+	_until(func(): return sim.boss != null or sim.time > 60.0 and sim.state == "run" and sim.minions.size() > 5 and sim.minions.any(func(g): return g.kind == "golem" and g.age > 2.0))
 	await _snap("7-minions")
 	_until(func(): return sim.boss != null and sim.state == "run" and sim.telegraphs.any(func(g): return g.wait <= 0.0 and g.t < 0.4))
 	await _snap("8-boss")
@@ -315,7 +315,7 @@ func _run() -> void:
 	main.gear = {}
 	main.state_changed()
 	check("a win gives XP and an item", main.xp > xp and main.owned.size() >= 3)
-	check("the first win opens the abbey", main.beaten == {"graveyard": 1} and main.opened == "The Ashen Abbey is open" and main.open_level("graveyard") == 2)
+	check("the first win opens two maps", main.beaten == {"graveyard": 1} and main.open_level("abbey") == 1 and main.open_level("village") == 1 and main.opened == "The Ashen Abbey and Plague Village are open" and main.open_level("graveyard") == 2)
 	for i in 25:
 		main.view.advance(1.0 / 60.0)
 	await _snap("9-bossdeath")
@@ -343,7 +343,7 @@ func _run() -> void:
 		main.builds[combo[0]] = main._checked(combo[0], combo[1])
 		main.start(1, 5)
 		var other = main.sim
-		_until(func(): return other.time > 95.0 and other.state == "run" and other.enemies.size() > 25 and other.attack_age < 0.1 and (other.trigger_t > 0.0 or combo[0] in ["oath", "sage"]))
+		_until(func(): return other.boss != null or other.time > 45.0 and other.state == "run" and other.enemies.size() > 14 and other.attack_age < 0.1 and (other.trigger_t > 0.0 or combo[0] in ["oath", "sage"]))
 		for i in 5:
 			main.view.advance(1.0 / 60.0)
 			other.step(1.0 / 60.0, Vector2.ZERO)
@@ -353,7 +353,7 @@ func _run() -> void:
 	main.map_id = "abbey"
 	main.start(1, 7)
 	var hall = main.sim
-	_until(func(): return hall.time > 100.0 and hall.state == "run" and hall.enemies.filter(func(e): return hall._near(hall.pos, 420.0).has(e)).map(func(e): return e.kind).filter(func(k): return k > hall.BOMBER).size() > 5)
+	_until(func(): return hall.boss != null or hall.time > 45.0 and hall.state == "run" and hall._near(hall.pos, 420.0).map(func(e): return e.kind).filter(func(k): return k > hall.BOMBER).size() > 3)
 	var near: Array = hall._near(hall.pos, 420.0).filter(func(e): return e.kind == hall.WARDEN or e.kind == hall.ZEALOT)
 	if not near.is_empty():
 		near[0].elite = "swift"
@@ -372,7 +372,7 @@ func _run() -> void:
 		main.hero = "monk" if land == "crypt" else "reaver"
 		main.start(1, 4)
 		var field = main.sim
-		_until(func(): return field.state == "run" and field.time > 40.0 and field.enemies.size() > 20 and field.chief() == null)
+		_until(func(): return field.state == "run" and field.time > 25.0 and field.enemies.size() > 12 and field.chief() == null)
 		await _snap("14-%s" % land)
 		_until(func(): return field.state == "run" and field.chief() != null and field.chief().big and field.chief().pos.distance_to(field.pos) < 260.0 or field.boss != null)
 		check("%s: the elite boss comes" % land, field.chief() != null and field.chief().big)
@@ -398,7 +398,7 @@ func _run() -> void:
 			await _snap("15-gifts")
 		main.hud._close()
 		if land == "pit":
-			_until(func(): return ring.fallen == 1 and ring.boss != null and ring.boss.age > 3.0)
+			_until(func(): return ring.state == "won" or ring.fallen == 1 and ring.boss != null and ring.boss.age > 3.0)
 			check("the second boss follows the first", ring.boss.id == "abbot")
 			await _snap("15-pit")
 			for t in ["mini", "elite"]:

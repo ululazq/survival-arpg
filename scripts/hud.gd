@@ -346,12 +346,14 @@ func show_title() -> void:
 
 func _bosses(id: String) -> String:
 	var all: Array = Data.MAPS[id].bosses
-	return Data.BOSSES[all[0]].name if all.size() == 1 else "All four bosses in a row"
+	return Data.BOSSES[all[0]].name if all.size() == 1 else ("Four bosses in a row" if all.size() == 4 else "Six bosses in a row")
 
 ## Why a map is still closed.
 func _closed(id: String) -> String:
 	var left: Array = Data.MAPS[id].after.filter(func(k): return main.beaten.get(k, 0) == 0)
-	return "Closed. First defeat %s." % ", ".join(left.map(func(k): return Data.BOSSES[Data.MAPS[k].bosses[0]].name))
+	if left.size() > 2:
+		return "Closed. %d bosses before it still stand." % left.size()
+	return "Closed. First defeat %s." % " and ".join(left.map(func(k): return Data.BOSSES[Data.MAPS[k].bosses[0]].name))
 
 ## The way through the maps on the left, the chosen one on the right with the level to play.
 func show_maps() -> void:
@@ -362,7 +364,15 @@ func show_maps() -> void:
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 10)
 	grid.add_theme_constant_override("v_separation", 10)
-	row.add_child(grid)
+	# Fourteen maps are more than fit, so the list scrolls. The row cut off at the bottom shows that.
+	var list := ScrollContainer.new()
+	list.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	list.custom_minimum_size = Vector2(556, 0)
+	list.size_flags_vertical = SIZE_EXPAND_FILL
+	list.scroll_deadzone = 14
+	row.size_flags_vertical = SIZE_EXPAND_FILL
+	row.add_child(list)
+	list.add_child(grid)
 	for id in Data.MAPS:
 		var top: int = main.open_level(id)
 		var b := _button(grid, "", func():
@@ -371,6 +381,10 @@ func show_maps() -> void:
 			main.save()
 			show_maps(), Vector2(266, 172), false, id == main.map_id, "open")
 		b.disabled = top == 0
+		# Lets a finger that starts on a button drag the list.
+		b.mouse_filter = MOUSE_FILTER_PASS
+		if id == main.map_id:
+			_bring_into_view(list, b)
 		var t := _col(b, 0)
 		t.set_anchors_and_offsets_preset(PRESET_FULL_RECT, PRESET_MODE_MINSIZE, 14)
 		_label(t, Data.MAPS[id].name, 30, Look.BONE if top > 0 else Look.ASH, Look.title)
@@ -698,6 +712,7 @@ func pause() -> void:
 		main.set_process(true)
 		show_title(), Vector2(380, 74))
 	_label(box, "Leaving gives no XP.", 21, Look.ASH)
+	_label(box, "%s, level %d. Map seed %d." % [Data.MAPS[main.sim.map_id].name, main.sim.level_map, main.sim.seed_n], 21, Look.ASH)
 
 func _clock(t: float) -> String:
 	return "%d:%02d" % [int(t) / 60, int(t) % 60]

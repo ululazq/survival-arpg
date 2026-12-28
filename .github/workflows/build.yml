@@ -100,7 +100,12 @@ jobs:
       - name: Screenshots
         run: |
           code=0
-          timeout 700 xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-driver opengl3 --audio-driver Dummy --resolution 1280x720 -s tests/shots.gd > shots.log 2>&1 || code=$?
+          show() { timeout 700 xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-driver opengl3 --audio-driver Dummy --resolution 1280x720 -s "$@"; }
+          show tests/shots.gd > shots.log 2>&1 & a=$!
+          show tests/maps.gd -- graveyard village abbey crypt gaol wood > maps1.log 2>&1 & b=$!
+          show tests/maps.gd -- causeway ossuary forge observatory orchard night > maps2.log 2>&1 & c=$!
+          for p in $a $b $c; do wait $p || code=$?; done
+          cat maps1.log maps2.log >> shots.log
           cat shots.log
           if grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error|CLICK FAIL" import.log shots.log; then exit 1; fi
           test $code = 0
@@ -151,7 +156,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        map: [graveyard, abbey, crypt, wood, pit, throne]
+        map: [graveyard, village, abbey, crypt, gaol, wood, causeway, ossuary, forge, observatory, orchard, pit, night, throne]
         heroes: ["reaver dancer monk sniper", "sage oath binder"]
     steps:
       - uses: actions/checkout@v4

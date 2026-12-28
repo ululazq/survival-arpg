@@ -87,9 +87,10 @@ func _checked_gear(saved) -> Dictionary:
 func open_level(id: String) -> int:
 	var place: Dictionary = Data.MAPS[id]
 	var needs: Array = place.after.map(func(k): return beaten.get(k, 0))
-	if needs.any(func(n): return n < 1):
-		return 0
 	var done: int = beaten.get(id, 0)
+	# A map that was won once stays open, even if a later version asks for more.
+	if done == 0 and needs.any(func(n): return n < 1):
+		return 0
 	if id == "throne":
 		# The king waits on a level only after all four bosses fell on it.
 		return maxi(done, needs.min())
@@ -234,7 +235,7 @@ func start(map_level: int, rng_seed := 0) -> void:
 	save()
 	view.show_sim(sim)
 	hud.begin()
-	audio.music("music_hunt" if map_id in ["abbey", "crypt", "pit"] else "music_fight")
+	audio.music("music_hunt" if map_id in ["abbey", "crypt", "pit", "gaol", "causeway", "forge", "night"] else "music_fight")
 
 func _process(dt: float) -> void:
 	if sim == null:
@@ -279,19 +280,22 @@ func state_changed() -> void:
 	opened = ""
 	if won:
 		var before := {}
+		var fresh := []
 		for id in Data.MAPS:
 			before[id] = open_level(id)
 		beaten[sim.map_id] = maxi(beaten.get(sim.map_id, 0), sim.level_map)
 		for id in Data.MAPS:
 			if before[id] == 0 and open_level(id) > 0:
-				opened = "%s is open" % Data.MAPS[id].name
+				fresh.append(Data.MAPS[id].name)
 			elif id == "throne" and open_level(id) > before[id]:
 				opened = "The king waits, level %d" % open_level(id)
+		if not fresh.is_empty():
+			opened = " and ".join(fresh) + (" is open" if fresh.size() == 1 else " are open")
 		if sim.map_id == "throne" and sim.level_map % 5 == 0 and open_level("graveyard") > before.graveyard:
 			opened = "%s is open" % Data.TIERS[Data.tier(sim.level_map + 1)].name
 	# What was slain is kept even when the hero falls later. The throne always gives twice.
 	for what in sim.trophies + (["boss"] if won and sim.map_id == "throne" else []):
-		if randf() < {"mini": 0.35, "elite": 0.7, "boss": 1.0 if not sim.map_id == "pit" else 0.4}[what]:
+		if randf() < {"mini": 0.35, "elite": 0.7, "boss": {"pit": 0.4, "night": 0.3}.get(sim.map_id, 1.0)}[what]:
 			_drop_item(sim.map_id)
 	save()
 	audio.play("win" if won else "lose")

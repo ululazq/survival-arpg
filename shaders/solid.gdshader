@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode unshaded, cull_disabled;
 // Props, gems, ice, blades, stones. INSTANCE_CUSTOM is (glow, molten, sway, 0).
 #include "res://shaders/light.gdshaderinc"
+uniform vec4 keep_clear = vec4(0.0); // the hero: things between him and the eye open up within w metres
 varying vec3 way;
 varying vec3 lamp;
 varying vec3 spot;
@@ -17,6 +18,21 @@ void vertex() {
 }
 
 void fragment() {
+	if (keep_clear.w > 0.0) {
+		vec3 to = keep_clear.xyz - CAMERA_POSITION_WORLD;
+		float far = length(to);
+		to /= far;
+		vec3 off = spot - CAMERA_POSITION_WORLD;
+		float along = dot(off, to);
+		if (along < far - 0.7 && spot.y > 0.25) {
+			float open = smoothstep(keep_clear.w, keep_clear.w * 0.55, length(off - to * along));
+			ivec2 dot_at = ivec2(FRAGCOORD.xy) % 4;
+			float grain = float((dot_at.x * 5 + dot_at.y * 7 + dot_at.x * dot_at.y * 3) % 16) / 16.0;
+			if (open * 0.85 > grain) {
+				discard;
+			}
+		}
+	}
 	vec3 base = paint(COLOR.rgb);
 	vec3 c = toon(base, normalize(way), normalize(CAMERA_POSITION_WORLD - spot), lamp);
 	c = mix(c, base * 1.5, mark.x);

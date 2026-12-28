@@ -6,6 +6,11 @@ uniform sampler2D earth : source_color, filter_linear_mipmap_anisotropic, repeat
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 uniform float dirt_from = 0.55; // higher means less bare earth
 uniform vec3 tone = vec3(0.8, 0.86, 1.08);
+uniform sampler2D plan : filter_linear, repeat_disable; // white where one can walk
+uniform vec2 plan_at;
+uniform vec2 plan_size = vec2(1.0);
+uniform float planned = 0.0;
+uniform int deep = 0; // what lies beyond: 0 dark earth, 1 water, 2 abyss, 3 lava, 4 stars
 varying vec3 spot;
 varying vec3 lamp;
 
@@ -25,7 +30,31 @@ void fragment() {
 	base *= mix(1.0, 0.55, smoothstep(0.05, 0.0, abs(big + (fine - 0.5) * 0.22 - dirt_from - 0.015))); // dark seam where earth meets stone
 	base *= 0.72 + 0.6 * texture(noise, at / 27.0 + 0.4).r;
 	vec3 c = base * (vec3(0.34, 0.36, 0.5) + lamp);
-	// The map ends at its fence or wall.
-	float out_ = smoothstep(47.0, 60.0, length(at));
-	ALBEDO = mix(c, NIGHT, max(night(spot), out_));
+	if (planned > 0.5) {
+		float inside = texture(plan, (at - plan_at) / plan_size).r + (fine - 0.5) * 0.12;
+		float off = smoothstep(0.5, 0.44, inside);
+		if (off > 0.0) {
+			vec3 below;
+			if (deep == 1) {
+				float ripple = texture(noise, at / 7.0 + vec2(TIME * 0.02, TIME * 0.013)).r * texture(noise, at / 5.0 - vec2(TIME * 0.016, TIME * 0.02)).r;
+				below = vec3(0.006, 0.03, 0.042) + vec3(0.05, 0.2, 0.22) * smoothstep(0.3, 0.42, ripple) + lamp * vec3(0.02, 0.05, 0.05);
+			} else if (deep == 2) {
+				below = vec3(0.004, 0.005, 0.011) + vec3(0.02, 0.025, 0.04) * texture(noise, at / 23.0 + TIME * 0.006).r;
+			} else if (deep == 3) {
+				float crust = texture(noise, at / 8.0 + vec2(TIME * 0.008, 0.0)).r + 0.5 * texture(noise, at / 3.1 - vec2(0.0, TIME * 0.01)).r;
+				below = mix(vec3(1.1, 0.24, 0.03), vec3(0.05, 0.014, 0.01), smoothstep(0.62, 0.8, crust));
+			} else if (deep == 4) {
+				vec2 cell = floor(at * 1.7);
+				float r = fract(sin(dot(cell, vec2(12.99, 78.23))) * 43758.5);
+				float star = step(0.93, r) * smoothstep(0.2, 0.0, length(fract(at * 1.7) - 0.5)) * (0.7 + 0.3 * sin(TIME * 1.5 + r * 400.0));
+				below = vec3(0.006, 0.007, 0.022) + vec3(0.035, 0.02, 0.07) * smoothstep(0.45, 0.75, big) + star * vec3(0.7, 0.8, 1.0);
+			} else {
+				below = b * vec3(0.075, 0.075, 0.095) + lamp * b * 0.12;
+			}
+			// A worn kerb, then a dark drop.
+			c *= mix(1.0, 0.45, smoothstep(0.62, 0.5, inside));
+			c = mix(c, below, off);
+		}
+	}
+	ALBEDO = mix(c, NIGHT, night(spot));
 }

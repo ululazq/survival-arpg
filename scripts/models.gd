@@ -54,4 +54,7 @@ const PROPS := ["gravestone", "gravemarker_A", "gravemarker_B", "grave_A", "grav
 	"ribcage", "shrine_candles", "post_lantern", "lantern_standing", "candle_triple", "fence", "fence_broken", "fence_pillar",
 	"tree_dead_small", "tree_dead_medium", "tree_dead_large", "tree_pine_orange_medium", "tree_pine_orange_large", "crypt", "pillar", "plaque_candles",
 	"hall_pillar", "hall_pillar_decorated", "hall_wall", "hall_wall_broken", "hall_wall_archedwindow_open", "hall_rubble_large", "hall_rubble_half",
-	"hall_table_long_broken", "hall_banner_red", "bench", "shrine"]
+	"hall_table_long_broken", "hall_banner_red", "bench", "shrine", "hall_barrier", "hall_barrier_column", "hall_barrel_large", "hall_barrel_small_stack",
+	"hall_box_stacked", "hall_crates_stacked", "hall_keg", "hall_chest_gold", "hall_bed_frame", "hall_table_medium_broken", "hall_wall_cracked", "hall_wall_gated",
+	"hall_wall_pillar", "hall_wall_window_closed", "hall_column", "fence_pillar_broken", "pumpkin_orange", "pumpkin_orange_jackolantern",
+	"tree_dead_large_decorated", "tree_pine_yellow_large", "tree_pine_yellow_medium", "coffin_decorated", "bone_B", "bone_C", "skull_candle", "path_A", "path_B", "path_C"]
