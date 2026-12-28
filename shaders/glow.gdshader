@@ -42,7 +42,7 @@ void fragment() {
 		c = mix(c, vec3(1.0), core * 0.85);
 	} else if (shape == 6) { // smoke
 		float n = texture(noise, p * 0.22 + mark.w).r;
-		a = smoothstep(1.0, 0.25, l + (n - 0.5) * 1.1);
+		a = smoothstep(1.0, 0.25, l + (n - 0.5) * 1.1) * smoothstep(1.0, 0.7, l);
 	} else if (shape == 7) { // rune circle, value = turn
 		float turn = atan(p.y, p.x) + mark.z;
 		a = max(ring(l, 0.94, 0.03), ring(l, 0.7, 0.02));
@@ -52,7 +52,8 @@ void fragment() {
 	} else if (shape == 8) { // flame, value = age
 		float n = texture(noise, p * vec2(0.2, 0.14) + vec2(mark.w, mark.w - mark.z * 0.5)).r;
 		float body = 1.0 - l + (n - 0.5) * 1.3 - mark.z * 0.9;
-		a = smoothstep(0.0, 0.18, body);
+		body -= smoothstep(0.55, 1.0, l) * 0.8; // never reaches the edge of its square
+		a = smoothstep(0.0, 0.18, body) * step(l, 1.0);
 		c = mix(c * vec3(0.95, 0.5, 0.35), mix(c, vec3(1.0, 0.95, 0.7), smoothstep(0.35, 0.8, body)), smoothstep(0.02, 0.4, body));
 	}
 	a = clamp(a * COLOR.a, 0.0, 1.0);

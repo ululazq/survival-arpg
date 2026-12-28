@@ -357,8 +357,8 @@ func advance(dt: float) -> void:
 	var want := 1.0
 	if sim.boss and not _calm():
 		if sim.boss.age < 1.5 or sim.state == "won":
-			goal = goal.lerp(at(sim.boss.pos), 0.45 if sim.state != "won" else 0.8)
-			want = 0.8
+			goal = goal.lerp(at(sim.boss.pos), 0.2 if sim.state != "won" else 0.8)
+			want = 0.86
 	focus = focus.lerp(goal, 1.0 - exp(-9.0 * dt))
 	zoom = lerpf(zoom, want, 1.0 - exp(-3.5 * dt))
 
@@ -534,7 +534,7 @@ func _started(f: Dictionary) -> void:
 	var r: float = f.r / U
 	match f.kind:
 		"fire":
-			var big: bool = f.r >= 100.0
+			var big: bool = f.r >= 112.0
 			burst(p + Vector3(0, 0.4, 0), 14 if big else 5, FIRE, r * 2.2, 0.6, r * 0.42, FLAME)
 			burst(p, 8 if big else 3, Color(1.0, 0.75, 0.35), r * 3.4, 0.6, 0.07, SPLINTER, 1.0, 7.0)
 			flare(p + Vector3(0, 1.0, 0), r * 3.2, FIRE, 0.45 if big else 0.25)
@@ -649,7 +649,11 @@ func _draw_all() -> void:
 	for p in props:
 		var d: Vector3 = p[1] - focus
 		if absf(d.x) < 34.0 and d.z > -34.0 and d.z < 17.0 and (sim == null or sim.boss == null or p[1].distance_to(at(sim.boss_center)) > sim.BOSS_ARENA / U + 0.6):
-			prop_batches[p[0]].add(Basis(Vector3.UP, p[2]).scaled(Vector3.ONE * p[3]), p[1], Color.WHITE, Color(0, 0, 0, 0))
+			# Graves sink away while the hero stands right behind them.
+			var sink := 0.0
+			if sim and not "tree" in p[0]:
+				sink = clampf(1.6 - p[1].distance_to(hero_node.position + Vector3(0, 0, 1.1)), 0.0, 1.0) * 1.7
+			prop_batches[p[0]].add(Basis(Vector3.UP, p[2]).scaled(Vector3.ONE * p[3]), p[1] - Vector3(0, sink, 0), Color.WHITE, Color(0, 0, 0, 0))
 	if sim:
 		_draw_floor()
 		_draw_crowd()
@@ -1007,7 +1011,7 @@ func _draw_effect(f: Dictionary, here: Vector3, chest: Vector3) -> void:
 			_flat(LIGHT, p, grow * 1.5, Color(1.0, 0.36, 0.08, fade), 1.0)
 			_bill(LIGHT, p + Vector3(0, 0.6, 0), grow * 1.3, Color(1.0, 0.75, 0.35, fade * fade))
 			_flat(RING, p, grow, Color(1.0, 0.6, 0.25, fade), 0.9, 0.05)
-			if f.r >= 100.0:
+			if f.r >= 112.0:
 				_dome(p, grow, Color(1.0, 0.5, 0.18, 1.2 * fade))
 				for i in 6:
 					var a: float = TAU * i / 6.0 + f.pos.x
