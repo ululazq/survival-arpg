@@ -198,16 +198,19 @@ func _boss(sim) -> void:
 	draw_rect(Rect2(r.position, Vector2(w * k, 5)), Color(1, 1, 1, 0.16))
 	# The notch marks where he becomes enraged.
 	draw_rect(Rect2(r.position.x + w * 0.4 - 1.5, r.position.y - 4, 3, r.size.y + 8), Look.BONE)
+	draw_rect(Rect2(size.x * 0.5 - 124, 6, 248, 37), Color(Look.NIGHT, 0.82))
 	_text(Vector2(size.x * 0.5, 36), "The Gravekeeper", 32, Look.BONE, 400, Look.title)
 
 func _corner(sim) -> void:
+	# Dark enough to keep the text readable with a white explosion behind it.
+	var streak: bool = sim.streak >= 20 and sim.boss == null
+	draw_rect(Rect2(size.x - 210, 14, 182, 166 if streak else 68), Color(Look.NIGHT, 0.82))
 	draw_rect(Rect2(size.x - 72, 26, 9, 32), Look.BONE)
 	draw_rect(Rect2(size.x - 54, 26, 9, 32), Look.BONE)
-	draw_rect(Rect2(size.x - 210, 20, 118, 62), Color(Look.NIGHT, 0.6))
 	_icon("onkill", Vector2(size.x - 190, 40), 14.0, Look.ASH)
 	_text(Vector2(size.x - 138, 48), str(sim.kills), 24, Look.BONE, 80)
 	_text(Vector2(size.x - 150, 74), "%d fps" % Engine.get_frames_per_second(), 16, Look.ASH, 90, Look.body)
-	if sim.streak >= 20 and sim.boss == null:
+	if streak:
 		var at := Vector2(size.x - 120, 140)
 		_text(at, str(sim.streak), 46 + int(8.0 * maxf(0.0, sim.streak_t - 2.8) / 0.2), Look.CANDLE, 160, Look.title)
 		_text(at + Vector2(0, 24), "kills in a row", 18, Look.BONE, 160, Look.body)
@@ -220,10 +223,12 @@ func _banner(sim) -> void:
 	if age < 2.4:
 		var a := clampf(minf(age * 4.0, (2.4 - age) * 2.0), 0.0, 1.0)
 		var y := size.y * 0.3
-		draw_rect(Rect2(0, y - 62, size.x, 96), Color(0.03, 0.03, 0.05, 0.6 * a))
+		draw_rect(Rect2(0, y - 62, size.x, 96), Color(Look.NIGHT, 0.78 * a))
 		_text(Vector2(size.x * 0.5, y), "The Gravekeeper rises", 64, Color(Look.BONE, a), 900, Look.title)
 	elif angry_t > 0.0 and sim.state == "run":
-		_text(Vector2(size.x * 0.5, size.y * 0.27), "He is enraged", 46, Color("ff8a66", minf(1.0, angry_t * 2.0)), 700, Look.title)
+		var a := minf(1.0, angry_t * 2.0)
+		draw_rect(Rect2(size.x * 0.5 - 180, size.y * 0.27 - 46, 360, 66), Color(Look.NIGHT, 0.78 * a))
+		_text(Vector2(size.x * 0.5, size.y * 0.27), "He is enraged", 46, Color("ff8a66", a), 700, Look.title)
 
 func _button(sim, i: int) -> void:
 	var id: String = sim.skills[i]
