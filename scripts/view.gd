@@ -124,7 +124,7 @@ var focus := Vector3.ZERO
 var zoom := 1.0
 var last_age := 9.0
 var last_basic := 9.0
-var last_cd := 0.0
+var last_casts := 0
 var last_dash := 0.0
 var blows := 0
 var right := Vector3.RIGHT
@@ -408,7 +408,7 @@ func _forget() -> void:
 	zoom = 1.0
 	last_age = 9.0
 	last_basic = 9.0
-	last_cd = 0.0
+	last_casts = 0
 	last_dash = 0.0
 
 # --- time --------------------------------------------------------------------
