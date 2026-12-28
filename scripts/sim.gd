@@ -51,6 +51,7 @@ const HEAL_R := 170.0
 const ELITES := ["swift", "volatile", "stout"]
 
 class Enemy:
+	var no := 0 # counts up, so the same seed gives the same run
 	var kind := 0
 	var pos := Vector2.ZERO
 	var push := Vector2.ZERO
@@ -207,6 +208,7 @@ var breath_used := false
 var cooldown := {}
 
 var enemies: Array = []
+var born := 0
 var boss: Boss = null
 var boss_center := Vector2.ZERO
 var shots: Array = []      # enemy projectiles
@@ -815,7 +817,14 @@ func _flicker(range_: float, mult: float, tags: Array) -> bool:
 		var near := _near(pos, range_).filter(func(e): return e.hp > 0.0 and e.pos.distance_to(pos) < range_)
 		if near.is_empty():
 			return false
-		goal = near[rng.randi_range(0, near.size() - 1)].pos
+		var pick: Enemy = near[rng.randi_range(0, near.size() - 1)]
+		# One jump in three goes to a miniboss, or he would drown in his own crowd.
+		if rng.randf() < 0.33:
+			for e in near:
+				if e.chief:
+					pick = e
+					break
+		goal = pick.pos
 	var from := pos
 	var side := Vector2.from_angle(rng.randf() * TAU)
 	pos = goal + side * (gap + 30.0)
@@ -1930,6 +1939,8 @@ func _prizes() -> void:
 
 func _enemy(kind: int, at: Vector2) -> Enemy:
 	var e := Enemy.new()
+	born += 1
+	e.no = born
 	e.kind = kind
 	e.pos = land.push(at, 16.0)
 	e.look = (pos - at).angle()
@@ -2185,7 +2196,7 @@ func _enemies(dt: float) -> void:
 					e.shoot = 3.0
 					_fx("heal", e.pos, HEAL_R, 0.6)
 					for o in hurt:
-						o.hp = minf(o.max_hp, o.hp + o.max_hp * 0.3)
+						o.hp = minf(o.max_hp, o.hp + o.max_hp * (0.3 if o.chief.is_empty() else 0.02))
 			dir = _shy(dir, d, 240.0, 310.0)
 		elif e.kind == CALLER:
 			e.shoot -= dt
@@ -2224,7 +2235,7 @@ func _enemies(dt: float) -> void:
 				continue
 		if boss == null and e.rush <= 0.0 and not lured and dir.dot(to) > 0.0:
 			# Whoever wants to come closer takes the way around the walls.
-			if e.path == Vector2.ZERO or (beat + e.get_instance_id()) % 5 == 0:
+			if e.path == Vector2.ZERO or (beat + e.no) % 5 == 0:
 				e.path = land.way(e.pos, pos)
 			dir = e.path * dir.length()
 		if e.elite == "swift":

@@ -408,6 +408,10 @@ func _run() -> void:
 		_until(func(): return field.state == "run" and field.chief() != null and field.chief().big and field.chief().pos.distance_to(field.pos) < 260.0 or field.boss != null)
 		check("%s: the elite boss comes" % land, field.chief() != null and field.chief().big)
 		await _snap("14-%s-chief" % land)
+		# Enough life to live through all of the moves in the pictures.
+		_until(func(): return field.boss != null)
+		field.boss.max_hp *= 8.0
+		field.boss.hp = field.boss.max_hp
 		if land == "crypt":
 			await _boss_shot(field, "14-ringer-toll", func(b): return b.last == "toll" and field.waves.any(func(w): return w.wait <= 0.0 and w.r > 150.0))
 			await _boss_shot(field, "14-ringer-drag", func(b): return b.mode == "drag" and b.t < 0.7)

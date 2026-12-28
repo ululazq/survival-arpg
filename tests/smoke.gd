@@ -76,6 +76,7 @@ func _init() -> void:
 		printerr("SCRIPT ERROR: XP or point maths changed")
 	if hero == "reaver" and place == "graveyard":
 		_check_lands()
+		_check_same_seed()
 		_check_trials()
 		_check_main_button()
 		_check_old_builds()
@@ -164,6 +165,19 @@ func _check_trials() -> void:
 	big._hurt_boss(1e9, true)
 	if big.state != "won":
 		printerr("SCRIPT ERROR: the boss should fall after his last trial")
+
+## A seed gives the same run again, down to the last kill.
+func _check_same_seed() -> void:
+	var ends := []
+	for i in 2:
+		var sim = Sim.new(1, 77, "dancer", {}, [], "abbey")
+		for n in 60 * 60:
+			sim.hp = sim.max_hp
+			Bot.play(sim, 1.0 / 60.0)
+		ends.append([sim.kills, sim.pos, sim.level])
+	print("SEED ", ends)
+	if ends[0] != ends[1]:
+		printerr("SCRIPT ERROR: the same seed gave two different runs")
 
 ## Off means off: no blow of the main skill and no jump of Flicker Strike.
 func _check_main_button() -> void:
