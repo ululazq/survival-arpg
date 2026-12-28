@@ -630,7 +630,7 @@ func _solid(batch: Batch, p: Vector3, b: Basis, c: Color, glow := 0.0, molten :=
 	batch.add(b, p, c, Color(glow, molten, 0, 0))
 
 func _monster(kind: int, p: Vector3, yaw: float, size: float, c: Color, clip: Array, phase: float, loop: bool, flash := 0.0, squash := 1.0) -> void:
-	var f := phase * clip[1] if loop else clampf(phase, 0.0, 1.0) * (clip[1] - 1)
+	var f: float = phase * clip[1] if loop else clampf(phase, 0.0, 1.0) * (clip[1] - 1)
 	var a := int(f)
 	var b := a + 1
 	if loop:
@@ -1010,7 +1010,7 @@ func _draw_effect(f: Dictionary, here: Vector3, chest: Vector3) -> void:
 			if f.r >= 100.0:
 				_dome(p, grow, Color(1.0, 0.5, 0.18, 1.2 * fade))
 				for i in 6:
-					var a := TAU * i / 6.0 + f.pos.x
+					var a: float = TAU * i / 6.0 + f.pos.x
 					_bill(FLAME, p + Vector3(cos(a), 0.3 + out * 0.5, sin(a)) * grow * 0.55, r * 0.42, FIRE, 0.75, k, 0.0, fposmod(i * 0.31 + f.pos.y, 1.0))
 		"frost":
 			_flat(LIGHT, p, grow * 1.35, Color(0.35, 0.72, 1.0, 0.9 * fade), 1.0)
@@ -1020,7 +1020,7 @@ func _draw_effect(f: Dictionary, here: Vector3, chest: Vector3) -> void:
 			for ring in 2:
 				var n := 9 + ring * 5
 				for i in n:
-					var a := TAU * (i + 0.5 * ring) / n + f.pos.x
+					var a: float = TAU * (i + 0.5 * ring) / n + f.pos.x
 					var d := Vector3(cos(a), 0, sin(a))
 					var h := (0.75 + 0.35 * sin(i * 7.3)) * rise * minf(1.4, r * 0.35)
 					_solid(solids, p + d * r * (0.5 + 0.38 * ring), Basis(d.cross(Vector3.UP), 0.45) * Basis.from_scale(Vector3(0.24, h * 1.5, 0.24)), Color(0.62, 0.9, 1.1), 0.5)
@@ -1029,7 +1029,7 @@ func _draw_effect(f: Dictionary, here: Vector3, chest: Vector3) -> void:
 			_flat(RING, p, grow, Color(0.7, 0.82, 1.0, fade), 1.0, 0.05)
 			_bolt(p + Vector3(2.0, 13.0, -2.0), p, fade, 0.2)
 			for i in 4:
-				var a := TAU * i / 4.0 + f.pos.x
+				var a: float = TAU * i / 4.0 + f.pos.x
 				_bolt(p + Vector3(0, 0.2, 0), p + Vector3(cos(a), 0.05, sin(a)) * grow, fade, 0.09, false)
 		"burst", "slam":
 			_flat(RING, p, grow, Color(1.0, 0.45, 0.3, fade) if f.kind == "slam" else Color(0.95, 0.88, 0.75, fade), 0.6, 0.08)
@@ -1038,7 +1038,7 @@ func _draw_effect(f: Dictionary, here: Vector3, chest: Vector3) -> void:
 				# Slabs of stone jump out of the ground.
 				var rise := sin(minf(1.0, k * 1.4) * PI)
 				for i in 10:
-					var a := TAU * i / 10.0 + f.pos.y
+					var a: float = TAU * i / 10.0 + f.pos.y
 					var d := Vector3(cos(a), 0, sin(a))
 					_solid(solids, p + d * r * (0.35 + 0.05 * (i % 5) * 2.0), Basis(d.cross(Vector3.UP), 0.5) * Basis.from_scale(Vector3(0.42, 1.1 * rise, 0.3)), Color(0.5, 0.48, 0.55))
 		"zap":

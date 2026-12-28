@@ -14,3 +14,6 @@ Chosen by the owner on 28 Dec 2026. Reading this as: action game UI for ARPG pla
 - **During a run:** life is a glass globe in an iron ring, because it can be read from the corner of the eye. The main skill and its supports sit beside it as linked sockets, so the build stays visible. The timer hangs from the top like a gravestone. Skill buttons are eight-sided iron plates: a candle rim means ready, a dark wedge means recharging.
 - **Tree:** small stones are round, notable stones have eight sides, keystones are gravestones. Every stone carries the icon of what it gives.
 - **Sound:** war drums and a driving bass during a run, bells and slow strings in the menus. Heavy blows push the music down for a moment.
+- **3D look (owner's choice, 28 Dec 2026):** chibi heroes in the spirit of Ragnarok with loud skill effects in the spirit of Crystal of Atlan, still in the gothic graveyard. Flat bands of moonlight, a dark outline on heroes and the boss only, so they stand out from the horde.
+- **Effect colours:** fire orange, cold pale blue, lightning violet blue, physical steel and candle, minions teal, danger red. An element keeps its colour in every skill. Red rings on the ground always mean "leave".
+- **Light:** effects light the ground and the monsters around them for a moment. That is why the graveyard stays dark.
