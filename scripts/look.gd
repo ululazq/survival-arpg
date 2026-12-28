@@ -43,6 +43,13 @@ static func outline(kind: String, c: Vector2, r: float) -> PackedVector2Array:
 			out.append_array([c + Vector2(-h, -h), c + Vector2(h, -h), c + Vector2(h, h), c + Vector2(-h, h)])
 		"passive":
 			out.append_array([c + Vector2(0, -r), c + Vector2(r, 0), c + Vector2(0, r), c + Vector2(-r, 0)])
+		"gear":
+			# A small gravestone: arched top, flat foot.
+			var w := r * 0.84
+			out.append_array([c + Vector2(w, r * 0.9), c + Vector2(-w, r * 0.9)])
+			for i in 11:
+				var a := PI + PI * i / 10.0
+				out.append(c + Vector2(cos(a) * w, -r * 0.25 + sin(a) * r * 0.7))
 		"support":
 			for i in 28:
 				out.append(c + Vector2.from_angle(TAU * i / 28.0) * r * 0.92)

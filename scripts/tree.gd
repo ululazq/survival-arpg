@@ -128,13 +128,13 @@ static func describe(mods: Dictionary) -> String:
 			"killheal": lines.append("Heal 3 HP every 10 kills")
 			"regen": lines.append("Regenerate %.1f HP per second" % mods[k])
 			"extra": lines.append("+1 projectile for projectile skills")
-			"minions": lines.append("1 more skeleton")
+			"minions": lines.append("%d more skeleton%s" % [mods[k], "" if mods[k] < 2 else "s"])
 			"leech": lines.append("Main skill hits heal %.1f HP" % mods[k])
 			"pierce": lines.append("Projectiles pass through 1 more enemy")
 			"freeze": lines.append("Frost Nova freezes 1 second longer")
 			"proj": lines.append("+%d%% projectile damage" % roundi(mods[k] * 100))
 			"armor": lines.append("%d%% less damage taken" % roundi(mods[k] * 100))
-			_: lines.append("+%d%% %s" % [roundi(mods[k] * 100), LABELS[k]])
+			_: lines.append("%+d%% %s" % [roundi(mods[k] * 100), LABELS[k]])
 	return "\n".join(lines)
 
 ## Icon file for a stone: keystones have their own, the rest show their first bonus.

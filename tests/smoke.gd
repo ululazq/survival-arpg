@@ -25,11 +25,18 @@ func _init() -> void:
 	var bosses := 0
 	var fails := 0
 	dice.seed = hash(hero)
-	for map_level in [1, 5]:
-		for s in range(1, 9):
-			# Odd seeds play the default build, even seeds a random one with two uniques.
+	# Level 11 is only reported: what it shows helps to judge the later difficulties.
+	for map_level in [1, 5, 11]:
+		for s in range(1, 9 if map_level < 11 else 5):
+			# Odd seeds play the default build, even seeds a random one with uniques. Later levels wear more of them.
 			var free: bool = s % 2 == 0
-			var gear: Array = _some(items.duplicate(), 2) if free else []
+			var gear: Array = []
+			for place_ in _some(Data.GEAR.keys(), {1: 2, 5: 5, 11: 9}[map_level]):
+				if free or map_level > 1:
+					gear.append(_any(items.filter(func(id): return Data.UNIQUES[id].slot == place_)))
+			var ranks := {}
+			for id in gear:
+				ranks[id] = 1 + map_level / 5
 			var h: Dictionary = Data.HEROES[hero]
 			var b: Dictionary = h.build.duplicate(true)
 			b.tree = []
@@ -41,12 +48,12 @@ func _init() -> void:
 				b.passives = _some(Data.PASSIVES.keys(), 2)
 				# Like a person, pick supports that work with the main skill.
 				b.supports = _some(Data.SUPPORTS.keys().filter(func(id): return Data.works(id, b.main, [])), 4)
-			while b.tree.size() < (3 if map_level == 1 else 14):
+			while b.tree.size() < {1: 3, 5: 14, 11: 36}[map_level]:
 				var open: Array = Passives.nodes.keys().filter(func(id): return Passives.can_take(b.tree, h.sector, id))
 				b.tree.append(open[dice.randi() % open.size()])
 			if not Passives.valid(b.tree, h.sector):
 				printerr("SCRIPT ERROR: broken tree ", b.tree)
-			var sim = Sim.new(map_level, s, hero, b, gear, place)
+			var sim = Sim.new(map_level, s, hero, b, gear, place, ranks)
 			var most := 0
 			var slow := 0
 			var steps := 0
@@ -56,15 +63,17 @@ func _init() -> void:
 				slow = maxi(slow, Time.get_ticks_usec() - t0)
 				most = maxi(most, sim.enemies.size())
 				steps += 1
-			bosses += int(sim.boss != null)
+			bosses += int(sim.boss != null or sim.fallen > 0)
 			fails += int(not sim.state in ["won", "dead"])
-			print("%-13s map %d %s %-4s t=%.0f hp=%.0f lv=%d kills=%d boss=%.0f%% peak=%d slowest=%.1fms" % [
-				hero + ("@abbey" if place == "abbey" else ""), map_level, ("free " if free else "base ") + b.weapon + "/" + b.main + " [" + "+".join(b.supports) + "] " + b.move + "+" + b.second + " " + "+".join(b.passives) + " " + "+".join(gear) + " " + "".join(Passives.keystones(b.tree)), sim.state, sim.time, sim.hp, sim.level, sim.kills,
+			print("%-16s map %d %s %-4s t=%.0f hp=%.0f lv=%d kills=%d boss=%.0f%% peak=%d slowest=%.1fms" % [
+				hero + "@" + place, map_level, ("free " if free else "base ") + b.weapon + "/" + b.main + " [" + "+".join(b.supports) + "] " + b.move + "+" + b.second + " " + "+".join(b.passives) + " " + "+".join(gear) + " " + "".join(Passives.keystones(b.tree)), sim.state, sim.time, sim.hp, sim.level, sim.kills,
 				100.0 * sim.boss.hp / sim.boss.max_hp if sim.boss else -1.0, most, slow / 1000.0])
 	if Main.points_for(499) != 0 or Main.points_for(500) != 1 or Main.points_for(1100) != 2 or Main.reward(100, true, 1) != 900:
 		printerr("SCRIPT ERROR: XP or point maths changed")
 	if hero == "reaver" and place == "graveyard":
 		_check_old_builds()
+		_check_saves()
+		_use_everything()
 	print("SMOKE " + hero + " reached_boss=%d unfinished=%d" % [bosses, fails])
 	quit(0 if bosses > 0 and fails == 0 else 1)
 
@@ -105,8 +114,78 @@ func _check_old_builds() -> void:
 				sim.use("dash")
 			sim.hp = sim.max_hp
 			sim.sounds.clear()
-			sim.step(1.0 / 60.0, Vector2.from_angle(i / 200.0))
+			# Some triggers need a hero who stands still for a while.
+			sim.step(1.0 / 60.0, Vector2.ZERO if t == "onstill" and i % 240 > 60 else Vector2.from_angle(i / 200.0))
 			casts += int(sim.trigger_t > before)
 		print("TRIGGER %s cast %d times in 90 s" % [t, casts])
 		if casts == 0:
 			printerr("SCRIPT ERROR: trigger never fired: ", t)
+
+## Saves from older versions keep their progress and items.
+func _check_saves() -> void:
+	if Main.beaten_from(5) != {"graveyard": 4} or Main.beaten_from({"graveyard": 3, "abbey": 1}) != {"graveyard": 2}:
+		printerr("SCRIPT ERROR: old progress not converted")
+	var m = Main.new()
+	m.owned = ["glass", "bonecrown", "lantern"]
+	if m._checked_gear(["glass", "bonecrown", "lantern", "coil"]) != {"helmet": "glass", "belt": "lantern"}:
+		printerr("SCRIPT ERROR: old items not put in their places")
+	var want := func(what: String, id: String, level: int) -> void:
+		if m.open_level(id) != level:
+			printerr("SCRIPT ERROR: %s: %s opens at %d, not %d" % [what, id, m.open_level(id), level])
+	want.call("new game", "graveyard", 1)
+	want.call("new game", "abbey", 0)
+	m.beaten = {"graveyard": 5, "abbey": 5, "crypt": 5, "wood": 4}
+	want.call("before the king", "graveyard", 5)
+	want.call("before the king", "pit", 1)
+	want.call("before the king", "throne", 4)
+	m.beaten.wood = 5
+	m.beaten.throne = 5
+	want.call("after the king", "graveyard", 6)
+	want.call("after the king", "throne", 5)
+	m.beaten = {"graveyard": 20, "abbey": 20, "crypt": 20, "wood": 20, "throne": 20}
+	want.call("the end", "graveyard", 20)
+	want.call("the end", "throne", 20)
+	m.gear = {"weapon": "longbow"}
+	m.builds = {"monk": {"weapon": "fists"}}
+	if m.weapon_of("monk") != "bow":
+		printerr("SCRIPT ERROR: a unique weapon should set the basic attack")
+	m.free()
+
+## Every skill, support, passive and item takes part in a short fight, horde and boss.
+func _use_everything() -> void:
+	var mains: Array = Data.mains().keys()
+	var moves: Array = Data.MOVES.duplicate()
+	var supports: Array = Data.SUPPORTS.keys()
+	var passives: Array = Data.PASSIVES.keys()
+	var used := {}
+	for i in 45:
+		var main: String = mains[i % mains.size()]
+		var seconds: Array = Data.seconds(main).keys()
+		var b := {"weapon": Data.WEAPONS.keys()[i % 5], "main": main, "move": moves[i % moves.size()], "second": seconds[(i * 7 + i / 5) % seconds.size()], "tree": [],
+			"supports": range(4).map(func(k): return supports[(i * 4 + k) % supports.size()]), "passives": range(2).map(func(k): return passives[(i * 2 + k) % passives.size()])}
+		var gear: Array = Data.GEAR.keys().map(func(p):
+			var fit: Array = Data.UNIQUES.keys().filter(func(id): return Data.UNIQUES[id].slot == p)
+			return fit[i % fit.size()])
+		var sim = Sim.new(1, i + 1, "monk", b, gear, ["graveyard", "wood", "throne"][i % 3])
+		var done := {"move": 0, "second": 0}
+		for n in 60 * 26:
+			if sim.state == "levelup":
+				sim.pick(n % sim.choices.size())
+			if sim.state != "run":
+				break
+			sim.hp = sim.max_hp
+			for k in done:
+				var id: String = b[k]
+				var before: float = sim.cooldown[id]
+				sim.use(id)
+				done[k] += int(sim.cooldown[id] > before)
+			sim.sounds.clear()
+			sim.step(1.0 / 60.0, Vector2.from_angle(n / 150.0) if n % 200 < 150 else Vector2.ZERO)
+		for id in [main, b.move, b.second] + b.supports + b.passives + gear:
+			used[id] = true
+		for k in done:
+			if done[k] == 0 and sim.state == "run" and not (k == "second" and "reaction" in sim.perks):
+				printerr("SCRIPT ERROR: never cast: ", b[k])
+	var all: Array = mains + moves + Data.SKILLS.keys().filter(func(id): return not id in moves) + supports + passives + Data.UNIQUES.keys()
+	var left := all.filter(func(id): return not used.has(id))
+	print("USED %d of %d parts, left out: %s" % [all.size() - left.size(), all.size(), left])

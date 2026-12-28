@@ -60,6 +60,13 @@ const MAINS := {
 	"orb": {"rate": 1.5, "mult": 0.85, "range": 330.0, "kinds": ["proj", "use"], "tags": ["skill", "cold", "proj"], "text": "A slow orb of ice throws shards in all directions. Cold projectile."},
 	"lance": {"rate": 1.0, "mult": 2.0, "range": 390.0, "kinds": ["area", "use"], "tags": ["skill", "fire"], "text": "A line of sunfire burns everything on it at once. Fire."},
 	"rain": {"rate": 0.75, "mult": 1.05, "range": 350.0, "kinds": ["area", "use"], "tags": ["skill", "phys"], "text": "Three swords fall on enemies near you. Physical."},
+	"spikes": {"rate": 0.8, "mult": 1.3, "range": 330.0, "kinds": ["area", "use"], "tags": ["skill", "phys"], "text": "Bone spikes break out of the ground in a line. Physical."},
+	"flame": {"rate": 0.3, "mult": 0.48, "range": 235.0, "kinds": ["area"], "tags": ["skill", "fire"], "text": "You breathe fire at whatever is near. Fire."},
+	"mines": {"rate": 0.75, "mult": 2.2, "range": 480.0, "kinds": ["area", "use"], "tags": ["skill", "fire"], "text": "Keeps laying mines around you. They explode when touched. Fire."},
+	"ball": {"rate": 1.35, "mult": 0.75, "range": 330.0, "kinds": ["proj", "use"], "tags": ["skill", "light", "proj"], "text": "A slow ball of lightning strikes everything it passes. Lightning projectile."},
+	"souls": {"rate": 0.75, "mult": 0.85, "range": 400.0, "kinds": ["proj", "use"], "tags": ["skill", "cold", "proj"], "text": "Three lost souls hunt enemies on their own. Cold projectiles."},
+	"hammer": {"rate": 0.7, "mult": 1.15, "range": 260.0, "kinds": ["proj", "use"], "tags": ["skill", "phys", "proj"], "text": "A hammer spirals out around you. Physical projectile."},
+	"cloud": {"rate": 1.2, "mult": 0.4, "range": 380.0, "kinds": ["area", "use"], "tags": ["skill", "phys"], "text": "Clouds of plague gather on crowds and poison them. Physical."},
 	"skeletons": {"rate": 1.4, "mult": 0.7, "range": 520.0, "kinds": ["minion"], "tags": ["minion", "phys"], "text": "Keeps up to 5 skeletons fighting for you. Minion."},
 	"totem": {"rate": 2.5, "mult": 1.3, "range": 480.0, "kinds": ["minion", "proj", "area"], "tags": ["minion", "fire"], "text": "Keeps a totem throwing fireballs near you. Minion, fire projectiles."},
 }
@@ -94,9 +101,20 @@ const SUPPORTS := {
 	"onhurt": {"name": "Cast when Hurt", "need": "", "trigger": true, "text": "Taking a hit casts your second skill."},
 	"onmove": {"name": "Cast on Step", "need": "", "trigger": true, "text": "Your movement skill also casts your second skill."},
 	"rhythm": {"name": "Cast on Rhythm", "need": "", "trigger": true, "text": "Every 6th use of the main skill casts your second skill."},
+	"onstill": {"name": "Cast at Rest", "need": "", "trigger": true, "text": "Standing still casts your second skill again and again."},
+	"close": {"name": "Close Quarters", "need": "", "text": "45% more damage to enemies near you, 15% less to the rest."},
+	"far": {"name": "Long Shot", "need": "", "text": "Up to 50% more damage the farther the enemy is."},
+	"opener": {"name": "First Blood", "need": "", "text": "Enemies that are still unhurt take 80% more damage."},
+	"agony": {"name": "Lasting Agony", "need": "", "text": "Burning and poison from your main skill are 80% stronger."},
+	"arcing": {"name": "Arcing Hits", "need": "", "text": "Hits have a 25% chance to arc to another enemy for 60%."},
+	"finish": {"name": "Final Spark", "need": "", "text": "Enemies slain by it have a 25% chance to explode."},
+	"tax": {"name": "Blood Tax", "need": "use", "text": "50% more damage, but each use costs 1 HP."},
+	"pace": {"name": "Rising Pace", "need": "use", "text": "Each use makes the next 3% faster, up to 36%. Lost after 2 seconds without one."},
+	"knock": {"name": "Heavy Impact", "need": "area", "text": "15% more damage, and enemies are thrown much farther."},
+	"seek": {"name": "Seeking", "need": "proj", "text": "Projectiles turn toward enemies, 10% less damage."},
 }
 
-const MOVES := ["dash", "roll", "blink", "leap", "charge"]
+const MOVES := ["dash", "roll", "blink", "leap", "charge", "ghost", "hook", "vault"]
 
 static func main_info(id: String) -> Dictionary:
 	var out: Dictionary = MAINS[id].duplicate()
@@ -140,6 +158,9 @@ const SKILLS := {
 	"blink": {"name": "Blink", "cd": 4.0, "text": "Teleport forward through anything."},
 	"leap": {"name": "Leap", "cd": 5.0, "text": "Jump and crash down on enemies. Physical."},
 	"charge": {"name": "Charge", "cd": 4.5, "text": "Run through a crowd and throw it aside. Physical."},
+	"ghost": {"name": "Ghost Walk", "cd": 7.0, "text": "For 1.6 seconds nothing touches you and you move 50% faster."},
+	"hook": {"name": "Grave Hook", "cd": 4.5, "text": "Pull yourself to the closest enemy and stun everything there."},
+	"vault": {"name": "Vault", "cd": 3.5, "text": "Leap back and throw 7 knives ahead. Physical projectiles."},
 	"cleave": {"name": "Great Cleave", "cd": 5.0, "text": "A huge swing cuts everything around you. Physical attack."},
 	"palm": {"name": "Thunder Palm", "cd": 6.0, "text": "Three thunderclaps run ahead of you. Lightning."},
 	"barrage": {"name": "Barrage", "cd": 6.0, "text": "Nine arrows in a wide fan. Physical projectiles."},
@@ -163,6 +184,17 @@ const SKILLS := {
 	"golem": {"name": "Grave Golem", "cd": 16.0, "text": "A golem draws enemies to itself for 20 seconds. Minion."},
 	"totem": {"name": "Ember Totem", "cd": 9.0, "text": "A totem throws fireballs for 9 seconds. Minion, fire."},
 	"rage": {"name": "Rage", "cd": 12.0, "text": "Attack 70% faster and take 40% less damage for 4 seconds."},
+	"spikes": {"name": "Bone Spikes", "cd": 7.0, "text": "Three long rows of bone spikes. Physical."},
+	"flame": {"name": "Flame Breath", "cd": 9.0, "text": "Breathe fire for 3 seconds. Fire."},
+	"mines": {"name": "Ember Mines", "cd": 8.0, "text": "Lay 7 mines around you. Fire."},
+	"ball": {"name": "Ball Lightning", "cd": 8.0, "text": "A large ball of lightning drifts ahead. Lightning projectile."},
+	"souls": {"name": "Lost Souls", "cd": 8.0, "text": "10 souls hunt enemies on their own. Cold projectiles."},
+	"hammer": {"name": "Spiral Hammers", "cd": 7.0, "text": "4 hammers spiral out around you. Physical projectiles."},
+	"cloud": {"name": "Plague Cloud", "cd": 10.0, "text": "A large cloud poisons a crowd for 6 seconds. Physical."},
+	"banner": {"name": "War Banner", "cd": 13.0, "text": "Plant a banner for 8 seconds. Near it you deal 35% more damage."},
+	"hour": {"name": "Dead Hour", "cd": 15.0, "text": "For 4 seconds enemies, their shots and bosses move at less than half speed."},
+	"decoy": {"name": "Scarecrow", "cd": 11.0, "text": "Enemies attack it for 5 seconds. Then it explodes. Fire."},
+	"offering": {"name": "Blood Offering", "cd": 6.0, "text": "Pay 12% of your max HP to blast everything near you. Physical."},
 }
 
 ## Passive skills work on their own. A build holds two of them.
@@ -177,6 +209,13 @@ const PASSIVES := {
 	"stone": {"name": "Stone Skin", "text": "Blocks one hit completely every 8 seconds."},
 	"wisp": {"name": "Will-o'-Wisp", "text": "A wisp follows you and shoots nearby enemies. Minion, lightning."},
 	"grave": {"name": "Open Grave", "text": "Slain enemies have a 12% chance to rise as your skeleton. Minion."},
+	"rime": {"name": "Rime Guard", "text": "Being hit freezes enemies near you for 1.5 seconds, at most every 3 seconds. Cold."},
+	"orbit": {"name": "Skull Orbit", "text": "Three skulls circle you and strike what they touch. Physical."},
+	"pulse": {"name": "Winter Pulse", "text": "Every 4 seconds a wave of cold leaves you. Cold."},
+	"fortune": {"name": "Grave Luck", "text": "Choose from four upgrades instead of three."},
+	"vigor": {"name": "Second Wind", "text": "After 4 seconds without a hit, heal 2% of max HP per second."},
+	"overkill": {"name": "Overkill", "text": "Damage beyond what kills an enemy strikes the one next to it."},
+	"kin": {"name": "Kinship", "text": "Each minion gives you 2% more damage and 2% less damage taken, for up to 10."},
 }
 
 ## Extra upgrades offered during a run when the build contains the matching piece.
@@ -185,6 +224,7 @@ const BUILD_UPS := {
 	"leap": ["crush"], "rage": ["fury"], "quake": ["after"], "chain": ["fork"], "blades": ["more"], "skeletons": ["legion"], "golem": ["titan"], "totem": ["pair"],
 	"barrage": ["pierce", "split"], "fireball": ["wide", "split"], "storm": ["pierce"],
 	"flicker": ["after_image"], "lance": ["prism"], "rain": ["hail"], "orb": ["split"], "throw": ["split"],
+	"souls": ["split"], "ball": ["split"], "hammer": ["split"], "mines": ["cluster"], "cloud": ["linger"], "flame": ["bellows"], "spikes": ["longer"],
 }
 
 const SHARED_UPS := ["blade", "hands", "reach", "echo", "blood", "vital", "boots", "focus", "magnet"]
@@ -218,32 +258,107 @@ const UPGRADES := {
 	"prism": {"name": "Second Sun", "text": "Sun Lance also burns behind you", "max": 1},
 	"hail": {"name": "Hail of Swords", "text": "Blade Rain drops 2 more swords", "max": 2},
 	"after": {"name": "Aftershock", "text": "Earthquake hits a second time", "max": 1},
+	"cluster": {"name": "Cluster Mines", "text": "Ember Mines lays 2 more mines", "max": 2},
+	"linger": {"name": "Lingering Plague", "text": "Plague Clouds last 40% longer", "max": 2},
+	"bellows": {"name": "Bellows", "text": "Flame Breath reaches 25% farther", "max": 2},
+	"longer": {"name": "Deep Roots", "text": "Bone Spikes run 2 spikes farther", "max": 2},
 }
 
-## Each map has its own monsters, boss and items. "opens" is the map a first win here unlocks.
+## Bosses use their moves in this order. Moves are functions in sim.gd.
+const BOSSES := {
+	"keeper": {"name": "The Gravekeeper", "pronoun": "He", "hp": 1.0, "r": 46.0, "speed": 85.0, "shy": false, "moves": ["slams", "charge", "ring"]},
+	"abbot": {"name": "The Ashen Abbot", "pronoun": "He", "hp": 1.0, "r": 38.0, "speed": 72.0, "shy": true, "moves": ["rows", "choir", "beams", "blink"]},
+	"ringer": {"name": "The Drowned Ringer", "pronoun": "He", "hp": 1.05, "r": 44.0, "speed": 70.0, "shy": false, "moves": ["toll", "pools", "drag", "seekers"]},
+	"huntress": {"name": "The Pale Huntress", "pronoun": "She", "hp": 0.95, "r": 34.0, "speed": 120.0, "shy": true, "moves": ["fans", "traps", "ambush", "hounds"]},
+	"king": {"name": "The Hollow King", "pronoun": "He", "hp": 2.1, "r": 52.0, "speed": 80.0, "shy": false, "moves": ["charge", "toll", "slams"],
+		"later": [["beams", "hounds", "fans", "rows"], ["ambush", "toll", "ring", "beams", "drag", "rows"]]},
+}
+
+## Each map has its own monsters, bosses and items. "after" lists the bosses that must fall first.
+## A "duel" map has no horde: the bosses wait there, one after another.
 const MAPS := {
-	"graveyard": {"name": "The Graveyard", "boss": "The Gravekeeper", "enter": "Enter the graveyard", "opens": "abbey",
+	"graveyard": {"name": "The Graveyard", "bosses": ["keeper"], "enter": "Enter the graveyard", "after": [],
 		"text": "Fast skeletons, walking bombs and a keeper who charges through everything.",
 		"drops": ["tempo", "glass", "lantern", "debt", "coil", "breath", "oath", "bonecrown", "still"]},
-	"abbey": {"name": "The Ashen Abbey", "boss": "The Ashen Abbot", "enter": "Enter the abbey", "opens": "",
+	"abbey": {"name": "The Ashen Abbey", "bosses": ["abbot"], "enter": "Enter the abbey", "after": ["graveyard"],
 		"text": "Shields that must be flanked, healers and callers that hide behind the crowd. The Abbot is hard to hurt while his choir stands.",
-		"drops": ["censer", "blindfold", "choir", "hand", "wick"]},
+		"drops": ["censer", "blindfold", "choir", "hand", "wick", "thorns", "bell"]},
+	"crypt": {"name": "The Drowned Crypt", "bosses": ["ringer"], "enter": "Enter the crypt", "after": ["abbey"],
+		"text": "The drowned leave foul water where they fall, and sirens send orbs that follow you. Slip through the gap in the Ringer's waves.",
+		"drops": ["robe", "embalm", "eye", "winter", "longbow", "fang", "shroud"]},
+	"wood": {"name": "The Gallows Wood", "bosses": ["huntress"], "enter": "Enter the wood", "after": ["crypt"],
+		"text": "Stalkers aim before they shoot, and brutes break apart into runners. The Huntress never stands still.",
+		"drops": ["harvest", "grip", "noose", "runaway", "moth", "tear", "claws"]},
+	"pit": {"name": "The Bone Pit", "bosses": ["keeper", "abbot", "ringer", "huntress"], "duel": true, "enter": "Enter the pit", "after": ["wood"],
+		"text": "No horde. All four bosses, one after another. You arrive with 20 upgrades.",
+		"drops": ["knuckles", "signet", "twice"]},
+	"throne": {"name": "The Hollow Throne", "bosses": ["king"], "duel": true, "enter": "Face the king", "after": ["graveyard", "abbey", "crypt", "wood"],
+		"text": "The final boss. Each level opens once all four bosses have fallen on that level. Defeating him on level 5, 10 and 15 opens the next difficulty everywhere.",
+		"drops": ["collar", "locket", "sparks", "hood", "bough"]},
 }
 
-const MAX_EQUIPPED := 2
+const MAX_LEVEL := 20
+## Five levels each. Every difficulty keeps the rules of the ones before it.
+const TIERS := [
+	{"name": "Dusk", "text": ""},
+	{"name": "Midnight", "text": "Twice as many elites, and minibosses carry an elite power."},
+	{"name": "Witching Hour", "text": "Minibosses come in pairs, and bosses become enraged at 60% HP."},
+	{"name": "Last Night", "text": "All enemies are 12% faster, and bosses hardly pause."},
+]
+
+static func tier(map_level: int) -> int:
+	return clampi((map_level - 1) / 5, 0, TIERS.size() - 1)
+
+## Minibosses of each map: the first comes after one minute, the second, an elite boss, after two.
+## [monster kind in sim.gd, name, moves]
+const CHIEFS := {
+	"graveyard": [[3, "Old Mossback", ["slam", "call"]], [1, "The Grave Robber", ["rush", "scatter"]]],
+	"abbey": [[7, "Sister Cinder", ["scatter", "call"]], [8, "The Flagellant", ["rush", "slam", "rush"]]],
+	"crypt": [[9, "The Ferryman", ["pool", "slam"]], [10, "Mother of Tides", ["seek", "ring"]]],
+	"wood": [[12, "The Hanged Giant", ["slam", "rush"]], [11, "The Pathless", ["ring", "scatter", "seek"]]],
+}
+
+const MAX_RANK := 5
+## One item can be worn in each of these places.
+const GEAR := {"weapon": "Weapon", "helmet": "Helmet", "armor": "Armor", "gloves": "Gloves", "belt": "Belt", "shoes": "Shoes", "necklace": "Necklace", "earring": "Earring", "ring": "Ring"}
+## A unique weapon also sets the kind of the basic attack ("type"). "mods" are plain bonuses with the same names as in the tree.
 const UNIQUES := {
-	"tempo": {"name": "Widow's Tempo", "text": "Main skill and basic attack 40% faster, deal 20% less damage"},
-	"glass": {"name": "Glass Crown", "text": "+60% damage, max HP is halved"},
-	"lantern": {"name": "Grave Lantern", "text": "Slain enemies have a 20% chance to explode"},
-	"debt": {"name": "Pilgrim's Debt", "text": "Your movement skill recharges twice as fast, your second skill 25% slower"},
-	"coil": {"name": "Stormcoil", "text": "The main skill has a 25% chance to strike 3 enemies with lightning"},
-	"breath": {"name": "Last Breath", "text": "Once per run, survive death with 40% HP and blast everything near"},
-	"oath": {"name": "Twin Oath", "text": "The strong 5th use of your main skill happens twice"},
-	"bonecrown": {"name": "Bone Crown", "text": "3 more skeletons, but attacks deal 40% less"},
-	"censer": {"name": "Ashen Censer", "text": "Enemies that die burning or poisoned pass it on to 3 others near them"},
-	"blindfold": {"name": "Abbot's Blindfold", "text": "+30% critical chance, but main skill and basic attack reach 30% less far"},
-	"choir": {"name": "Second Voice", "text": "Your second skill is cast twice, but recharges 60% slower"},
-	"hand": {"name": "Novice's Hand", "text": "The supports of your main skill also work on your basic attack"},
-	"wick": {"name": "Last Candle", "text": "Below 35% HP your skills recharge three times as fast"},
-	"still": {"name": "Still Heart", "text": "+80% damage while standing still, 15% less while moving"},
+	"oath": {"name": "Twin Oath", "slot": "weapon", "type": "sword", "mods": {"attack": 0.1}, "text": "The strong 5th use of your main skill happens twice."},
+	"harvest": {"name": "Harvest Moon", "slot": "weapon", "type": "axe", "mods": {"phys": 0.1}, "text": "Every 3rd basic attack also throws a spinning axe."},
+	"knuckles": {"name": "Saint's Knuckles", "slot": "weapon", "type": "fists", "mods": {"aspd": 0.08}, "text": "Every 5th basic attack sends out a shockwave."},
+	"longbow": {"name": "The Long Goodbye", "slot": "weapon", "type": "bow", "mods": {"range": 0.1}, "text": "The basic attack fires 3 bolts that pass through enemies."},
+	"bough": {"name": "Cinder Bough", "slot": "weapon", "type": "fire", "mods": {"fire": 0.15}, "text": "Exploding projectiles blast 40% wider and set enemies on fire."},
+	"glass": {"name": "Glass Crown", "slot": "helmet", "text": "+60% damage, max HP is halved."},
+	"bonecrown": {"name": "Bone Crown", "slot": "helmet", "text": "3 more skeletons, but attacks deal 40% less."},
+	"blindfold": {"name": "Abbot's Blindfold", "slot": "helmet", "text": "+30% critical chance, but main skill and basic attack reach 30% less far."},
+	"hood": {"name": "Hangman's Hood", "slot": "helmet", "text": "Enemies below 35% HP take 50% more damage."},
+	"still": {"name": "Still Heart", "slot": "armor", "text": "+80% damage while standing still, 15% less while moving."},
+	"thorns": {"name": "Briar Mail", "slot": "armor", "mods": {"armor": 0.06}, "text": "Being hit drives thorns into everything around you."},
+	"shroud": {"name": "Burial Shroud", "slot": "armor", "mods": {"armor": 0.2, "hp": 0.15, "speed": -0.08}, "text": "Heavy cloth from a royal grave."},
+	"robe": {"name": "Plague Robe", "slot": "armor", "mods": {"burn": 0.15}, "text": "Enemies near you are always poisoned."},
+	"tempo": {"name": "Widow's Tempo", "slot": "gloves", "text": "Main skill and basic attack 40% faster, deal 20% less damage."},
+	"hand": {"name": "Novice's Hand", "slot": "gloves", "text": "The supports of your main skill also work on your basic attack."},
+	"grip": {"name": "Strangler's Grip", "slot": "gloves", "mods": {"close": 0.1}, "text": "Enemies you hit move 45% slower for 2 seconds."},
+	"claws": {"name": "Ghoul Claws", "slot": "gloves", "mods": {"crit": 0.06}, "text": "Critical hits heal 1 HP, up to 6 per second."},
+	"lantern": {"name": "Grave Lantern", "slot": "belt", "text": "Slain enemies have a 20% chance to explode."},
+	"censer": {"name": "Ashen Censer", "slot": "belt", "text": "Enemies that die burning or poisoned pass it on to 3 others near them."},
+	"noose": {"name": "Gallows Rope", "slot": "belt", "mods": {"area": 0.08}, "text": "Every 25th kill ropes the thickest crowd together."},
+	"embalm": {"name": "Embalmer's Belt", "slot": "belt", "mods": {"dur": 0.25, "hp": 0.06}, "text": "Each level gained during a run heals 20% of max HP."},
+	"debt": {"name": "Pilgrim's Debt", "slot": "shoes", "text": "Your movement skill recharges twice as fast, your second skill 25% slower."},
+	"winter": {"name": "Winter Walkers", "slot": "shoes", "mods": {"cold": 0.12}, "text": "Your movement skill freezes enemies where it starts."},
+	"runaway": {"name": "Runaway's Boots", "slot": "shoes", "mods": {"speed": 0.08}, "text": "After being hit you move 50% faster for 2 seconds."},
+	"twice": {"name": "Twice-Walked Boots", "slot": "shoes", "text": "Your movement skill has a 40% chance to recharge at once."},
+	"coil": {"name": "Stormcoil", "slot": "ring", "text": "The main skill has a 25% chance to strike 3 enemies with lightning."},
+	"choir": {"name": "Second Voice", "slot": "ring", "text": "Your second skill is cast twice, but recharges 60% slower."},
+	"wick": {"name": "Last Candle", "slot": "ring", "text": "Below 35% HP your skills recharge three times as fast."},
+	"signet": {"name": "Champion's Signet", "slot": "ring", "mods": {"bossdmg": 0.12}, "text": "Each elite, miniboss or boss you defeat adds 5% damage until the run ends."},
+	"sparks": {"name": "Band of Sparks", "slot": "ring", "mods": {"shock": 0.12}, "text": "Shocked enemies take 50% more damage instead of 25%."},
+	"bell": {"name": "Funeral Bell", "slot": "earring", "text": "Every 8 seconds a bell tolls and stuns enemies near you."},
+	"moth": {"name": "Grave Moth", "slot": "earring", "mods": {"pickup": 0.5, "xp": 0.1}, "text": "Every shard you pick up heals 0.3 HP."},
+	"tear": {"name": "Widow's Tear", "slot": "earring", "mods": {"trigger": 0.2}, "text": "Triggers recharge 40% faster."},
+	"fang": {"name": "Viper Fang", "slot": "earring", "mods": {"burn": 0.2}, "text": "Burning and poisoned enemies take 20% more damage."},
+	"breath": {"name": "Last Breath", "slot": "necklace", "text": "Once per run, survive death with 40% HP and blast everything near."},
+	"locket": {"name": "Locked Heart", "slot": "necklace", "mods": {"hp": 0.08}, "text": "Below half HP you heal 2% of max HP per second."},
+	"eye": {"name": "Eye of the Storm", "slot": "necklace", "mods": {"light": 0.12}, "text": "Every 12th use of your main skill calls lightning on 6 enemies near you."},
+	"collar": {"name": "Keeper's Collar", "slot": "necklace", "mods": {"minion": 0.2, "minions": 2.0}, "text": "Your skeletons explode when their time runs out."},
 }

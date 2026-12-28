@@ -17,6 +17,7 @@ var boss_life := 1.0
 var ready_flash := [0.0, 0.0]
 var angry_t := 0.0
 var was_angry := false
+var boss_seen = null # several bosses can come in one run
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -35,6 +36,11 @@ func _process(dt: float) -> void:
 		return
 	clock += dt
 	life = maxf(sim.hp / sim.max_hp, move_toward(life, sim.hp / sim.max_hp, dt * 0.45))
+	if sim.boss != boss_seen:
+		boss_seen = sim.boss
+		boss_life = 1.0
+		was_angry = false
+		angry_t = 0.0
 	if sim.boss:
 		boss_life = maxf(sim.boss.hp / sim.boss.max_hp, move_toward(boss_life, sim.boss.hp / sim.boss.max_hp, dt * 0.25))
 		if sim.enraged() and not was_angry:
@@ -62,6 +68,9 @@ func _draw() -> void:
 		_boss(sim)
 	else:
 		_timer(sim)
+		var chief = sim.chief()
+		if chief:
+			_chief(chief)
 	_corner(sim)
 	if hud.panel:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.04, 0.04, 0.06, 0.84))
@@ -182,9 +191,24 @@ func _timer(sim) -> void:
 		for i in 13:
 			pts.append(c + Vector2(cos(PI * i / 12.0) * (66 + g), 44 + sin(PI * i / 12.0) * (24 + g)))
 		draw_colored_polygon(pts, layer[1])
-	var left: float = maxf(0.0, sim.BOSS_TIME - sim.time)
-	_text(c + Vector2(0, 42), hud._clock(left), 38, Look.CANDLE if left < 15.0 else Look.BONE, 130, Look.title)
-	_text(c + Vector2(0, 61), "Map %d" % sim.level_map, 16, Look.ASH, 120, Look.body)
+	if sim.duel:
+		# No countdown on these maps, only how many bosses are left.
+		var all: int = Data.MAPS[sim.map_id].bosses.size()
+		_text(c + Vector2(0, 42), "%d of %d" % [mini(sim.fallen + 1, all), all] if all > 1 else "Duel", 32, Look.BONE, 130, Look.title)
+	else:
+		var left: float = maxf(0.0, sim.BOSS_TIME - sim.time)
+		_text(c + Vector2(0, 42), hud._clock(left), 38, Look.CANDLE if left < 15.0 else Look.BONE, 130, Look.title)
+	_text(c + Vector2(0, 61), "Level %d" % sim.level_map, 16, Look.ASH, 120, Look.body)
+
+## Life of the miniboss, smaller than the bar of a boss and below the clock.
+func _chief(e) -> void:
+	var w := 270.0
+	var r := Rect2(size.x * 0.5 - w * 0.5, 112, w, 12)
+	draw_rect(Rect2(r.position.x - 8, 78, w + 16, 54), Color(Look.NIGHT, 0.82))
+	_text(Vector2(size.x * 0.5, 102), e.chief[1], 23, Look.BONE, w, Look.title)
+	draw_rect(r.grow(2.0), IRON)
+	draw_rect(r, Color("1a0d0e"))
+	draw_rect(Rect2(r.position, Vector2(w * clampf(e.hp / e.max_hp, 0.0, 1.0), r.size.y)), Color("a3231f"))
 
 func _boss(sim) -> void:
 	var w := 440.0
@@ -199,10 +223,10 @@ func _boss(sim) -> void:
 	var k: float = clampf(sim.boss.hp / sim.boss.max_hp, 0.0, 1.0)
 	draw_rect(Rect2(r.position, Vector2(w * k, r.size.y)), Color("d9432f") if sim.enraged() else Color("a3231f"))
 	draw_rect(Rect2(r.position, Vector2(w * k, 5)), Color(1, 1, 1, 0.16))
-	# The notch marks where he becomes enraged.
-	draw_rect(Rect2(r.position.x + w * 0.4 - 1.5, r.position.y - 4, 3, r.size.y + 8), Look.BONE)
+	# The notch marks where the boss becomes enraged.
+	draw_rect(Rect2(r.position.x + w * sim.rage_at() - 1.5, r.position.y - 4, 3, r.size.y + 8), Look.BONE)
 	draw_rect(Rect2(size.x * 0.5 - 124, 6, 248, 37), Color(Look.NIGHT, 0.82))
-	_text(Vector2(size.x * 0.5, 36), Data.MAPS[sim.map_id].boss, 32, Look.BONE, 400, Look.title)
+	_text(Vector2(size.x * 0.5, 36), sim.boss.info.name, 32, Look.BONE, 400, Look.title)
 
 func _corner(sim) -> void:
 	# Dark enough to keep the text readable with a white explosion behind it.
@@ -220,6 +244,11 @@ func _corner(sim) -> void:
 		draw_rect(Rect2(at.x - 45, at.y + 32, 90.0 * sim.streak_t / 3.0, 3), Look.CANDLE)
 
 func _banner(sim) -> void:
+	if sim.news_t > 0.0 and (sim.boss == null or sim.boss.age > 2.4) and sim.state == "run":
+		var a := minf(1.0, sim.news_t * 2.0)
+		draw_rect(Rect2(size.x * 0.5 - 260, size.y * 0.27 - 40, 520, 58), Color(Look.NIGHT, 0.78 * a))
+		_text(Vector2(size.x * 0.5, size.y * 0.27), sim.news, 38, Color(Look.BONE, a), 520, Look.title)
+		return
 	if sim.boss == null:
 		return
 	var age: float = sim.boss.age
@@ -227,11 +256,11 @@ func _banner(sim) -> void:
 		var a := clampf(minf(age * 4.0, (2.4 - age) * 2.0), 0.0, 1.0)
 		var y := size.y * 0.3
 		draw_rect(Rect2(0, y - 62, size.x, 96), Color(Look.NIGHT, 0.78 * a))
-		_text(Vector2(size.x * 0.5, y), Data.MAPS[sim.map_id].boss + " rises", 64, Color(Look.BONE, a), 900, Look.title)
+		_text(Vector2(size.x * 0.5, y), sim.boss.info.name + " rises", 64, Color(Look.BONE, a), 900, Look.title)
 	elif angry_t > 0.0 and sim.state == "run":
 		var a := minf(1.0, angry_t * 2.0)
 		draw_rect(Rect2(size.x * 0.5 - 180, size.y * 0.27 - 46, 360, 66), Color(Look.NIGHT, 0.78 * a))
-		_text(Vector2(size.x * 0.5, size.y * 0.27), "He is enraged", 46, Color("ff8a66", a), 700, Look.title)
+		_text(Vector2(size.x * 0.5, size.y * 0.27), sim.boss.info.pronoun + " is enraged", 46, Color("ff8a66", a), 700, Look.title)
 
 func _button(sim, i: int) -> void:
 	var id: String = sim.skills[i]

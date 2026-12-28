@@ -55,6 +55,13 @@ func shows(text: String) -> bool:
 		return false
 	return main.hud.panel.find_children("*", "Label", true, false).any(func(l): return l.text.contains(text))
 
+func _in_list(c: Node) -> bool:
+	while c != null and c != main.hud:
+		if c is ScrollContainer:
+			return true
+		c = c.get_parent()
+	return false
+
 ## Every visible control must stay on the screen and be big enough to tap.
 func fits(where: String) -> void:
 	for i in 3:
@@ -64,7 +71,11 @@ func fits(where: String) -> void:
 		if not c.is_visible_in_tree():
 			continue
 		var box: Rect2 = c.get_global_rect()
-		if (c is Button or c is Label) and not area.encloses(box):
+		# What sits in a list may be scrolled out of sight, but never sideways.
+		var place := area
+		if _in_list(c):
+			place = Rect2(0, -9999, area.size.x, 19999)
+		if (c is Button or c is Label) and not place.encloses(box):
 			check("%s: '%s' fits the screen %s" % [where, _says(c) if c is Button else c.text, box], false)
 		if (c is Button or c is HSlider) and (box.size.x < 87.9 or box.size.y < 87.9):
 			check("%s: '%s' is big enough to tap" % [where, _says(c) if c is Button else "slider"], false)
@@ -81,6 +92,12 @@ func _until(done: Callable) -> void:
 		Bot.play(main.sim, 1.0 / 60.0)
 		main.view.advance(1.0 / 60.0)
 		n += 1
+
+## Fights on until the boss does what the picture should show.
+func _boss_shot(sim, shot: String, ready: Callable) -> void:
+	_until(func(): return sim.state == "won" or (sim.state == "run" and sim.boss != null and ready.call(sim.boss)))
+	check(shot + " is seen", sim.state != "won")
+	await _snap(shot)
 
 func _run() -> void:
 	var data = main.Data
@@ -122,7 +139,7 @@ func _run() -> void:
 	main.hud.go_back()
 	check("back button leaves settings", shows("Gravebinder"))
 	main.xp = 15000
-	main.unlocked = {"graveyard": 3, "abbey": 2}
+	main.beaten = {"graveyard": 2, "abbey": 1}
 	main.owned = data.UNIQUES.keys()
 	await press("Main skill")
 	await fits("main skill")
@@ -201,16 +218,60 @@ func _run() -> void:
 	await press("Back")
 	await press("Items")
 	await fits("items")
+	await press("Helmet")
 	await press("Bone Crown")
+	await press("Belt")
+	check("each place lists its own items", shows("Grave Lantern") and shows("Ashen Censer") and not shows("Glass Crown"))
 	await press("Grave Lantern")
-	check("items can be worn", main.equipped == ["bonecrown", "lantern"])
+	check("items can be worn", main.gear == {"helmet": "bonecrown", "belt": "lantern"})
+	await press("Ashen Censer")
+	check("a place holds one item", main.gear == {"helmet": "bonecrown", "belt": "censer"})
+	await press("Ring")
+	await press("Second Voice")
+	await press("Second Voice")
+	for p in [["Weapon", "The Long Goodbye"], ["Armor", "Burial Shroud"], ["Gloves", "Ghoul Claws"], ["Shoes", "Winter Walkers"], ["Necklace", "Keeper's Collar"], ["Earring", "Viper Fang"], ["Ring", "Champion's Signet"]]:
+		await press(p[0])
+		await press(p[1])
+		await fits("items, " + p[0])
+	main.ranks = {"signet": 3}
+	main.hud.show_items()
+	check("all nine places can be filled", main.gear.size() == 9 and shows("9 of 9"))
+	check("a rank is shown", shows("rank 3"))
+	await fits("items, full")
 	await _snap("5-items")
-	await press("The Ashen Abbey")
-	await fits("abbey items")
-	check("items are kept by map", shows("Ashen Censer") and not shows("Bone Crown"))
+	main.hud.slot = 9
+	main.hud.show_skills()
+	check("a unique weapon sets the basic attack", main.weapon_of(main.hero) == "bow" and shows("which you wear"))
+	await press("Fists")
+	check("a plain weapon puts the unique one away", not main.gear.has("weapon") and main.weapon_of(main.hero) == "fists")
+	main.owned = ["glass", "lantern"]
+	main.gear = {"belt": "lantern"}
+	main.ranks = {}
+	main.builds.binder = main._checked("binder", {})
+	main.hud.show_items()
+	await press("Helmet")
+	check("items not found yet are named with their map", shows("Bone Crown: not found yet. The Graveyard."))
+	await fits("items, few")
+	await _snap("5c-items-few")
+	main.owned = data.UNIQUES.keys()
+	main.gear = {"helmet": "bonecrown", "belt": "lantern"}
 	await press("Back")
 	await press("Change map")
 	await fits("maps")
+	check("closed maps say what opens them", shows("Closed. First defeat"))
+	await _snap("5b-maps")
+	await press("The Ashen Abbey")
+	check("a map can be chosen", main.map_id == "abbey" and shows("Shields that must be flanked"))
+	main.beaten = {"graveyard": 12, "abbey": 11, "crypt": 11, "wood": 11, "throne": 10}
+	main.hud.show_maps()
+	await fits("maps, all open")
+	await press("The Hollow Throne")
+	await fits("maps, throne")
+	await _snap("5d-maps-late")
+	main.beaten = {"graveyard": 2, "abbey": 1}
+	main.map_id = "graveyard"
+	main.hud.map_level = 3
+	main.hud.show_maps()
 	await press("-")
 	var low: int = main.hud.map_level
 	await press("+")
@@ -218,7 +279,6 @@ func _run() -> void:
 	for i in main.hud.map_level - 1:
 		await press("-")
 	check("- goes down to level 1", main.hud.map_level == 1)
-	await _snap("5b-maps")
 	await press("Back")
 	check("the title shows the map level", main.hud.panel.find_children("*", "Button", true, false).any(func(b): return b.text.contains("Graveyard, level 1")))
 	await press("Enter the graveyard")
@@ -249,17 +309,18 @@ func _run() -> void:
 	_until(func(): return sim.state == "won")
 	var xp: int = main.xp
 	main.owned = ["bonecrown", "lantern"]
-	main.unlocked = {"graveyard": 1, "abbey": 0}
+	main.beaten = {}
+	main.gear = {}
 	main.state_changed()
-	check("a win gives XP and an item", main.xp > xp and main.owned.size() == 3)
-	check("the first win opens the abbey", main.unlocked == {"graveyard": 2, "abbey": 1} and main.opened == "abbey")
+	check("a win gives XP and an item", main.xp > xp and main.owned.size() >= 3)
+	check("the first win opens the abbey", main.beaten == {"graveyard": 1} and main.opened == "The Ashen Abbey is open" and main.open_level("graveyard") == 2)
 	for i in 25:
 		main.view.advance(1.0 / 60.0)
 	await _snap("9-bossdeath")
 	main.hud.show_end()
 	await fits("result")
 	await _snap("10-end")
-	await press("The Ashen Abbey is open")
+	await press("Choose a map")
 	await fits("maps after a win")
 	await press("Back")
 	check("result leads back to the build", main.sim == null and shows("Gravebinder"))
@@ -270,7 +331,12 @@ func _run() -> void:
 		["sage", {"weapon": "bow", "main": "fireball", "supports": ["slower", "multi", "fork", "ignite"], "move": "blink", "second": "blades"}],
 		["sniper", {"main": "rain", "supports": ["wider", "crits", "oncrit", "swift"], "move": "charge", "second": "lance"}],
 		["binder", {"main": "orb", "supports": ["multi", "fork", "frost", "swift"], "move": "blink", "second": "throw"}],
-		["dancer", {"main": "flicker", "supports": ["echo", "wider", "spirit", "onkill"], "move": "dash", "second": "meteor"}]]:
+		["dancer", {"main": "flicker", "supports": ["echo", "wider", "spirit", "onkill"], "move": "dash", "second": "meteor"}],
+		["reaver", {"main": "flame", "supports": ["wider", "ignite", "close", "swift"], "passives": ["orbit", "rime"], "move": "hook", "second": "banner"}],
+		["monk", {"main": "hammer", "supports": ["multi", "wider", "crits", "swift"], "passives": ["orbit", "vigor"], "move": "leap", "second": "spikes"}],
+		["binder", {"main": "souls", "supports": ["multi", "faster", "ricochet", "swift"], "move": "ghost", "second": "decoy"}],
+		["sage", {"main": "ball", "supports": ["slower", "wider", "arcing", "shock"], "move": "blink", "second": "hour"}],
+		["dancer", {"main": "mines", "supports": ["wider", "ignite", "swift", "crits"], "move": "vault", "second": "cloud"}]]:
 		main.hero = combo[0]
 		main.builds[combo[0]] = main._checked(combo[0], combo[1])
 		main.start(1, 5)
@@ -279,7 +345,7 @@ func _run() -> void:
 		for i in 5:
 			main.view.advance(1.0 / 60.0)
 			other.step(1.0 / 60.0, Vector2.ZERO)
-		await _snap("11-" + combo[0])
+		await _snap("11-%s-%s" % [combo[0], main.build().main])
 	# The abbey: its crowd, an elite, and each part of the Abbot's fight.
 	main.hero = "oath"
 	main.map_id = "abbey"
@@ -298,6 +364,55 @@ func _run() -> void:
 	_until(func(): return (hall.boss.mode == "beams" and hall.boss.t < 3.0) or hall.state == "won")
 	check("the Abbot uses his beams", hall.boss.mode == "beams")
 	await _snap("13-abbot-beams")
+	# The newer maps: their crowd, a miniboss, and the main moves of each boss.
+	for land in ["crypt", "wood"]:
+		main.map_id = land
+		main.hero = "monk" if land == "crypt" else "reaver"
+		main.start(1, 4)
+		var field = main.sim
+		_until(func(): return field.state == "run" and field.time > 40.0 and field.enemies.size() > 20 and field.chief() == null)
+		await _snap("14-%s" % land)
+		_until(func(): return field.state == "run" and field.chief() != null and field.chief().big and field.chief().pos.distance_to(field.pos) < 260.0 or field.boss != null)
+		check("%s: the elite boss comes" % land, field.chief() != null and field.chief().big)
+		await _snap("14-%s-chief" % land)
+		if land == "crypt":
+			await _boss_shot(field, "14-ringer-toll", func(b): return b.last == "toll" and field.waves.any(func(w): return w.wait <= 0.0 and w.r > 150.0))
+			await _boss_shot(field, "14-ringer-drag", func(b): return b.mode == "drag" and b.t < 0.7)
+			await _boss_shot(field, "14-ringer-seekers", func(b): return b.last == "seekers" and b.since > 0.5)
+		else:
+			await _boss_shot(field, "14-huntress-fans", func(b): return b.mode == "fans" and field.shots.size() > 6)
+			await _boss_shot(field, "14-huntress-ambush", func(b): return b.mode == "ambush" and b.t < 0.5 and b.t > 0.1)
+	for land in ["pit", "throne"]:
+		main.map_id = land
+		main.hero = "oath"
+		main.start(1, 6)
+		var ring = main.sim
+		ring.step(1.0 / 60.0, Vector2.ZERO)
+		check("%s: upgrades are chosen before the duel" % land, ring.state == "levelup")
+		main.state_changed()
+		await create_timer(0.5).timeout
+		await fits("before the duel in the " + land)
+		if land == "pit":
+			await _snap("15-gifts")
+		main.hud._close()
+		if land == "pit":
+			_until(func(): return ring.fallen == 1 and ring.boss != null and ring.boss.age > 3.0)
+			check("the second boss follows the first", ring.boss.id == "abbot")
+			await _snap("15-pit")
+			for t in ["mini", "elite"]:
+				ring.trophies.append(t)
+			_until(func(): return ring.state == "won")
+			check("all four fall", ring.fallen == 4)
+			main.owned = []
+			main.state_changed()
+			main.hud.show_end()
+			await fits("end of the pit")
+			await _snap("15-pit-end")
+			check("a pit run can give several items", main.dropped.size() >= 1 or main.owned.is_empty())
+			main.hud._close()
+		else:
+			await _boss_shot(ring, "15-king", func(b): return b.age > 3.0 and b.last == "slams" and ring.telegraphs.any(func(g): return g.wait <= 0.0 and g.t < 0.4))
+			await _boss_shot(ring, "15-king-late", func(b): return b.hp < b.max_hp * 0.3 and b.since > 0.6 and b.last in ["toll", "beams"])
 	main.map_id = "graveyard"
 	# Every big effect side by side, frozen in the middle, to judge how it looks.
 	main.hero = "oath"

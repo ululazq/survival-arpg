@@ -7,23 +7,23 @@ const View = preload("res://scripts/view.gd")
 const Hud = preload("res://scripts/hud.gd")
 const Audio = preload("res://scripts/audio.gd")
 const SAVE := "user://save.cfg"
-const MAX_LEVEL := 10
 const MAX_POINTS := 45
 
 var sim
 var view
 var hud
 var audio
-var unlocked := {"graveyard": 1, "abbey": 0} # highest open level of each map, 0 while closed
+var beaten := {} # map id -> highest level won there
 var map_id := "graveyard"
-var opened := "" # map opened by the last win
+var opened := "" # what the last win opened, as a sentence
 var hero := "monk"
 var builds := {} # hero id -> {weapon, main, supports, move, second, passives, tree}
 var xp := 0      # shared by all heroes, gives points for the tree
 var gained := 0
 var owned: Array = []
-var equipped: Array = []
-var dropped := "" # unique won in the last run
+var gear := {}  # place -> unique worn there
+var ranks := {} # unique id -> rank, 1 when missing
+var dropped: Array = [] # won in the last run: [unique id, rank]
 var calm := false # "Less motion" setting
 var autoplay := true # tests turn this off and step the sim themselves
 var hold := 0.0 # the world stops for a blink on heavy blows
@@ -36,14 +36,11 @@ func _ready() -> void:
 	add_child(audio)
 	var cfg := ConfigFile.new()
 	if cfg.load(SAVE) == OK:
-		var known = cfg.get_value("progress", "unlocked", 1)
-		# Before v0.7 there was one map and this was a number.
-		if not known is Dictionary:
-			known = {"graveyard": known, "abbey": 1 if known > 1 else 0}
-		for id in Data.MAPS:
-			unlocked[id] = clampi(known.get(id, 0), 1 if id == "graveyard" else 0, MAX_LEVEL)
+		beaten = cfg.get_value("progress", "beaten", {})
+		if not cfg.has_section_key("progress", "beaten"):
+			beaten = beaten_from(cfg.get_value("progress", "unlocked", 1))
 		map_id = cfg.get_value("progress", "map", map_id)
-		if unlocked.get(map_id, 0) == 0:
+		if not Data.MAPS.has(map_id) or open_level(map_id) == 0:
 			map_id = "graveyard"
 		hero = cfg.get_value("progress", "hero", hero)
 		if not Data.HEROES.has(hero):
@@ -51,7 +48,8 @@ func _ready() -> void:
 		xp = cfg.get_value("progress", "xp", 0)
 		builds = cfg.get_value("progress", "builds", {})
 		owned = cfg.get_value("items", "owned", []).filter(func(id): return Data.UNIQUES.has(id))
-		equipped = cfg.get_value("items", "equipped", []).filter(func(id): return id in owned)
+		ranks = cfg.get_value("items", "ranks", {})
+		gear = _checked_gear(cfg.get_value("items", "gear", cfg.get_value("items", "equipped", [])))
 		audio.sound_level = cfg.get_value("settings", "sound", 0.8)
 		audio.music_level = cfg.get_value("settings", "music", 0.6)
 		calm = cfg.get_value("settings", "calm", false)
@@ -66,6 +64,46 @@ func _ready() -> void:
 	hud.main = self
 	layer.add_child(hud)
 	hud.show_title()
+
+## Saves from before v0.8 kept the highest open level: first one number, later one per map.
+static func beaten_from(unlocked) -> Dictionary:
+	var out := {}
+	var known: Dictionary = unlocked if unlocked is Dictionary else {"graveyard": unlocked}
+	for id in known:
+		if Data.MAPS.has(id) and known[id] > 1:
+			out[id] = known[id] - 1
+	return out
+
+## Before v0.8 any two items could be worn. Each goes to its own place now, the first one stays if two want the same.
+func _checked_gear(saved) -> Dictionary:
+	var out := {}
+	for id in (saved.values() if saved is Dictionary else saved):
+		if id in owned and not out.has(Data.UNIQUES[id].slot):
+			out[Data.UNIQUES[id].slot] = id
+	return out
+
+## Highest level that can be played on a map, 0 while it is closed.
+func open_level(id: String) -> int:
+	var place: Dictionary = Data.MAPS[id]
+	var needs: Array = place.after.map(func(k): return beaten.get(k, 0))
+	if needs.any(func(n): return n < 1):
+		return 0
+	var done: int = beaten.get(id, 0)
+	if id == "throne":
+		# The king waits on a level only after all four bosses fell on it.
+		return maxi(done, needs.min())
+	# Each difficulty opens when the king falls on the last level of the one before.
+	return clampi(done + 1, 1, maxi(done, mini(Data.MAX_LEVEL, 5 * (1 + int(beaten.get("throne", 0)) / 5))))
+
+func worn() -> Array:
+	return gear.values()
+
+## The kind of basic attack: a unique weapon decides it, otherwise the build does.
+func weapon_of(id: String) -> String:
+	return Data.UNIQUES[gear.weapon].type if gear.has("weapon") else builds[id].weapon
+
+func rank(id: String) -> int:
+	return ranks.get(id, 1)
 
 ## Repairs a saved build, so later updates may rename or remove skills and nodes safely.
 ## Builds from before v0.5 had an attack and three skills: they become main, movement and second skill.
@@ -145,7 +183,9 @@ func equip(slot: int, id: String) -> void:
 		6:
 			b.second = id
 		9:
+			# Picking a plain weapon puts a unique one away.
 			b.weapon = id
+			gear.erase("weapon")
 		_:
 			var list: Array = b.supports if slot < 5 else b.passives
 			var at := slot - 1 if slot < 5 else slot - 7
@@ -157,29 +197,31 @@ func equip(slot: int, id: String) -> void:
 	save()
 
 func toggle(id: String) -> void:
-	if id in equipped:
-		equipped.erase(id)
-	elif id in owned and equipped.size() < Data.MAX_EQUIPPED:
-		equipped.append(id)
+	var place: String = Data.UNIQUES[id].slot
+	if gear.get(place, "") == id:
+		gear.erase(place)
+	elif id in owned:
+		gear[place] = id
 	audio.play("equip")
 	save()
 
 func save() -> void:
 	var cfg := ConfigFile.new()
-	cfg.set_value("progress", "unlocked", unlocked)
+	cfg.set_value("progress", "beaten", beaten)
 	cfg.set_value("progress", "map", map_id)
 	cfg.set_value("progress", "hero", hero)
 	cfg.set_value("progress", "xp", xp)
 	cfg.set_value("progress", "builds", builds)
 	cfg.set_value("items", "owned", owned)
-	cfg.set_value("items", "equipped", equipped)
+	cfg.set_value("items", "ranks", ranks)
+	cfg.set_value("items", "gear", gear)
 	cfg.set_value("settings", "sound", audio.sound_level)
 	cfg.set_value("settings", "music", audio.music_level)
 	cfg.set_value("settings", "calm", calm)
 	cfg.save(SAVE)
 
 func start(map_level: int, rng_seed := 0) -> void:
-	sim = Sim.new(map_level, rng_seed, hero, build(), equipped, map_id)
+	sim = Sim.new(map_level, rng_seed, hero, build(), worn(), map_id, ranks)
 	ending = 0.0
 	save()
 	view.show_sim(sim)
@@ -224,23 +266,44 @@ func state_changed() -> void:
 	var won: bool = sim.state == "won"
 	gained = reward(sim.kills, won, sim.level_map)
 	xp += gained
-	dropped = ""
+	dropped = []
 	opened = ""
 	if won:
-		if sim.level_map == unlocked[sim.map_id] and sim.level_map < MAX_LEVEL:
-			unlocked[sim.map_id] += 1
-		var next: String = Data.MAPS[sim.map_id].opens
-		if next != "" and unlocked[next] == 0:
-			unlocked[next] = 1
-			opened = next
-		var left: Array = Data.MAPS[sim.map_id].drops.filter(func(id): return not id in owned)
-		if not left.is_empty():
-			dropped = left.pick_random()
-			owned.append(dropped)
+		var before := {}
+		for id in Data.MAPS:
+			before[id] = open_level(id)
+		beaten[sim.map_id] = maxi(beaten.get(sim.map_id, 0), sim.level_map)
+		for id in Data.MAPS:
+			if before[id] == 0 and open_level(id) > 0:
+				opened = "%s is open" % Data.MAPS[id].name
+			elif id == "throne" and open_level(id) > before[id]:
+				opened = "The king waits, level %d" % open_level(id)
+		if sim.map_id == "throne" and sim.level_map % 5 == 0 and open_level("graveyard") > before.graveyard:
+			opened = "%s is open" % Data.TIERS[Data.tier(sim.level_map + 1)].name
+	# What was slain is kept even when the hero falls later. The throne always gives twice.
+	for what in sim.trophies + (["boss"] if won and sim.map_id == "throne" else []):
+		if randf() < {"mini": 0.35, "elite": 0.7, "boss": 1.0 if not sim.map_id == "pit" else 0.4}[what]:
+			_drop_item(sim.map_id)
 	save()
 	audio.play("win" if won else "lose")
 	audio.music("music_night")
 	ending = 1.5
+
+## New items come first. Found again, an item gains a rank.
+func _drop_item(from: String) -> void:
+	var drops: Array = Data.MAPS[from].drops
+	var fresh := drops.filter(func(id): return not id in owned)
+	var old := drops.filter(func(id): return id in owned and rank(id) < Data.MAX_RANK)
+	var pool := fresh if not fresh.is_empty() and (old.is_empty() or randf() < 0.75) else old
+	if pool.is_empty():
+		return
+	var id: String = pool.pick_random()
+	if id in owned:
+		ranks[id] = rank(id) + 1
+	else:
+		owned.append(id)
+	dropped = dropped.filter(func(d): return d[0] != id)
+	dropped.append([id, rank(id)])
 
 func _notification(what: int) -> void:
 	if hud == null:

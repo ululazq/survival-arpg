@@ -100,11 +100,11 @@ jobs:
       - name: Screenshots
         run: |
           code=0
-          timeout 420 xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-driver opengl3 --audio-driver Dummy --resolution 1280x720 -s tests/shots.gd > shots.log 2>&1 || code=$?
+          timeout 700 xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-driver opengl3 --audio-driver Dummy --resolution 1280x720 -s tests/shots.gd > shots.log 2>&1 || code=$?
           cat shots.log
           if grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error|CLICK FAIL" import.log shots.log; then exit 1; fi
           test $code = 0
-          ls shots/13-abbot-beams.png
+          ls shots/15-king.png
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -151,7 +151,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        map: [graveyard, abbey]
+        map: [graveyard, abbey, crypt, wood, pit, throne]
+        heroes: ["reaver dancer monk sniper", "sage oath binder"]
     steps:
       - uses: actions/checkout@v4
 
@@ -191,8 +192,8 @@ jobs:
       - name: Bots
         run: |
           pids=()
-          for h in reaver dancer monk sniper sage oath binder; do
-            timeout 400 godot --headless --path . -s tests/smoke.gd -- $h ${{ matrix.map }} > smoke-$h.log 2>&1 & pids+=($!)
+          for h in ${{ matrix.heroes }}; do
+            timeout 700 godot --headless --path . -s tests/smoke.gd -- $h ${{ matrix.map }} > smoke-$h.log 2>&1 & pids+=($!)
           done
           bad=0; for p in "${pids[@]}"; do wait $p || bad=1; done
           cat smoke-*.log

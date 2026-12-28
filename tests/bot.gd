@@ -28,6 +28,14 @@ static func play(sim, dt: float) -> void:
 		if g.wait <= 0.0 and d.length() < g.r + 30.0:
 			away += (d.normalized() if d.length() > 1.0 else Vector2.RIGHT) * 5.0
 			danger = danger or g.t < 0.35
+	for p in sim.pools:
+		var d: Vector2 = sim.pos - p.pos
+		if d.length() < p.r + 25.0:
+			away += (d.normalized() if d.length() > 1.0 else Vector2.RIGHT) * 3.0
+	for e in sim.enemies:
+		if e.wind > 0.0 and not e.chief.is_empty():
+			var side: Vector2 = e.aim.orthogonal()
+			away += side * signf(side.dot(sim.pos - e.pos) + 0.01) * 5.0
 	var home: Vector2 = -sim.pos / 900.0
 	if sim.boss:
 		var d: Vector2 = sim.pos - sim.boss.pos
@@ -40,6 +48,21 @@ static func play(sim, dt: float) -> void:
 			var behind: float = fposmod((d.angle() - sim.boss.beam_a) * sim.boss.turn, gap)
 			home = d.normalized() * (120.0 - d.length()) / 60.0
 			away -= d.normalized().orthogonal() * sim.boss.turn * (3.0 if behind < gap * 0.6 else -1.5)
+		if sim.boss.mode == "drag":
+			home = d.normalized() * 4.0
+		var ring = null
+		for w in sim.waves:
+			var left: float = d.length() - w.r
+			if left > -14.0 and left < 320.0 and (ring == null or left < d.length() - ring.r):
+				ring = w
+		if ring != null:
+			# Walk along the ring to its gap, and dash if there is no time left.
+			var off := angle_difference(d.angle(), ring.gap)
+			if absf(off) > ring.half * 0.6:
+				home = -d.normalized().orthogonal() * signf(off) * 4.0
+				danger = danger or (ring.wait <= 0.0 and d.length() - ring.r < 34.0 and absf(off) > ring.half)
+			else:
+				home *= 0.3
 		if sim.boss.mode == "wind":
 			var side: Vector2 = sim.boss.dir.orthogonal()
 			away += side * signf(side.dot(d) + 0.01) * 6.0
