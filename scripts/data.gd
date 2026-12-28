@@ -55,6 +55,11 @@ const SPELLS := {
 	"cyclone": {"rate": 0.3, "mult": 0.5, "range": 230.0, "kinds": ["area"], "tags": ["skill", "phys"], "text": "You spin whenever enemies are near. Physical."},
 	"blades": {"rate": 0.4, "mult": 0.55, "range": 260.0, "kinds": ["area"], "tags": ["skill", "phys"], "text": "Swords circle you whenever enemies are near. Physical."},
 	"snare": {"rate": 1.5, "mult": 0.42, "range": 380.0, "kinds": ["area", "use"], "tags": ["skill", "phys"], "text": "Drags crowds together and cuts them, over and over. Physical."},
+	"flicker": {"rate": 0.42, "mult": 1.0, "range": 330.0, "kinds": ["melee", "area", "use"], "tags": ["skill", "phys"], "text": "You vanish and strike beside a random enemy, again and again. Physical, melee."},
+	"throw": {"rate": 0.85, "mult": 1.25, "range": 330.0, "kinds": ["proj", "use"], "tags": ["skill", "phys", "proj"], "text": "A spinning axe cuts through everything and flies back. Physical projectile."},
+	"orb": {"rate": 1.5, "mult": 0.85, "range": 330.0, "kinds": ["proj", "use"], "tags": ["skill", "cold", "proj"], "text": "A slow orb of ice throws shards in all directions. Cold projectile."},
+	"lance": {"rate": 1.0, "mult": 2.0, "range": 390.0, "kinds": ["area", "use"], "tags": ["skill", "fire"], "text": "A line of sunfire burns everything on it at once. Fire."},
+	"rain": {"rate": 0.75, "mult": 1.05, "range": 350.0, "kinds": ["area", "use"], "tags": ["skill", "phys"], "text": "Three swords fall on enemies near you. Physical."},
 	"skeletons": {"rate": 1.4, "mult": 0.7, "range": 520.0, "kinds": ["minion"], "tags": ["minion", "phys"], "text": "Keeps up to 5 skeletons fighting for you. Minion."},
 	"totem": {"rate": 2.5, "mult": 1.3, "range": 480.0, "kinds": ["minion", "proj", "area"], "tags": ["minion", "fire"], "text": "Keeps a totem throwing fireballs near you. Minion, fire projectiles."},
 }
@@ -91,7 +96,7 @@ const SUPPORTS := {
 	"rhythm": {"name": "Cast on Rhythm", "need": "", "trigger": true, "text": "Every 6th use of the main skill casts your second skill."},
 }
 
-const MOVES := ["dash", "roll", "blink", "leap"]
+const MOVES := ["dash", "roll", "blink", "leap", "charge"]
 
 static func main_info(id: String) -> Dictionary:
 	if ATTACKS.has(id):
@@ -136,6 +141,12 @@ const SKILLS := {
 	"roll": {"name": "Roll", "cd": 2.5, "text": "A short dodge that recharges quickly."},
 	"blink": {"name": "Blink", "cd": 4.0, "text": "Teleport forward through anything."},
 	"leap": {"name": "Leap", "cd": 5.0, "text": "Jump and crash down on enemies. Physical."},
+	"charge": {"name": "Charge", "cd": 4.5, "text": "Run through a crowd and throw it aside. Physical."},
+	"flicker": {"name": "Flicker Strike", "cd": 8.0, "text": "Vanish and strike 8 times beside random enemies. Physical."},
+	"throw": {"name": "Axe Throw", "cd": 6.0, "text": "Three spinning axes fly out and come back. Physical projectiles."},
+	"orb": {"name": "Frozen Orb", "cd": 8.0, "text": "A large orb of ice drifts ahead and throws shards. Cold projectile."},
+	"lance": {"name": "Sun Lance", "cd": 6.0, "text": "A wide line of sunfire burns everything on it. Fire."},
+	"rain": {"name": "Blade Rain", "cd": 9.0, "text": "14 swords fall on enemies near you. Physical."},
 	"cyclone": {"name": "Cyclone", "cd": 9.0, "text": "Spin for 3 seconds while moving. Physical."},
 	"blades": {"name": "Phantom Blades", "cd": 11.0, "text": "Swords circle you for 6 seconds. Physical."},
 	"quake": {"name": "Earthquake", "cd": 8.0, "text": "Shatter the ground and stun. Physical."},
@@ -171,6 +182,7 @@ const BUILD_UPS := {
 	"dash": ["ghost"], "cyclone": ["drag"], "star": ["twin"], "nova": ["shatter"], "meteor": ["rain"], "snare": ["barbs"],
 	"leap": ["crush"], "rage": ["fury"], "quake": ["after"], "chain": ["fork"], "blades": ["more"], "skeletons": ["legion"], "golem": ["titan"], "totem": ["pair"],
 	"bow": ["pierce", "split"], "fire": ["wide", "split"], "storm": ["pierce"],
+	"flicker": ["after_image"], "lance": ["prism"], "rain": ["hail"], "orb": ["split"], "throw": ["split"],
 }
 
 const SHARED_UPS := ["blade", "hands", "reach", "echo", "blood", "vital", "boots", "focus", "magnet"]
@@ -200,6 +212,9 @@ const UPGRADES := {
 	"pair": {"name": "Second Totem", "text": "Ember Totem places one more totem", "max": 1},
 	"fork": {"name": "Forked Lightning", "text": "Chain Lightning hits 2 more enemies", "max": 2},
 	"more": {"name": "Extra Blade", "text": "+1 Phantom Blade", "max": 2},
+	"after_image": {"name": "Afterimage", "text": "Flicker Strike also cuts where you came from", "max": 1},
+	"prism": {"name": "Second Sun", "text": "Sun Lance also burns behind you", "max": 1},
+	"hail": {"name": "Hail of Swords", "text": "Blade Rain drops 2 more swords", "max": 2},
 	"after": {"name": "Aftershock", "text": "Earthquake hits a second time", "max": 1},
 }
 

@@ -246,7 +246,9 @@ func _run() -> void:
 		["oath", {"main": "sword", "supports": ["spirit", "multi", "ricochet", "faster"], "move": "blink", "second": "meteor"}],
 		["reaver", {"main": "cyclone", "supports": ["wider", "leech", "rhythm", "heavy"], "move": "leap", "second": "nova"}],
 		["sage", {"main": "fire", "supports": ["slower", "multi", "fork", "ignite"], "move": "blink", "second": "blades"}],
-		["dancer", {"main": "star", "supports": ["echo", "wider", "shock", "onkill"], "move": "dash", "second": "quake"}]]:
+		["sniper", {"main": "rain", "supports": ["wider", "crits", "oncrit", "swift"], "move": "charge", "second": "lance"}],
+		["binder", {"main": "orb", "supports": ["multi", "fork", "frost", "swift"], "move": "blink", "second": "throw"}],
+		["dancer", {"main": "flicker", "supports": ["echo", "wider", "spirit", "onkill"], "move": "dash", "second": "meteor"}]]:
 		main.hero = combo[0]
 		main.builds[combo[0]] = main._checked(combo[0], combo[1])
 		main.start(1, 5)

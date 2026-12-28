@@ -5,7 +5,8 @@ shots/
 *.jks
 *.p12
 assets/sprites/
-render.log
+assets/models/
+bake.log
 smoke*.log
 import.log
 shots.log

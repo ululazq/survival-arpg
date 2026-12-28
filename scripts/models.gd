@@ -1,0 +1,49 @@
+extends RefCounted
+## Which 3D models and animations the game uses. Read by tools/bake_models.gd and by view.gd.
+
+const DIR := "res://assets/models/"
+const HERO_FILES := ["Barbarian", "Rogue", "Rogue_Hooded", "Mage", "Knight", "Skeleton_Warrior"]
+## hero: [model, parts to hide]. Any hero can hold any weapon, since builds are free.
+const HEROES := {
+	"reaver": ["Barbarian", []],
+	"dancer": ["Rogue", ["Rogue_Cape"]],
+	"monk": ["Barbarian", ["Barbarian_Hat", "Barbarian_Cape"]],
+	"sniper": ["Rogue_Hooded", []],
+	"sage": ["Mage", []],
+	"oath": ["Knight", []],
+	"binder": ["Mage", ["Mage_Hat"]],
+}
+## weapon: [model that holds it, mesh name]
+const WEAPONS := {
+	"sword": ["Knight", "1H_Sword"],
+	"axe": ["Barbarian", "2H_Axe"],
+	"fists": ["", ""],
+	"bow": ["Rogue_Hooded", "2H_Crossbow"],
+	"fire": ["Mage", "2H_Staff"],
+	"knife": ["Rogue_Hooded", "Knife"],
+	"hatchet": ["Barbarian", "1H_Axe"],
+}
+const GEAR := ["1H_Axe", "2H_Axe", "1H_Axe_Offhand", "Barbarian_Round_Shield", "Mug", "1H_Sword", "2H_Sword",
+	"1H_Sword_Offhand", "Badge_Shield", "Rectangle_Shield", "Round_Shield", "Spike_Shield", "Spellbook",
+	"Spellbook_open", "1H_Wand", "2H_Staff", "Knife", "Knife_Offhand", "1H_Crossbow", "2H_Crossbow", "Throwable"]
+## Horde monsters, in the order of the kinds in sim.gd: model, weapon, walk, attack.
+const MONSTERS := [
+	["Skeleton_Minion", "", "Walking_D_Skeletons", "Unarmed_Melee_Attack_Punch_A"],
+	["Skeleton_Rogue", "knife", "Running_C", "1H_Melee_Attack_Stab"],
+	["Skeleton_Mage", "fire", "Walking_A", "Spellcast_Shoot"],
+	["Skeleton_Warrior", "hatchet", "Walking_A", "1H_Melee_Attack_Chop"],
+]
+## Frames kept of each monster animation, one after another in the baked texture: [first, count].
+const WALK := [0, 24]
+const ATTACK := [24, 18]
+const DEATH := [42, 16]
+const RISE := [58, 20]
+const IDLE := [78, 16]
+const FRAMES := 94
+## Triangles left after simplifying a monster and its shadow. 220 of them walk at once.
+const MONSTER_TRIS := 1900
+const SHADOW_TRIS := 500
+
+const PROPS := ["gravestone", "gravemarker_A", "gravemarker_B", "grave_A", "grave_A_destroyed", "grave_B", "post_skull", "coffin", "bone_A", "skull",
+	"ribcage", "shrine_candles", "post_lantern", "lantern_standing", "candle_triple", "fence", "fence_broken", "fence_pillar",
+	"tree_dead_small", "tree_dead_medium", "tree_dead_large", "tree_pine_orange_medium", "tree_pine_orange_large", "crypt", "pillar", "plaque_candles"]

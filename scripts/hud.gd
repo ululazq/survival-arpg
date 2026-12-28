@@ -223,12 +223,14 @@ func _heading(parent: Node, text: String, leave: Callable) -> HBoxContainer:
 	_label(r, text, 46, Look.BONE, Look.title).size_flags_horizontal = SIZE_EXPAND_FILL
 	return r
 
+## Heroes who use a spell as their main skill keep their own weapon in hand.
+func _held(id: String) -> String:
+	return main.builds[id].main if Data.ATTACKS.has(main.builds[id].main) else Data.HEROES[id].weapon
+
 func _portrait(id: String) -> AtlasTexture:
 	var a := AtlasTexture.new()
 	a.atlas = portraits
-	# Heroes who use a spell as their main skill keep their own weapon in hand.
-	var held: String = main.builds[id].main if Data.ATTACKS.has(main.builds[id].main) else Data.HEROES[id].weapon
-	a.region = Rect2(Data.ATTACKS.keys().find(held) * 256, Data.HEROES.keys().find(id) * 256, 256, 256)
+	a.region = Rect2(Data.ATTACKS.keys().find(_held(id)) * 192, Data.HEROES.keys().find(id) * 192, 192, 192)
 	return a
 
 func _equipped_in(i: int) -> String:
@@ -252,8 +254,7 @@ func _pool(i: int) -> Dictionary:
 
 func show_title() -> void:
 	main.sim = null
-	main.view.sim = null
-	main.view.queue_redraw()
+	main.view.show_title(main.hero, _held(main.hero))
 	main.audio.music("music_night")
 	if map_level == 0:
 		map_level = main.unlocked
@@ -264,7 +265,11 @@ func show_title() -> void:
 	left.size_flags_horizontal = SIZE_EXPAND_FILL
 	_label(left, h.name, 68, Look.BONE, Look.title)
 	_wrap(_label(left, h.text, 24, Look.ASH), 520).size_flags_horizontal = SIZE_SHRINK_BEGIN
-	_picture(left, _portrait(main.hero), Vector2(100, 200)).size_flags_vertical = SIZE_EXPAND_FILL
+	# The 3D hero stands in this gap.
+	var gap := Control.new()
+	gap.size_flags_vertical = SIZE_EXPAND_FILL
+	gap.mouse_filter = MOUSE_FILTER_IGNORE
+	left.add_child(gap)
 	var strip := _row(left, 8)
 	for id in Data.HEROES:
 		var b := _button(strip, "", func():
@@ -528,16 +533,11 @@ func _draw() -> void:
 	if main.sim == null:
 		_backdrop()
 
-## Graveyard ground behind the menus, with candlelight where the chosen hero stands.
+## The title shows the 3D graveyard as it is. Other menus dim it, so their text stays easy to read.
 func _backdrop() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Look.NIGHT)
-	var v = main.view
-	var s := 170.0
-	for x in ceili(size.x / s):
-		for y in ceili(size.y / s):
-			draw_texture_rect_region(v.floor_tex, Rect2(x * s, y * s, s, s), Rect2(int(absi(hash(Vector2i(x, y))) % 7 == 0) * 256, 0, 256, 256), Color(0.17, 0.175, 0.21))
-	if panel and main.sim == null and not back.is_valid():
-		var spot := Vector2(size.x * 0.29, size.y * 0.66)
-		draw_texture_rect(v.tex.glow, Rect2(spot - Vector2(430, 300), Vector2(860, 600)), false, Color(0.93, 0.62, 0.25, 0.34))
-		for p in [[0, Vector2(-250, 40)], [1, Vector2(240, 60)], [7, Vector2(170, -50)]]:
-			draw_texture_rect_region(v.prop_tex, Rect2(spot + p[1] - Vector2(95, 95), Vector2(190, 190)), Rect2(p[0] * 160, 0, 160, 160), Color(0.62, 0.56, 0.52))
+	if back.is_valid():
+		draw_rect(Rect2(Vector2.ZERO, size), Color(Look.NIGHT, 0.93))
+	else:
+		# Night behind the hero's name at the top left.
+		draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0), Vector2(size.x, 230), Vector2(0, 230)]),
+			PackedColorArray([Color(Look.NIGHT, 0.9), Color(Look.NIGHT, 0.9), Color(Look.NIGHT, 0.0), Color(Look.NIGHT, 0.0)]))

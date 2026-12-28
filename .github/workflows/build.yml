@@ -60,27 +60,32 @@ jobs:
       - name: Virtual screen
         run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri libxcursor1 libxinerama1 libxi6 libxrandr2 >/dev/null
 
-      - id: sprites
+      - id: models
         uses: actions/cache/restore@v4
         with:
-          path: assets/sprites
-          key: sprites-${{ hashFiles('tools/render_sprites.gd', 'tools/get_assets.sh') }}
+          path: |
+            assets/models
+            assets/sprites
+          key: models-${{ hashFiles('tools/bake_models.gd', 'tools/get_assets.sh', 'scripts/models.gd') }}
 
-      - name: Render sprites
-        if: steps.sprites.outputs.cache-hit != 'true'
+      - name: Prepare models
+        if: steps.models.outputs.cache-hit != 'true'
         run: |
           set -o pipefail
           bash tools/get_assets.sh /tmp/models
-          timeout 600 xvfb-run -a -s "-screen 0 640x480x24" godot --path . --rendering-driver opengl3 --audio-driver Dummy --disable-vsync --resolution 64x64 -s tools/render_sprites.gd -- /tmp/models 2>&1 | tee render.log
-          ! grep -E "SCRIPT ERROR|Parse Error|RENDER FAILED" render.log
-          test "$(ls assets/sprites/*.png | wc -l)" = 40
+          timeout 600 xvfb-run -a -s "-screen 0 640x480x24" godot --path . --rendering-driver opengl3 --audio-driver Dummy --disable-vsync --resolution 64x64 -s tools/bake_models.gd -- /tmp/models 2>&1 | tee bake.log
+          ! grep -E "SCRIPT ERROR|Parse Error|BAKE FAILED" bake.log
+          test -f assets/sprites/portraits.png
+          du -sh assets/models
 
-      - name: Keep sprites
-        if: steps.sprites.outputs.cache-hit != 'true'
+      - name: Keep models
+        if: steps.models.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
-          path: assets/sprites
-          key: sprites-${{ hashFiles('tools/render_sprites.gd', 'tools/get_assets.sh') }}
+          path: |
+            assets/models
+            assets/sprites
+          key: models-${{ hashFiles('tools/bake_models.gd', 'tools/get_assets.sh', 'scripts/models.gd') }}
 
       - name: Import project
         run: godot --headless --path . --import 2>&1 | tee import.log
@@ -92,22 +97,21 @@ jobs:
           done | tee check.log
           ! grep -E "SCRIPT ERROR|Parse Error|Compile Error" import.log check.log
 
-      - name: Bot plays the game
-        run: |
-          pids=()
-          for h in reaver dancer monk sniper sage oath binder; do
-            timeout 330 godot --headless --path . -s tests/smoke.gd -- $h > smoke-$h.log 2>&1 & pids+=($!)
-          done
-          bad=0; for p in "${pids[@]}"; do wait $p || bad=1; done
-          cat smoke-*.log | tee smoke.log
-          test $bad = 0
-          ! grep -E "SCRIPT ERROR|Parse Error" import.log smoke.log
-
-      - name: Screenshots
+      - name: Bots and screenshots
         run: |
           set -o pipefail
-          timeout 400 xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-driver opengl3 --audio-driver Dummy --resolution 1280x720 -s tests/shots.gd 2>&1 | tee shots.log
-          ! grep -E "SCRIPT ERROR|Parse Error" shots.log
+          (timeout 420 xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-driver opengl3 --audio-driver Dummy --resolution 1280x720 -s tests/shots.gd > shots.log 2>&1; echo $? > shots.code) &
+          pids=()
+          for h in reaver dancer monk sniper sage oath binder; do
+            timeout 400 godot --headless --path . -s tests/smoke.gd -- $h > smoke-$h.log 2>&1 & pids+=($!)
+          done
+          bad=0; for p in "${pids[@]}"; do wait $p || bad=1; done
+          wait
+          cat smoke-*.log | tee smoke.log
+          cat shots.log
+          ! grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error" import.log smoke.log shots.log
+          test $bad = 0
+          test "$(cat shots.code)" = 0
           ls shots/10-end.png
 
       - uses: actions/upload-artifact@v4
@@ -116,7 +120,7 @@ jobs:
           name: screenshots
           path: |
             shots
-            assets/sprites
+            assets/sprites/portraits.png
           if-no-files-found: ignore
 
       - name: Export APK

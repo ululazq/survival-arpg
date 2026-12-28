@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Downloads the CC0 KayKit models used by render_sprites.gd. Usage: get_assets.sh <folder>
+# Downloads the CC0 KayKit models used by bake_models.gd. Usage: get_assets.sh <folder>
 set -euo pipefail
 mkdir -p "$1" && cd "$1"
 raw=https://raw.githubusercontent.com/KayKit-Game-Assets
