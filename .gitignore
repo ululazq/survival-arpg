@@ -4,3 +4,8 @@ shots/
 *.keystore
 *.jks
 *.p12
+assets/sprites/
+render.log
+smoke*.log
+import.log
+shots.log

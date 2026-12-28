@@ -57,20 +57,42 @@ jobs:
           export/android/android_sdk_path = "$ANDROID_HOME"
           EOF
 
+      - name: Virtual screen
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri libxcursor1 libxinerama1 libxi6 libxrandr2 >/dev/null
+
+      - id: sprites
+        uses: actions/cache@v4
+        with:
+          path: assets/sprites
+          key: sprites-${{ hashFiles('tools/*') }}
+
+      - name: Render sprites
+        if: steps.sprites.outputs.cache-hit != 'true'
+        run: |
+          set -o pipefail
+          bash tools/get_assets.sh /tmp/models
+          timeout 600 xvfb-run -a -s "-screen 0 640x480x24" godot --path . --rendering-driver opengl3 --audio-driver Dummy --disable-vsync --resolution 64x64 -s tools/render_sprites.gd -- /tmp/models 2>&1 | tee render.log
+          ! grep -E "SCRIPT ERROR|Parse Error|RENDER FAILED" render.log
+          test "$(ls assets/sprites/*.png | wc -l)" = 8
+
       - name: Import project
         run: godot --headless --path . --import 2>&1 | tee import.log
 
       - name: Bot plays the game
         run: |
-          set -o pipefail
-          godot --headless --path . -s tests/smoke.gd 2>&1 | tee smoke.log
+          pids=()
+          for h in knight mage ranger berserker; do
+            timeout 240 godot --headless --path . -s tests/smoke.gd -- $h > smoke-$h.log 2>&1 & pids+=($!)
+          done
+          bad=0; for p in "${pids[@]}"; do wait $p || bad=1; done
+          cat smoke-*.log | tee smoke.log
+          test $bad = 0
           ! grep -E "SCRIPT ERROR|Parse Error" import.log smoke.log
 
       - name: Screenshots
         run: |
           set -o pipefail
-          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri libxcursor1 libxinerama1 libxi6 libxrandr2 >/dev/null
-          timeout 300 xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-driver opengl3 --audio-driver Dummy --resolution 1280x720 -s tests/shots.gd 2>&1 | tee shots.log
+          timeout 400 xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-driver opengl3 --audio-driver Dummy --resolution 1280x720 -s tests/shots.gd 2>&1 | tee shots.log
           ! grep -E "SCRIPT ERROR|Parse Error" shots.log
           ls shots/5-end.png
 
@@ -78,7 +100,9 @@ jobs:
         if: always()
         with:
           name: screenshots
-          path: shots
+          path: |
+            shots
+            assets/sprites
           if-no-files-found: ignore
 
       - name: Export APK

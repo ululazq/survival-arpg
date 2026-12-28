@@ -1,9 +1,11 @@
 extends Control
 
-const SKILLS := [
-	{"id": "dash", "name": "Dash", "key": KEY_SPACE, "at": Vector2(-120, -120), "r": 66.0},
-	{"id": "cyclone", "name": "Cyclone", "key": KEY_J, "at": Vector2(-275, -95), "r": 56.0},
-	{"id": "star", "name": "Starfall", "key": KEY_K, "at": Vector2(-105, -275), "r": 56.0},
+const Data = preload("res://scripts/data.gd")
+const View = preload("res://scripts/view.gd")
+const SLOTS := [
+	{"key": KEY_SPACE, "at": Vector2(-120, -120), "r": 66.0},
+	{"key": KEY_J, "at": Vector2(-275, -95), "r": 56.0},
+	{"key": KEY_K, "at": Vector2(-105, -275), "r": 56.0},
 ]
 const STICK := 85.0
 
@@ -12,7 +14,7 @@ var panel: CenterContainer
 var stick_id := -1
 var stick_from := Vector2.ZERO
 var stick := Vector2.ZERO
-var map_level := 1
+var map_level := 0
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -44,9 +46,9 @@ func _input(ev: InputEvent) -> void:
 		if Rect2(size.x - 90, 10, 80, 70).has_point(ev.position):
 			pause()
 			return
-		for s in SKILLS:
-			if ev.position.distance_to(size + s.at) < s.r + 14.0:
-				main.sim.use(s.id)
+		for i in SLOTS.size():
+			if ev.position.distance_to(size + SLOTS[i].at) < SLOTS[i].r + 14.0:
+				main.sim.use(main.sim.hero.skills[i])
 				return
 		if stick_id == -1 and ev.position.x < size.x * 0.55:
 			stick_id = ev.index
@@ -58,9 +60,9 @@ func _input(ev: InputEvent) -> void:
 			stick_from = ev.position - d.normalized() * STICK
 		stick = (d / STICK).limit_length(1.0)
 	elif ev is InputEventKey and ev.pressed and not ev.echo:
-		for s in SKILLS:
-			if ev.physical_keycode == s.key:
-				main.sim.use(s.id)
+		for i in SLOTS.size():
+			if ev.physical_keycode == SLOTS[i].key:
+				main.sim.use(main.sim.hero.skills[i])
 		if ev.physical_keycode == KEY_ESCAPE:
 			pause()
 
@@ -112,26 +114,93 @@ func _button(parent: Node, text: String, action: Callable, wide := 320.0) -> But
 	parent.add_child(b)
 	return b
 
+func _icon(id: String) -> Texture2D:
+	return load("res://assets/icons/%s.svg" % id)
+
+## A tall button with a picture on top, a name and a wrapped line of text.
+func _card(parent: Node, art: Texture2D, title: String, text: String, box: Vector2, lit: bool, action: Callable) -> Button:
+	var b := _button(parent, "", action, box.x)
+	b.custom_minimum_size = box
+	if lit:
+		var s: StyleBoxFlat = b.get_theme_stylebox("pressed").duplicate()
+		s.set_border_width_all(4)
+		b.add_theme_stylebox_override("normal", s)
+		b.add_theme_stylebox_override("hover", s)
+	var col := VBoxContainer.new()
+	col.mouse_filter = MOUSE_FILTER_IGNORE
+	b.add_child(col)
+	col.set_anchors_and_offsets_preset(PRESET_FULL_RECT, PRESET_MODE_MINSIZE, 12)
+	if art:
+		var pic := TextureRect.new()
+		pic.texture = art
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		pic.size_flags_vertical = SIZE_EXPAND_FILL
+		pic.mouse_filter = MOUSE_FILTER_IGNORE
+		col.add_child(pic)
+	_label(col, title, 24, Color("f2d9a0"))
+	var l := _label(col, text, 18, Color("c4c2bb"))
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	return b
+
+func _row(parent: Node) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 16)
+	parent.add_child(row)
+	return row
+
+func _portrait(id: String) -> AtlasTexture:
+	var a := AtlasTexture.new()
+	a.atlas = load(View.SPRITES % id)
+	a.region = Rect2(20, 2 * 160 + 14, 120, 124) # idle frame, facing the player
+	return a
+
 func show_title() -> void:
 	main.sim = null
 	main.view.sim = null
 	main.view.queue_redraw()
-	map_level = main.unlocked
+	if map_level == 0:
+		map_level = main.unlocked
 	var box := _open("SURVIVAL ARPG", "Survive 3 minutes, then beat the Gravekeeper")
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 20)
-	box.add_child(row)
+	var heroes := _row(box)
+	for id in Data.HEROES:
+		var h: Dictionary = Data.HEROES[id]
+		_card(heroes, _portrait(id), h.name, h.text, Vector2(250, 300), id == main.hero, func():
+			main.hero = id
+			show_title())
+	var row := _row(box)
 	var shown: Array = []
 	var change := func(by: int) -> void:
 		map_level = clampi(map_level + by, 1, main.unlocked)
 		shown[0].text = "Map level %d" % map_level
 	_button(row, "-", change.bind(-1), 84.0)
 	var l := _label(row, "Map level %d" % map_level, 28, Color.WHITE)
-	l.custom_minimum_size.x = 220
+	l.custom_minimum_size.x = 200
 	shown.append(l)
 	_button(row, "+", change.bind(1), 84.0)
-	_button(box, "Start", func(): main.start(map_level))
+	_button(row, "Items %d/%d" % [main.owned.size(), Data.UNIQUES.size()], show_items, 200.0)
+	_button(row, "Start", func(): main.start(map_level), 260.0)
+
+func show_items() -> void:
+	var box := _open("Unique items", "Each boss kill drops one. Equip up to %d.  Equipped: %d" % [Data.MAX_EQUIPPED, main.equipped.size()])
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 14)
+	grid.add_theme_constant_override("v_separation", 14)
+	box.add_child(grid)
+	for id in Data.UNIQUES:
+		var u: Dictionary = Data.UNIQUES[id]
+		var mine: bool = id in main.owned
+		var c := _card(grid, _icon(id), u.name, u.text if mine else "Not found yet", Vector2(270, 205), id in main.equipped, func():
+			main.toggle(id)
+			show_items())
+		c.disabled = not mine
+		if not mine:
+			c.modulate = Color(1, 1, 1, 0.55)
+	var row := _row(box)
+	_button(row, "Back", show_title, 260.0)
+	_label(box, "Models: KayKit by Kay Lousberg (CC0).  Icons: Lorc and Delapouite, game-icons.net (CC BY 3.0).", 16, Color("8f8d86"))
 
 func show_choices() -> void:
 	var sim = main.sim
@@ -141,7 +210,7 @@ func show_choices() -> void:
 	box.add_child(row)
 	for i in sim.choices.size():
 		var id: String = sim.choices[i]
-		var u: Dictionary = sim.UPGRADES[id]
+		var u: Dictionary = Data.UPGRADES[id]
 		var b := _button(row, "%s\n\n%s\n\n%d / %d" % [u.name, u.text, sim.up(id) + 1, u.max], _pick.bind(i), 300.0)
 		b.custom_minimum_size.y = 220
 		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -160,8 +229,13 @@ func show_end() -> void:
 	var won: bool = sim.state == "won"
 	var box := _open("Gravekeeper defeated" if won else "You fell",
 		"Map level %d    Time %s    Kills %d    Level %d" % [sim.level_map, _clock(sim.time), sim.kills, sim.level])
+	if won and main.dropped != "":
+		var u: Dictionary = Data.UNIQUES[main.dropped]
+		_card(_row(box), _icon(main.dropped), "New item: " + u.name, u.text, Vector2(460, 190), true, show_items)
 	if won and sim.level_map < main.MAX_LEVEL:
-		_button(box, "Next map level", func(): main.start(sim.level_map + 1))
+		_button(box, "Next map level", func():
+			map_level = sim.level_map + 1
+			main.start(map_level))
 	_button(box, "Play again", func(): main.start(sim.level_map))
 	_button(box, "Main menu", show_title)
 
@@ -207,16 +281,20 @@ func _draw() -> void:
 	if panel:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.03, 0.03, 0.05, 0.75))
 		return
-	for s in SKILLS:
-		var c: Vector2 = size + s.at
-		var left: float = sim.cooldown[s.id]
+	for i in SLOTS.size():
+		var id: String = sim.hero.skills[i]
+		var r: float = SLOTS[i].r
+		var c: Vector2 = size + SLOTS[i].at
+		var left: float = sim.cooldown[id]
 		var ready := left <= 0.0
-		draw_circle(c, s.r, Color(0.1, 0.1, 0.14, 0.8))
-		if not ready:
-			draw_arc(c, s.r - 4, -PI / 2, -PI / 2 + TAU * (1.0 - left / sim.max_cooldown(s.id)), 32, Color("8a8578"), 5.0)
+		draw_circle(c, r, Color(0.08, 0.08, 0.11, 0.85))
+		var half := r * 0.62
+		draw_texture_rect(_icon(id), Rect2(c - Vector2(half, half), Vector2(half, half) * 2.0), false, Color("f2d9a0") if ready else Color(1, 1, 1, 0.18))
+		if ready:
+			draw_arc(c, r - 3, 0, TAU, 40, Color("e8b54a"), 5.0)
 		else:
-			draw_arc(c, s.r - 4, 0, TAU, 40, Color("e8b54a"), 5.0)
-		_text(c + Vector2(0, 7), s.name if ready else "%.1f" % left, 20, Color.WHITE if ready else Color("b5b2a8"), s.r * 2)
+			draw_arc(c, r - 3, -PI / 2, -PI / 2 + TAU * (1.0 - left / sim.max_cooldown(id)), 32, Color("a8a398"), 5.0)
+			_text(c + Vector2(0, 9), "%.1f" % left, 26, Color.WHITE, r * 2)
 	if stick_id != -1:
 		draw_circle(stick_from, STICK, Color(1, 1, 1, 0.08))
 		draw_circle(stick_from + stick * STICK, 34, Color(1, 1, 1, 0.3))

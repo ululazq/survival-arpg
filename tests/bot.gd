@@ -19,6 +19,10 @@ static func play(sim, dt: float) -> void:
 			var side: Vector2 = s.v.normalized().orthogonal()
 			away += side * signf(side.dot(d) + 0.01) * 2.5
 	var danger := false
+	for e in sim.enemies:
+		var d: Vector2 = sim.pos - e.pos
+		if e.lit and d.length() < sim.BOMB_R + 25.0:
+			away += d.normalized() * 4.0
 	for g in sim.telegraphs:
 		var d: Vector2 = sim.pos - g.pos
 		if g.wait <= 0.0 and d.length() < g.r + 30.0:
@@ -28,7 +32,8 @@ static func play(sim, dt: float) -> void:
 	if sim.boss:
 		var d: Vector2 = sim.pos - sim.boss.pos
 		home = (sim.boss_center - sim.pos) / 400.0
-		home += d.normalized() * (150.0 - d.length()) / 50.0 + d.normalized().orthogonal() * 0.6
+		var keep: float = 150.0 if sim.hero.arc > 0.0 else 270.0
+		home += d.normalized() * (keep - d.length()) / 50.0 + d.normalized().orthogonal() * 0.6
 		if sim.boss.mode == "wind":
 			var side: Vector2 = sim.boss.dir.orthogonal()
 			away += side * signf(side.dot(d) + 0.01) * 6.0
@@ -42,8 +47,8 @@ static func play(sim, dt: float) -> void:
 	var move := (away + home).limit_length(1.0)
 	if crowd > 9 or danger:
 		sim.facing = move.normalized() if move.length() > 0.1 else sim.facing
-		sim.use("dash")
+		sim.use(sim.hero.skills[0])
 	if crowd > 4 or sim.boss:
-		sim.use("cyclone")
-		sim.use("star")
+		sim.use(sim.hero.skills[1])
+		sim.use(sim.hero.skills[2])
 	sim.step(dt, move)

@@ -30,6 +30,10 @@ func _run() -> void:
 	var want: Vector2 = main.hud.get_viewport_rect().size
 	if main.hud.size != want or main.hud.panel.size != want:
 		printerr("SCRIPT ERROR: HUD is %s, screen is %s" % [main.hud.size, want])
+	main.owned = ["glass", "coil", "oath", "still", "lantern"]
+	main.equipped = ["coil", "lantern"]
+	main.hud.show_items()
+	await _snap("1b-items")
 	main.start(1, 3)
 	var sim = main.sim
 	_until(func(): return sim.state == "levelup")
@@ -43,6 +47,13 @@ func _run() -> void:
 	_until(func(): return sim.boss != null and sim.telegraphs.any(func(g): return g.wait <= 0.0 and g.t < 0.4))
 	await _snap("4-boss")
 	_until(func(): return sim.state == "won")
+	main.dropped = "breath"
 	main.hud.show_end()
 	await _snap("5-end")
+	for id in ["mage", "ranger", "berserker"]:
+		main.hero = id
+		main.start(1, 5)
+		var other = main.sim
+		_until(func(): return other.time > 130.0 and other.state == "run" and other.attack_age < 0.12 and other.cooldown[other.hero.skills[2]] > 7.0)
+		await _snap("6-" + id)
 	quit()
