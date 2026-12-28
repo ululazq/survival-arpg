@@ -19,6 +19,26 @@ func _some(list: Array, n: int) -> Array:
 		out.append(list.pop_at(dice.randi() % list.size()))
 	return out
 
+## A build like a curious player would make: any skill anywhere, with supports that work with it.
+func _random_links() -> Dictionary:
+	var out := {}
+	var used := []
+	for place in Data.LINKS:
+		var pool: Array = Data.MAINS.keys() if place == "weapon" else (Data.MOVES if place == "shoes" else Data.SKILLS.keys().filter(func(id): return not id in Data.MOVES))
+		var skill: String = _any(pool.filter(func(id): return not id in used))
+		used.append(skill)
+		var fit: Array = Data.SUPPORTS.keys().filter(func(id): return Data.works(id, skill, [], place == "weapon"))
+		var casts: Array = fit.filter(func(id): return Data.SUPPORTS[id].has("trigger"))
+		fit = fit.filter(func(id): return not id in casts)
+		var row: Array = [skill]
+		if not casts.is_empty() and (place == "armor" or dice.randf() < 0.5):
+			row.append(_any(casts))
+		row.append_array(_some(fit, mini(fit.size(), Data.LINKS[place] - row.size())))
+		while row.size() < Data.LINKS[place]:
+			row.append("")
+		out[place] = row
+	return out
+
 func _init() -> void:
 	var hero: String = OS.get_cmdline_user_args()[0]
 	var place: String = OS.get_cmdline_user_args()[1]
@@ -43,17 +63,15 @@ func _init() -> void:
 			b.tree = []
 			if free:
 				b.weapon = _any(Data.WEAPONS.keys())
-				b.main = _any(Data.mains().keys())
-				b.move = _any(Data.MOVES)
-				b.second = _any(Data.seconds(b.main).keys())
 				b.passives = _some(Data.PASSIVES.keys(), 2)
-				# Like a person, pick supports that work with the main skill.
-				b.supports = _some(Data.SUPPORTS.keys().filter(func(id): return Data.works(id, b.main, [])), 4)
+				b.links = _random_links()
 			while b.tree.size() < {1: 3, 5: 14, 11: 36}[map_level]:
 				var open: Array = Passives.nodes.keys().filter(func(id): return Passives.can_take(b.tree, h.sector, id))
 				b.tree.append(open[dice.randi() % open.size()])
 			if not Passives.valid(b.tree, h.sector):
 				printerr("SCRIPT ERROR: broken tree ", b.tree)
+			# As many sockets as a player with this many points has.
+			b.links = Data.opened(b.links, b.tree.size())
 			var sim = Sim.new(map_level, s, hero, b, gear, place, ranks)
 			var most := 0
 			var slow := 0
@@ -70,7 +88,7 @@ func _init() -> void:
 			bosses += int(sim.boss != null or sim.fallen > 0)
 			fails += int(map_level < 11 and not sim.state in ["won", "dead"])
 			print("%-16s map %d %s %-4s start=%.0f t=%.0f hp=%.0f lv=%d kills=%d boss=%.0f%% peak=%d slowest=%.1fms" % [
-				hero + "@" + place, map_level, ("free " if free else "base ") + b.weapon + "/" + b.main + " [" + "+".join(b.supports) + "] " + b.move + "+" + b.second + " " + "+".join(b.passives) + " " + "+".join(gear) + " " + "".join(Passives.keystones(b.tree)), sim.state, met, sim.time, sim.hp, sim.level, sim.kills,
+				hero + "@" + place, map_level, ("free " if free else "base ") + b.weapon + "/" + sim.main_id + " [" + "+".join(sim.lead.supports) + "] " + "+".join(sim.links.filter(func(l): return not l.lead).map(func(l): return l.id + ("<" + l.trigger if l.trigger != "" else ""))) + " " + "+".join(b.passives) + " " + "+".join(gear) + " " + "".join(Passives.keystones(b.tree)), sim.state, met, sim.time, sim.hp, sim.level, sim.kills,
 				100.0 * sim.boss.hp / sim.boss.max_hp if sim.boss else -1.0, most, slow / 1000.0])
 	if Main.points_for(499) != 0 or Main.points_for(500) != 1 or Main.points_for(1100) != 2 or Main.reward(100, true, 1) != 900:
 		printerr("SCRIPT ERROR: XP or point maths changed")
@@ -207,14 +225,14 @@ func _check_elements() -> void:
 			if not seen:
 				printerr("SCRIPT ERROR: %s with '%s' leaves no mark of %s" % [id, rite, want])
 	var sim = make.call({"main": "cleave", "supports": ["rite_cold", "rite_fire", "spread", "bloodburst"]})
-	if sim.turned != "cold" or "rite_fire" in sim.supports or Data.works("rite_phys", "cleave", ["rite_phys"]):
+	if sim.lead.turned != "cold" or "rite_fire" in sim.lead.supports or Data.works("rite_phys", "cleave", ["rite_phys"]):
 		printerr("SCRIPT ERROR: only the first useful rite may work")
 	# Bonuses of both elements count.
 	sim.mods = {"phys": 0.5, "cold": 0.5}
-	sim.by_main = true
+	sim.cur = sim.lead
 	if not is_equal_approx(sim.power(1.0, ["attack", "phys"]), 14.0 * 2.0 * 1.15):
 		printerr("SCRIPT ERROR: a rite should keep the bonuses of the old element")
-	sim.by_main = false
+	sim.cur = null
 	# A bleeding, poisoned enemy dies: three others carry on what he had, and a blast follows.
 	var first = sim.enemies[0]
 	El.bleed(sim, first, 10.0)
@@ -288,16 +306,16 @@ func _check_main_button() -> void:
 func _check_old_builds() -> void:
 	var m = Main.new()
 	var b: Dictionary = m._checked("sniper", {"attack": "bow", "skills": ["roll", "storm", "snare"], "passives": ["venom", "wisp"], "tree": []})
-	if b.weapon != "bow" or b.main != "barrage" or b.move != "roll" or b.second != "storm" or b.passives != ["venom", "wisp"] or b.supports.size() != 4:
+	if b.weapon != "bow" or b.lead != "weapon" or b.links.weapon[0] != "barrage" or b.links.shoes[0] != "roll" or b.links.armor[0] != "storm" or b.passives != ["venom", "wisp"]:
 		printerr("SCRIPT ERROR: old build not converted ", b)
 	b = m._checked("sage", {"attack": "gone", "skills": ["meteor", "nova", "star"], "main": "meteor", "second": "meteor"})
-	if b.main != "meteor" or b.second == "meteor" or not b.move in Data.MOVES:
+	if b.links.weapon[0] != "meteor" or b.links.armor[0] in ["", "meteor"] or not b.links.shoes[0] in Data.MOVES:
 		printerr("SCRIPT ERROR: broken build not repaired ", b)
 	for id in Data.SUPPORTS.keys() + Data.SKILLS.keys() + Data.PASSIVES.keys():
 		if not ResourceLoader.exists("res://assets/icons/%s.svg" % id):
 			printerr("SCRIPT ERROR: no icon for ", id)
 	for id in Data.SUPPORTS:
-		if not Data.mains().keys().any(func(k): return Data.works(id, k, [])):
+		if not Data.mains().keys().any(func(k): return Data.works(id, k, []) or Data.works(id, k, [], false)):
 			printerr("SCRIPT ERROR: support fits nothing: ", id)
 	if not Data.works("faster", "cleave", ["spirit"]) or Data.works("faster", "cleave", []):
 		printerr("SCRIPT ERROR: Spirit Blade should open projectile supports")
@@ -306,30 +324,107 @@ func _check_old_builds() -> void:
 		if Data.MAPS.values().filter(func(p): return id in p.drops).size() != 1:
 			printerr("SCRIPT ERROR: item without one home: ", id)
 	b = m._checked("oath", {"main": "axe", "supports": ["spirit", "heavy", "frost", "onhurt"], "move": "dash", "second": "ward", "passives": ["stone", "crown"], "tree": []})
-	if b.weapon != "axe" or b.main != "cleave" or b.supports[0] != "spirit":
+	if b.weapon != "axe" or b.links.weapon != ["cleave", "spirit", "heavy", "frost", "", ""] or b.links.armor.slice(0, 2) != ["ward", "onhurt"]:
 		printerr("SCRIPT ERROR: v0.6 build not converted ", b)
 	m.free()
 	for id in Passives.nodes:
 		if Passives.nodes[id].kind != "start" and not ResourceLoader.exists("res://assets/icons/%s.svg" % Passives.icon(id)):
 			printerr("SCRIPT ERROR: no icon for node ", id)
-	# Each trigger has to cast the second skill during a run.
+	_check_links()
+
+func _links(rows: Dictionary) -> Dictionary:
+	var out := {}
+	for place in Data.LINKS:
+		out[place] = rows.get(place, [])
+	return out
+
+func _check_links() -> void:
+	# Each trigger has to cast its skill during a run, and that skill has no button.
 	for t in Data.SUPPORTS.keys().filter(func(id): return Data.SUPPORTS[id].has("trigger")):
-		var sim = Sim.new(1, 3, "reaver", {"main": "cleave", "supports": [t, "heavy", "swift", "crits"], "move": "dash", "second": "nova", "tree": []}, [])
+		var sim = Sim.new(1, 3, "reaver", {"links": _links({"weapon": ["cleave", "heavy", "swift", "crits"], "helmet": ["nova", t], "shoes": ["dash"]})}, [])
+		var nova = sim.owner("nova")
+		if sim.skills != ["dash"] or sim.use("nova"):
+			printerr("SCRIPT ERROR: a triggered skill still has a button: ", t)
 		var casts := 0
 		for i in 60 * 90:
 			if sim.state == "levelup":
 				sim.pick(0)
-			var before: float = sim.trigger_t
+			var before: float = nova.wait
 			if t == "onmove":
 				sim.use("dash")
 			sim.hp = sim.max_hp
 			sim.sounds.clear()
 			# Some triggers need a hero who stands still for a while.
 			sim.step(1.0 / 60.0, Vector2.ZERO if t == "onstill" and i % 240 > 60 else Vector2.from_angle(i / 200.0))
-			casts += int(sim.trigger_t > before)
+			casts += int(nova.wait > before)
 		print("TRIGGER %s cast %d times in 90 s" % [t, casts])
 		if casts == 0:
 			printerr("SCRIPT ERROR: trigger never fired: ", t)
+	# Critical cyclones cast skills from two other pieces. What was cast that way sets nothing off.
+	var sim = Sim.new(1, 4, "dancer", {"lead": "gloves", "links": _links({"gloves": ["cyclone", "crits", "swift"], "weapon": ["meteor", "oncrit", "wider"], "helmet": ["star", "oncrit"], "armor": ["nova", "heavy"], "shoes": ["leap", "onkill"]})}, [])
+	if sim.main_id != "cyclone" or sim.skills != ["leap", "nova"] or sim.owner("leap").trigger != "" or sim.lead.supports != ["crits", "swift"]:
+		printerr("SCRIPT ERROR: links are read wrong: ", sim.main_id, sim.skills)
+	var seen := {}
+	for i in 60 * 60:
+		if sim.state == "levelup":
+			sim.pick(0)
+		sim.hp = sim.max_hp
+		sim.step(1.0 / 60.0, Vector2.from_angle(i / 200.0))
+		if sim.casts > 0:
+			seen[sim.cast_id] = true
+	if not seen.has("meteor") or not seen.has("star"):
+		printerr("SCRIPT ERROR: both skills should be cast on critical hits: ", seen)
+	sim.owner("star").wait = 0.0
+	sim.owner("star").due = false
+	sim.cur = sim.owner("meteor")
+	sim.crit = true
+	sim._on_hit(sim._enemy(sim.HUSK, sim.pos + Vector2(80, 0)), 10.0)
+	if sim.owner("star").due:
+		printerr("SCRIPT ERROR: a triggered skill set off another trigger")
+	# A support changes only the skill beside it.
+	sim.cur = sim.owner("meteor")
+	var wide: float = sim.area()
+	sim.cur = sim.owner("nova")
+	if not is_equal_approx(wide, sim.area() * 1.35):
+		printerr("SCRIPT ERROR: a support reaches skills in other pieces")
+	sim.cur = null
+	if Data.sockets(0).values() != [5, 2, 1, 1, 1] or Data.sockets(14) != Data.LINKS or Data.opens_at("weapon", 5) != 3 or Data.opens_at("armor", 5) != 14:
+		printerr("SCRIPT ERROR: sockets open in the wrong order")
+	# Moving things around in the menu keeps every build playable.
+	var m = Main.new()
+	m.audio = Silent.new()
+	m.saving = false
+	m.xp = 1000000
+	for id in Data.HEROES:
+		m.builds[id] = m._checked(id, {})
+		if m._checked(id, m.builds[id]) != m.builds[id]:
+			printerr("SCRIPT ERROR: a good build is changed on loading: ", id)
+		for place in Data.LINKS:
+			var row: Array = m.builds[id].links[place]
+			for k in row.slice(1):
+				if k != "" and not Data.works(k, row[0], row.slice(1), place == "weapon"):
+					printerr("SCRIPT ERROR: %s starts with a useless support: %s with %s" % [id, k, row[0]])
+	for i in 4000:
+		m.hero = _any(Data.HEROES.keys())
+		var place: String = _any(Data.LINKS.keys())
+		var at: int = dice.randi() % Data.LINKS[place]
+		if i % 9 == 0:
+			m.lead_with(place)
+		elif at > 0:
+			m.equip(place, at, _any(Data.SUPPORTS.keys() + [""]))
+		else:
+			m.equip(place, 0, _any((Data.MAINS if m.build().lead == place else Data.SKILLS).keys()))
+		var b: Dictionary = m.build()
+		var skills: Array = b.links.values().map(func(r): return r[0]).filter(func(k): return k != "")
+		if not Data.MAINS.has(b.links[b.lead][0]) or skills.any(func(k): return skills.count(k) > 1) or m._checked(m.hero, b) != b:
+			printerr("SCRIPT ERROR: a build broke in the menu: ", b)
+			break
+	m.audio.free()
+	m.free()
+
+class Silent extends Node:
+	func play(_id: String) -> void:
+		pass
 
 ## Saves from older versions keep their progress and items.
 func _check_saves() -> void:
@@ -367,19 +462,24 @@ func _check_saves() -> void:
 func _use_everything() -> void:
 	var mains: Array = Data.mains().keys()
 	var moves: Array = Data.MOVES.duplicate()
+	var others: Array = Data.SKILLS.keys().filter(func(id): return not id in moves)
 	var supports: Array = Data.SUPPORTS.keys()
 	var passives: Array = Data.PASSIVES.keys()
 	var used := {}
 	for i in 60:
 		var main: String = mains[i % mains.size()]
-		var seconds: Array = Data.seconds(main).keys()
-		var b := {"weapon": Data.WEAPONS.keys()[i % 5], "main": main, "move": moves[i % moves.size()], "second": seconds[i % seconds.size()], "tree": [],
-			"supports": range(4).map(func(k): return supports[(i * 4 + k) % supports.size()]), "passives": range(2).map(func(k): return passives[(i * 2 + k) % passives.size()])}
+		# Two skills with a button and one that is cast by itself, each with other supports.
+		var rest: Array = others.filter(func(id): return id != main)
+		var take := func(n: int, k: int) -> Array: return range(n).map(func(q): return supports[(i * 7 + k + q) % supports.size()])
+		var cast: Array = ["oncrit", "onkill", "onhurt", "onmove", "rhythm", "onstill"]
+		var b := {"weapon": Data.WEAPONS.keys()[i % 5], "tree": [], "passives": range(2).map(func(k): return passives[(i * 2 + k) % passives.size()]),
+			"links": {"weapon": [main] + take.call(5, 0), "armor": [rest[i % rest.size()]] + take.call(5, 5).filter(func(id): return not id in cast), "helmet": [rest[(i + 20) % rest.size()], cast[i % 6]] + take.call(2, 10),
+				"gloves": [""], "shoes": [moves[i % moves.size()]] + take.call(3, 12)}}
 		var gear: Array = Data.GEAR.keys().map(func(p):
 			var fit: Array = Data.UNIQUES.keys().filter(func(id): return Data.UNIQUES[id].slot == p)
 			return fit[i % fit.size()])
 		var sim = Sim.new(1, i + 1, "monk", b, gear, ["graveyard", "forge", "throne"][i % 3])
-		var done := {"move": 0, "second": 0}
+		var done := {b.links.shoes[0]: 0, b.links.armor[0]: 0}
 		var chances := done.duplicate()
 		for n in 60 * 26:
 			if sim.state == "levelup":
@@ -388,7 +488,7 @@ func _use_everything() -> void:
 				break
 			sim.hp = sim.max_hp
 			for k in done:
-				var id: String = b[k]
+				var id: String = k
 				var before: float = sim.cooldown[id]
 				var goal: bool = sim._best_cluster(380.0) != null
 				sim.use(id)
@@ -397,11 +497,11 @@ func _use_everything() -> void:
 				chances[k] += int(before <= 0.0 and goal)
 			sim.sounds.clear()
 			sim.step(1.0 / 60.0, Vector2.from_angle(n / 150.0) if n % 200 < 150 else Vector2.ZERO)
-		for id in [main, b.move, b.second] + b.supports + b.passives + gear:
+		for id in b.links.values().reduce(func(a, r): return a + r, []) + b.passives + gear:
 			used[id] = true
 		for k in done:
-			if done[k] == 0 and chances[k] > 0 and sim.state == "run" and not (k == "second" and "reaction" in sim.perks):
-				printerr("SCRIPT ERROR: never cast: ", b[k])
+			if done[k] == 0 and chances[k] > 0 and sim.state == "run" and not (not k in moves and "reaction" in sim.perks):
+				printerr("SCRIPT ERROR: never cast: ", k)
 	var all: Array = mains + moves + Data.SKILLS.keys().filter(func(id): return not id in moves) + supports + passives + Data.UNIQUES.keys()
 	var left := all.filter(func(id): return not used.has(id))
 	print("USED %d of %d parts, left out: %s" % [all.size() - left.size(), all.size(), left])

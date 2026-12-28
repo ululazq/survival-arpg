@@ -27,6 +27,7 @@ var dropped: Array = [] # won in the last run: [unique id, rank]
 var calm := false # "Less motion" setting
 var hold_main := false # the main skill works only while its button is held
 var leaving := false
+var saving := true # tests of the menus turn this off
 var autoplay := true # tests turn this off and step the sim themselves
 var hold := 0.0 # the world stops for a blink on heavy blows
 var since_hold := 9.0
@@ -115,28 +116,58 @@ func rank(id: String) -> int:
 const FROM_WEAPON := {"sword": "cleave", "axe": "cleave", "fists": "palm", "bow": "barrage", "fire": "fireball"}
 func _checked(id: String, b: Dictionary) -> Dictionary:
 	var h: Dictionary = Data.HEROES[id].build
-	var old: Array = b.get("skills", [])
 	var out: Dictionary = h.duplicate(true)
-	out.main = b.get("main", b.get("attack", h.main))
-	out.weapon = b.get("weapon", out.main if Data.WEAPONS.has(out.main) else h.weapon)
-	if not Data.WEAPONS.has(out.weapon):
-		out.weapon = h.weapon
-	out.main = FROM_WEAPON.get(out.main, out.main)
-	if not Data.mains().has(out.main):
-		out.main = h.main
-	for part in [["move", Data.moves()], ["second", Data.seconds(out.main)]]:
-		var known: Array = old.filter(func(k): return part[1].has(k))
-		var pick: String = b.get(part[0], known[0] if not known.is_empty() else h[part[0]])
-		out[part[0]] = pick if part[1].has(pick) else (h[part[0]] if part[1].has(h[part[0]]) else part[1].keys()[0])
-	for part in [["supports", Data.SUPPORTS, 4], ["passives", Data.PASSIVES, 2]]:
-		var list: Array = b.get(part[0], [])
-		if list.size() == part[2] and not list.any(func(k): return not part[1].has(k) or list.count(k) > 1):
-			out[part[0]] = list.duplicate()
+	b = b.duplicate(true)
+	# Builds from before v0.11 have a main skill, not five links.
+	if not b.is_empty() and not b.has("links"):
+		_from_old(b, h)
+	if b.has("links"):
+		if Data.WEAPONS.has(b.get("weapon", "")):
+			out.weapon = b.weapon
+		var used := []
+		for place in Data.LINKS:
+			var row: Array = []
+			for k in b.links.get(place, []).slice(0, Data.LINKS[place]):
+				var known: bool = Data.SKILLS.has(k) and not k in used if row.is_empty() else Data.SUPPORTS.has(k) and not k in row
+				row.append(k if known else "")
+			while row.size() < Data.LINKS[place]:
+				row.append("")
+			used.append(row[0])
+			out.links[place] = row
+		out.lead = b.get("lead", "weapon")
+		if not Data.LINKS.has(out.lead) or not Data.MAINS.has(out.links[out.lead][0]):
+			# Without a main skill nothing works by itself, so the first one that can takes its place.
+			var able: Array = Data.LINKS.keys().filter(func(p): return Data.MAINS.has(out.links[p][0]))
+			if able.is_empty():
+				out.links = h.links.duplicate(true)
+			out.lead = able[0] if not able.is_empty() else h.lead
+	var list: Array = b.get("passives", [])
+	if list.size() == 2 and not list.any(func(k): return not Data.PASSIVES.has(k) or list.count(k) > 1):
+		out.passives = list.duplicate()
 	out.tree = b.get("tree", []).duplicate()
 	var sector: int = Data.HEROES[id].sector
 	if out.tree.any(func(n): return not Passives.nodes.has(n)) or out.tree.size() > points() or not Passives.valid(out.tree, sector):
 		out.tree = []
 	return out
+
+## Gives an old build its links: the main skill goes into the weapon, the second skill into the armor, movement into the shoes.
+func _from_old(b: Dictionary, h: Dictionary) -> void:
+	var old: Array = b.get("skills", [])
+	var main: String = b.get("main", b.get("attack", h.links.weapon[0]))
+	b.weapon = b.get("weapon", main if Data.WEAPONS.has(main) else h.weapon)
+	main = FROM_WEAPON.get(main, main)
+	b.main = main if Data.MAINS.has(main) else h.links.weapon[0]
+	var move: Array = ([b.move] if b.has("move") else old).filter(func(k): return k in Data.MOVES)
+	b.move = move[0] if not move.is_empty() else h.links.shoes[0]
+	var second: Array = ([b.second] if b.has("second") else old).filter(func(k): return Data.SKILLS.has(k) and not k in Data.MOVES and k != b.main)
+	b.second = second[0] if not second.is_empty() else h.links.armor[0]
+	b.supports = b.get("supports", h.links.weapon.slice(1)).filter(func(k): return Data.SUPPORTS.has(k))
+	b.links = Data.linked(b, h.links)
+	# The two empty pieces get what this hero starts with.
+	for place in ["helmet", "gloves"]:
+		if not h.links[place][0] in [b.main, b.move, b.second]:
+			b.links[place] = h.links[place].duplicate()
+	b.lead = "weapon"
 
 func build() -> Dictionary:
 	return builds[hero]
@@ -173,32 +204,87 @@ func toggle_node(id: String) -> void:
 		audio.play("equip")
 	save()
 
-## Slots: 0 main skill, 1 to 4 supports, 5 movement, 6 second skill, 7 and 8 passive skills, 9 weapon.
-## Picking something that already sits in a sister slot swaps the two.
-func equip(slot: int, id: String) -> void:
+## How many sockets are open in each piece of equipment.
+func sockets() -> Dictionary:
+	return Data.sockets(points())
+
+## What sits in a socket. The place "body" holds the weapon and the two passive skills.
+func socket(place: String, at: int) -> String:
 	var b := build()
-	match slot:
-		0:
-			if b.second == id:
-				b.second = b.main if Data.seconds(id).has(b.main) else Data.seconds(id).keys()[0]
-			b.main = id
-		5:
-			b.move = id
-		6:
-			b.second = id
-		9:
+	if place == "body":
+		return weapon_of(hero) if at == 0 else b.passives[at - 1]
+	return b.links[place][at]
+
+## The link of a place as the run will see it: [skill, supports that are open].
+func link(place: String) -> Array:
+	return build().links[place].slice(0, sockets()[place])
+
+## Whether a support changes anything in this socket.
+func fits(place: String, at: int, id: String) -> bool:
+	if place == "body" or at == 0:
+		return true
+	var row := link(place)
+	row[at] = id
+	return Data.works(id, row[0], row.slice(1), build().lead == place)
+
+func trigger_of(place: String) -> String:
+	var row := link(place)
+	for i in range(1, row.size()):
+		if row[i] != "" and Data.SUPPORTS[row[i]].has("trigger") and fits(place, i, row[i]):
+			return row[i]
+	return ""
+
+## Places of the skills with a button, in the order of the buttons. Those past the third have none.
+func pressed() -> Array:
+	var all: Array = Data.LINKS.keys().filter(func(p): return p != build().lead and build().links[p][0] != "" and trigger_of(p) == "")
+	return all.filter(func(p): return build().links[p][0] in Data.MOVES) + all.filter(func(p): return not build().links[p][0] in Data.MOVES)
+
+## Puts a skill or a support into a socket, "" empties it. What already sits elsewhere in the build changes places.
+func equip(place: String, at: int, id: String) -> void:
+	var b := build()
+	if place == "body":
+		if at == 0:
 			# Picking a plain weapon puts a unique one away.
 			b.weapon = id
 			gear.erase("weapon")
-		_:
-			var list: Array = b.supports if slot < 5 else b.passives
-			var at := slot - 1 if slot < 5 else slot - 7
-			var other := list.find(id)
-			if other >= 0:
-				list[other] = list[at]
-			list[at] = id
+		else:
+			if b.passives[2 - at] == id:
+				b.passives[2 - at] = b.passives[at - 1]
+			b.passives[at - 1] = id
+	elif at == 0:
+		var before: String = b.links[place][0]
+		for p in b.links:
+			if p != place and id != "" and b.links[p][0] == id:
+				b.links[p][0] = b.links[place][0]
+		b.links[place][0] = id
+		# The main skill must be one that can work by itself, so the title may move on with it.
+		if not Data.MAINS.has(b.links[b.lead][0]):
+			var able: Array = Data.LINKS.keys().filter(func(p): return Data.MAINS.has(b.links[p][0]))
+			if able.is_empty():
+				b.links[place][0] = before
+				return
+			b.lead = place if place in able else able[0]
+	else:
+		var row: Array = b.links[place]
+		var other := row.find(id, 1)
+		if id != "" and other >= 0:
+			row[other] = row[at]
+		row[at] = id
 	audio.play("equip")
 	save()
+
+## Makes the skill of this piece of equipment the main one.
+func lead_with(place: String) -> void:
+	if Data.MAINS.has(build().links[place][0]):
+		build().lead = place
+	audio.play("equip")
+	save()
+
+## The build of the hero with only its open sockets.
+func fighting_build() -> Dictionary:
+	var out := build().duplicate(true)
+	out.links = Data.opened(out.links, points())
+	return out
 
 func toggle(id: String) -> void:
 	var place: String = Data.UNIQUES[id].slot
@@ -210,6 +296,8 @@ func toggle(id: String) -> void:
 	save()
 
 func save() -> void:
+	if not saving:
+		return
 	var cfg := ConfigFile.new()
 	cfg.set_value("progress", "beaten", beaten)
 	cfg.set_value("progress", "map", map_id)
@@ -233,7 +321,7 @@ func leave() -> void:
 		get_tree().quit()
 
 func start(map_level: int, rng_seed := 0) -> void:
-	sim = Sim.new(map_level, rng_seed, hero, build(), worn(), map_id, ranks)
+	sim = Sim.new(map_level, rng_seed, hero, fighting_build(), worn(), map_id, ranks)
 	sim.main_on = not hold_main
 	ending = 0.0
 	save()

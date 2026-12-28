@@ -550,9 +550,8 @@ func _step_hero(dt: float) -> void:
 	if sim.dash_t > last_dash:
 		a.act(a.clip("Jump_Full_Short", 0.25, 0.9) if sim.dash_kind == "leap" else a.clip("Dodge_Forward"), 0.34 if sim.dash_kind == "leap" else 0.26)
 	last_dash = sim.dash_t
-	var cd: float = sim.cooldown[sim.second_id]
-	if cd > last_cd + 0.5:
-		match sim.second_id:
+	if sim.casts != last_casts and not dead:
+		match sim.cast_id if not sim.cast_id in Data.MOVES else "flicker":
 			"quake":
 				a.act(a.clip("2H_Melee_Attack_Chop", 0.3, 0.8), 0.45)
 			"rage", "ward", "banner", "offering":
@@ -565,7 +564,7 @@ func _step_hero(dt: float) -> void:
 				pass
 			_:
 				a.act(a.clip("Spellcast_Raise", 0.15, 0.6), 0.45)
-	last_cd = cd
+	last_casts = sim.casts
 	var running: bool = sim.still_t < 0.06 and not dead
 	var look: Vector2 = sim.facing
 	if sim.attack_age < 0.28 and sim.dash_t <= 0.0:
@@ -1376,7 +1375,7 @@ func _draw_air() -> void:
 	for b in sim.bolts:
 		_draw_bolt(b)
 	if sim.ward_t > 0.0:
-		var r: float = 125.0 * sim.area(false) / U
+		var r: float = 125.0 * sim.area(null) / U
 		_dome(here, r, Color(0.45, 0.75, 1.0, 0.8))
 		for i in 5:
 			_arc(here + Vector3(0, 0.3 + 0.55 * i, 0), r * (1.0 - 0.09 * i), clock * (3.4 + i * 0.5) + i * 1.3, 2.2, 0.28, Color(0.6, 0.85, 1.0, 0.75), 1.0, Vector3.UP, i * 0.2)
@@ -1384,20 +1383,20 @@ func _draw_air() -> void:
 		for p in sim.blade_spots():
 			var d: Vector2 = p - sim.pos
 			var a := d.angle()
-			_arc(here + Vector3(0, 0.85, 0), d.length() / U + 0.5, a, 1.1, 0.3, _hue(sim.turned if sim.main_id == "blades" else "", Color(0.55, 0.7, 1.0, 0.7)))
+			_arc(here + Vector3(0, 0.85, 0), d.length() / U + 0.5, a, 1.1, 0.3, _hue(sim.hue_of("blades"), Color(0.55, 0.7, 1.0, 0.7)))
 			_solid(blades, at(p, 0.85) - Vector3(cos(a), 0, sin(a)) * 0.4, Basis(Vector3.UP, -a) * Basis(Vector3.FORWARD, PI / 2) * Basis.from_scale(Vector3(1.2, 1.2, 1.2)), Color(1.0, 1.04, 1.12), 0.25)
 	if sim.cyclone_t > 0.0:
-		var r: float = 135.0 * sim.area(sim.main_id == "cyclone") / U
+		var r: float = 135.0 * sim.area(sim.owner("cyclone")) / U
 		for i in 6:
-			_arc(here + Vector3(0, 0.15 + 0.42 * i, 0), r * (1.0 - 0.1 * i), clock * (17.0 - i) + i * 1.9, 3.4, 0.36, _hue(sim.turned if sim.main_id == "cyclone" else "", Color(1.0, 0.86, 0.62, 0.85 - 0.09 * i)), 1.0, Vector3(sin(clock * 5.0 + i) * 0.12, 1, cos(clock * 5.0 + i) * 0.12), i * 0.17)
+			_arc(here + Vector3(0, 0.15 + 0.42 * i, 0), r * (1.0 - 0.1 * i), clock * (17.0 - i) + i * 1.9, 3.4, 0.36, _hue(sim.hue_of("cyclone"), Color(1.0, 0.86, 0.62, 0.85 - 0.09 * i)), 1.0, Vector3(sin(clock * 5.0 + i) * 0.12, 1, cos(clock * 5.0 + i) * 0.12), i * 0.17)
 		if randf() < 0.5:
 			mote(here + Vector3(randf_range(-r, r), 0.1, randf_range(-r, r)) * 0.7, Vector3(0, 2.5, 0), 0.5, 0.4, Color(0.6, 0.56, 0.52, 0.3), SMOKE, 0.0)
 	if sim.flame_t > 0.0 and sim.state != "dead":
 		# The breath: tongues of fire that run outward in a cone.
 		var far: float = sim.flame_reach() / U
 		var hot: Color = FIRE
-		if sim.main_id == "flame" and sim.turned != "":
-			hot = _hue(sim.turned, STEEL)
+		if sim.hue_of("flame") != "":
+			hot = _hue(sim.hue_of("flame"), STEEL)
 		for i in 16:
 			var k := fposmod(clock * 2.6 + i * 0.137, 1.0)
 			var a: float = sim.flame_dir.angle() + (fposmod(i * 0.618, 1.0) - 0.5) * 0.95
@@ -1528,7 +1527,7 @@ func _draw_bolt(b: Dictionary) -> void:
 	elif b.look == "ice":
 		_solid(solids, p, Basis(dir * 0.42, Vector3(0, 0.09, 0), Vector3(-dir.z, 0, dir.x) * 0.09), Color(0.7, 0.95, 1.2), 0.8)
 		_line(p - dir * 1.1, p, 0.12, Color(0.45, 0.8, 1.0, 0.7))
-	elif b.main and "melee" in sim.atk.kinds:
+	elif b.main != null and "spirit" in b.main.supports:
 		# Spirit Blade: a flying cut.
 		_arc(p - dir * 1.0, 1.35 * b.size, atan2(dir.z, dir.x) + 0.95, 1.9, 0.5, _hue(b.el, Color(0.6, 0.82, 1.0, 1.0)))
 		_arc(p - dir * 1.0, 1.35 * b.size, atan2(dir.z, dir.x) - 0.95, 1.9, 0.5, _hue(b.el, Color(0.6, 0.82, 1.0, 1.0)), -1.0)

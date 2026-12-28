@@ -54,7 +54,7 @@ const OUTER := [
 		"q": ["farshot", "Far Shot", "Hits deal up to 60% more damage to distant enemies, 20% less to near ones."]},
 	{"w": [{"trigger": 0.15}, {"cdr": 0.05}, {"burn": 0.18}, {"ignite": 0.06}], "wn": ["Spark Mind", {"trigger": 0.3, "cdr": 0.06}],
 		"o": [{"burn": 0.18}, {"skill": 0.12}, {"ignite": 0.08}, {"trigger": 0.15}], "on": ["Pyre", {"ignite": 0.2, "burn": 0.3}],
-		"q": ["reaction", "Chain Reaction", "Triggers recharge twice as fast, but you cannot press your second skill."]},
+		"q": ["reaction", "Chain Reaction", "Triggers recharge twice as fast, but only movement skills still have a button."]},
 	{"w": [{"area": 0.06}, {"dur": 0.1}, {"frost": 0.03}, {"cold": 0.12}], "wn": ["Long Winter", {"frost": 0.06, "dur": 0.2}],
 		"o": [{"armor": 0.03}, {"hp": 0.08}, {"dur": 0.12}, {"frost": 0.03}], "on": ["Iron Vow", {"armor": 0.07, "regen": 1.5}],
 		"q": ["ironwill", "Iron Will", "Take 30% less damage, but you never land critical hits."]},

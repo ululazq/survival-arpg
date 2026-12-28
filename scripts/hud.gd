@@ -5,17 +5,19 @@ const Data = preload("res://scripts/data.gd")
 const Look = preload("res://scripts/look.gd")
 const TreeView = preload("res://scripts/tree_view.gd")
 const RunHud = preload("res://scripts/run_hud.gd")
-## Buttons during a run: movement, second skill.
+## Buttons during a run, movement first. They follow sim.skills.
 const SLOTS := [
 	{"key": KEY_SPACE, "at": Vector2(-135, -140), "r": 74.0},
 	{"key": KEY_J, "at": Vector2(-315, -115), "r": 60.0},
+	{"key": KEY_L, "at": Vector2(-146, -304), "r": 56.0},
 ]
 ## The main skill works by itself. This button stops it, or holds it back until it is pressed.
 const MAIN_SLOT := {"key": KEY_K, "at": Vector2(-300, -272), "r": 54.0}
-## Build slots, numbered as in main.gd.
-const SLOT_NAMES := ["Main skill, works by itself", "", "", "", "", "Movement skill, with a button", "Second skill, with a button", "Passive skill", "Passive skill", "Weapon, for the basic attack only"]
+## Pieces of equipment that carry skills, and "body" for the weapon type and the passive skills.
+const PIECES := {"weapon": "Weapon", "armor": "Armor", "helmet": "Helmet", "gloves": "Gloves", "shoes": "Shoes", "body": "Attack, passives"}
 const SlotArt = preload("res://scripts/slot_art.gd")
-const NEEDS := {"proj": "a projectile skill", "area": "an area skill", "melee": "a melee skill", "minion": "a minion skill", "use": "a skill that is used in single casts"}
+const ChainArt = preload("res://scripts/chain_art.gd")
+const NEEDS := {"": "a skill that deals damage", "proj": "a projectile skill", "area": "an area skill", "melee": "a melee skill", "minion": "a minion skill", "use": "a skill that is used in single casts", "lead": "the main skill"}
 const STICK := 85.0
 
 var main
@@ -28,6 +30,7 @@ var stick := Vector2.ZERO
 const TAP := 88.0 # 44 dp on a phone whose short side is 360 dp
 var map_level := 0
 var item_place := "weapon"
+var piece := "weapon" # the piece of equipment and its socket that the skill screen shows
 var slot := 0
 var icons := {}
 var portraits: Texture2D = load("res://assets/sprites/portraits.png")
@@ -80,7 +83,7 @@ func _input(ev: InputEvent) -> void:
 		if Rect2(size.x - 110, 0, 110, 92).has_point(ev.position):
 			pause()
 			return
-		for i in SLOTS.size():
+		for i in main.sim.skills.size():
 			if ev.position.distance_to(size + SLOTS[i].at) < SLOTS[i].r + 14.0:
 				main.sim.use(main.sim.skills[i])
 				return
@@ -98,7 +101,7 @@ func _input(ev: InputEvent) -> void:
 			stick_from = ev.position - d.normalized() * STICK
 		stick = (d / STICK).limit_length(1.0)
 	elif ev is InputEventKey and ev.pressed and not ev.echo:
-		for i in SLOTS.size():
+		for i in main.sim.skills.size():
 			if ev.physical_keycode == SLOTS[i].key:
 				main.sim.use(main.sim.skills[i])
 		if ev.physical_keycode == MAIN_SLOT.key:
@@ -255,36 +258,86 @@ func _tile(parent: Node, art: String, text: String, box: Vector2, chosen: bool, 
 	return b
 
 func _kind_of(i: int) -> String:
-	match i:
-		0: return "main"
-		5, 6: return "skill"
-		7, 8: return "passive"
-		9: return "weapon"
-	return "support"
+	if piece == "body":
+		return "weapon" if i == 0 else "passive"
+	if i > 0:
+		return "support"
+	return "main" if main.build().lead == piece else "skill"
 
-## One slot of the build. A support that does nothing with the main skill is dimmed.
-func _slot_tile(parent: Node, i: int, box: Vector2, chosen: bool, caption := "") -> Button:
-	var id := _equipped_in(i)
-	var b := _tile(parent, id, _pool(i)[id].name, box, chosen, func():
+## One socket of the chosen piece. A support that does nothing with its skill is dimmed.
+func _slot_tile(parent: Node, i: int, box: Vector2) -> Button:
+	var id: String = main.socket(piece, i)
+	var b := _tile(parent, id if id != "" else "empty", _pool(i)[id].name if id != "" else "Empty", box, i == slot, func():
 		slot = i
-		show_skills(), Look.BONE if _fits(i, id) else Look.SEAM, _kind_of(i), caption)
-	b.size_flags_horizontal = SIZE_EXPAND_FILL
+		show_skills(), Look.BONE if id != "" and main.fits(piece, i, id) else Look.SEAM, _kind_of(i))
 	return b
 
-## Whether a support would work in this slot, next to the three others.
-func _fits(i: int, id: String) -> bool:
-	if i < 1 or i > 4:
-		return true
-	var list: Array = main.build().supports.duplicate()
-	list[i - 1] = id
-	return Data.works(id, main.build().main, list)
+## How the skill of a piece comes into play, in a few words.
+func _role(p: String) -> String:
+	var b: Dictionary = main.build()
+	var id: String = b.links[p][0]
+	if id == "":
+		return "no skill"
+	if b.lead == p:
+		return "main skill"
+	var trigger: String = main.trigger_of(p)
+	if trigger != "":
+		return Data.SUPPORTS[trigger].name.trim_prefix("Cast ")
+	return "button" if main.pressed().find(p) < Data.BUTTONS else "no button left"
+
+## A piece of equipment with its skill and, below the name, its sockets.
+func _piece_tile(parent: Node, p: String, box: Vector2, chosen: bool, small := false) -> Button:
+	var b := _button(parent, "", func():
+		piece = p
+		slot = 0
+		show_skills(), box, false, chosen)
+	b.size_flags_horizontal = SIZE_EXPAND_FILL
+	var r := _row(b, 10)
+	r.set_anchors_and_offsets_preset(PRESET_FULL_RECT, PRESET_MODE_MINSIZE, 8)
+	var body := p == "body"
+	var id: String = main.socket(p, 0)
+	var frame := SlotArt.new()
+	frame.kind = "weapon" if body else ("main" if main.build().lead == p else "skill")
+	frame.icon = _icon(id if id != "" else "empty")
+	frame.tint = Look.BONE if id != "" else Look.SEAM
+	frame.rim = Look.CANDLE if frame.kind == "main" else Look.CHAIN
+	frame.custom_minimum_size = Vector2(44, 44) if small else Vector2(62, 62)
+	r.add_child(frame)
+	var t := _col(r, -5)
+	t.alignment = BoxContainer.ALIGNMENT_CENTER
+	t.size_flags_horizontal = SIZE_EXPAND_FILL
+	var title: String = (Data.WEAPONS[id].name if body else Data.SKILLS[id].name) if id != "" else "Empty"
+	if small:
+		_label(t, PIECES[p].get_slice(",", 0), 20, Look.BONE, Look.strong)
+		return b
+	_label(t, title, 22, Look.BONE, Look.strong).clip_text = true
+	_label(t, PIECES[p] if body else "%s, %s" % [PIECES[p], _role(p)], 17, Look.ASH if body or _role(p) != "no button left" else Color("ff9d85")).clip_text = true
+	var chain := ChainArt.new()
+	if body:
+		chain.sockets = main.build().passives.map(func(k): return [_icon(k), true, true])
+	else:
+		var open: int = main.sockets()[p]
+		for i in range(1, Data.LINKS[p]):
+			var k: String = main.socket(p, i)
+			chain.sockets.append([_icon(k) if k != "" else null, i < open and k != "" and main.fits(p, i, k), i < open])
+	t.add_child(chain)
+	return b
 
 ## Why a support does nothing now.
 func _lacks(id: String) -> String:
+	var skill: String = main.socket(piece, 0)
+	if skill == "":
+		return "this piece holds no skill"
+	if Data.SUPPORTS[id].need == "cast":
+		if main.build().lead == piece:
+			return "the main skill works by itself"
+		return "movement skills always need a button" if skill in Data.MOVES else "another trigger comes first"
 	if not Data.Elements.RITES.has(id):
 		return "it needs %s" % NEEDS[Data.SUPPORTS[id].need]
-	var own: String = Data.element(main.build().main)
-	return "the main skill has this element already" if Data.Elements.RITES[id] == own else "another rite comes first"
+	var own: String = Data.element(skill)
+	if own == "":
+		return "this skill deals no damage"
+	return "the skill has this element already" if Data.Elements.RITES[id] == own else "another rite comes first"
 
 func _heading(parent: Node, text: String, leave: Callable) -> HBoxContainer:
 	var r := _row(parent, 20)
@@ -301,24 +354,13 @@ func _portrait(id: String) -> AtlasTexture:
 	a.region = Rect2(Data.WEAPONS.keys().find(_held(id)) * 192, Data.HEROES.keys().find(id) * 192, 192, 192)
 	return a
 
-func _equipped_in(i: int) -> String:
-	var b: Dictionary = main.build()
-	match i:
-		0: return b.main
-		5: return b.move
-		6: return b.second
-		7, 8: return b.passives[i - 7]
-		9: return _held(main.hero)
-	return b.supports[i - 1]
-
-func _pool(i: int) -> Dictionary:
-	match i:
-		0: return Data.mains()
-		5: return Data.moves()
-		6: return Data.seconds(main.build().main)
-		7, 8: return Data.PASSIVES
-		9: return Data.WEAPONS
-	return Data.SUPPORTS
+## What can go into the chosen kind of socket.
+func _pool(i := slot) -> Dictionary:
+	if piece == "body":
+		return Data.WEAPONS if i == 0 else Data.PASSIVES
+	if i > 0:
+		return Data.SUPPORTS
+	return Data.mains() if main.build().lead == piece else Data.SKILLS
 
 # --- menus -------------------------------------------------------------------
 
@@ -352,26 +394,14 @@ func show_title() -> void:
 	var right := _col(sides, 9)
 	right.custom_minimum_size.x = 476
 	right.alignment = BoxContainer.ALIGNMENT_CENTER
-	# One stone holds the main skill and, hanging from it on a chain, the supports that change it.
-	var stone := PanelContainer.new()
-	stone.add_theme_stylebox_override("panel", Look.slab(Color("1b1d24"), Look.EDGE, 5, 1))
-	stone.get_theme_stylebox("panel").set_content_margin_all(5)
-	right.add_child(stone)
-	var linked := _col(stone, 4)
-	var first: Dictionary = Data.main_info(main.build().main)
-	var lead := _line(linked, main.build().main, first.name, "Main skill, works by itself", Vector2(460, 88), true, func():
-		slot = 0
-		show_skills(), "main")
-	lead.size_flags_horizontal = SIZE_EXPAND_FILL
-	var chain := _row(linked, 6)
-	for i in [1, 2, 3, 4]:
-		var part := _slot_tile(chain, i, Vector2(108, 100), false)
-		part.get_meta("frame").chain_up = true
-		part.get_meta("frame").chain_left = i > 1
-		part.get_meta("frame").chain_right = i < 4
-	var others := _row(right, 8)
-	for part in [[9, "Weapon"], [5, "Move"], [6, "Second"], [7, "Passive"], [8, "Passive"]]:
-		_slot_tile(others, part[0], Vector2(88, 130), false, part[1])
+	# Every piece of equipment shows its skill and the supports hanging from it.
+	var pieces := GridContainer.new()
+	pieces.columns = 2
+	pieces.add_theme_constant_override("h_separation", 9)
+	pieces.add_theme_constant_override("v_separation", 9)
+	right.add_child(pieces)
+	for p in PIECES:
+		_piece_tile(pieces, p, Vector2(248, 102), p == main.build().lead)
 	var more := _row(right, 9)
 	var points: int = main.points_left()
 	_button(more, "Tree, %d to spend" % points if points > 0 else "Tree", show_tree, Vector2(214, 68), false, points > 0, "open").size_flags_horizontal = SIZE_EXPAND_FILL
@@ -468,40 +498,65 @@ func show_maps() -> void:
 
 func show_skills() -> void:
 	var page := _col(_open(show_title), 12)
-	# The whole build stays in view on top, in the order it works: main skill, its supports, then the rest.
+	# All pieces stay in view on top. Below them hang the sockets of the chosen one.
 	var top := _row(page, 8)
-	_button(top, "Back", show_title, Vector2(92, 104))
-	for i in [9, 0, 1, 2, 3, 4, 5, 6, 7, 8]:
-		if i in [0, 5, 7]:
-			var gap := Control.new()
-			gap.custom_minimum_size.x = 6
-			top.add_child(gap)
-		var part := _slot_tile(top, i, Vector2(92, 104), i == slot)
-		part.tooltip_text = SLOT_NAMES[i]
-		if i < 5:
+	_button(top, "Back", show_title, Vector2(110, 88))
+	for p in PIECES:
+		_piece_tile(top, p, Vector2(160, 88), p == piece, true)
+	var body := piece == "body"
+	var lead: bool = main.build().lead == piece
+	var open: int = 3 if body else main.sockets()[piece]
+	slot = mini(slot, open - 1)
+	var chain := _row(page, 8)
+	for i in open:
+		var part := _slot_tile(chain, i, Vector2(104, 104))
+		if not body:
 			part.get_meta("frame").chain_left = i > 0
-			part.get_meta("frame").chain_right = i < 4
-	var pool := _pool(slot)
-	var now := _equipped_in(slot)
-	var info: Dictionary = pool[now]
+			part.get_meta("frame").chain_right = i < open - 1
+	if not body and open < Data.LINKS[piece]:
+		# Only the next closed socket is shown, with what opens it.
+		_wrap(_label(chain, "The next socket opens with tree point %d." % Data.opens_at(piece, open), 20, Look.ASH), 150).size_flags_vertical = SIZE_SHRINK_CENTER
+	var space := Control.new()
+	space.size_flags_horizontal = SIZE_EXPAND_FILL
+	space.mouse_filter = MOUSE_FILTER_IGNORE
+	chain.add_child(space)
+	var now: String = main.socket(piece, slot)
+	if not body and not lead and Data.MAINS.has(main.socket(piece, 0)):
+		_button(chain, "Make it the main skill", func():
+			main.lead_with(piece)
+			show_skills(), Vector2(236, 88)).size_flags_vertical = SIZE_SHRINK_CENTER
+	if not body and now != "" and not (lead and slot == 0):
+		_button(chain, "Empty", func():
+			main.equip(piece, slot, "")
+			show_skills(), Vector2(104, 88)).size_flags_vertical = SIZE_SHRINK_CENTER
+	var pool := _pool()
+	var works: bool = now == "" or main.fits(piece, slot, now)
+	var info: Dictionary = pool[now] if now != "" else {"name": "Empty socket", "text": "Choose a support for %s." % Data.SKILLS[main.socket(piece, 0)].name if slot > 0 and main.socket(piece, 0) != "" else "Choose any active skill. The other sockets change only this one."}
 	var heading := _row(page, 16)
-	_label(heading, info.name, 36, Look.CANDLE, Look.title)
-	var role := _label(heading, SLOT_NAMES[slot] if _kind_of(slot) != "support" else "Support, changes only %s" % Data.main_info(main.build().main).name, 21, Look.ASH)
-	role.size_flags_vertical = SIZE_SHRINK_CENTER
+	_label(heading, info.name, 34, Look.CANDLE, Look.title)
+	var skill: String = main.socket(piece, 0)
+	var about := ""
+	if body:
+		about = "For the basic attack only" if slot == 0 else "Works by itself"
+	elif slot > 0:
+		about = "Support, changes only %s" % Data.SKILLS[skill].name if skill != "" else "Support"
+	elif now != "":
+		about = {"main skill": "Main skill, works by itself", "button": "Has a button", "no button left": "Only %d skills can have a button. Give this one a support that casts it." % Data.BUTTONS}.get(_role(piece), "Cast by its support, without a button")
+	_label(heading, about, 21, Look.ASH if about.left(4) != "Only" else Color("ff9d85")).size_flags_vertical = SIZE_SHRINK_CENTER
 	var text: String = info.text
 	if info.has("cd"):
 		text += " Recharges in %s seconds." % String.num(info.cd, 1)
-	if slot == 9 and main.gear.has("weapon"):
+	if body and slot == 0 and main.gear.has("weapon"):
 		text += " Comes from %s, which you wear." % Data.UNIQUES[main.gear.weapon].name
-	if slot == 0:
+	if not body and slot == 0 and now != "" and Data.element(now) != "":
 		var own: String = Data.element(now)
-		var turned: String = Data.Elements.turned(own, main.build().supports)
+		var turned: String = Data.Elements.turned(own, main.link(piece).slice(1))
 		if turned != "":
 			text += " A rite turns it to %s." % Data.Elements.NAMES[turned].to_lower()
 		text += " " + Data.Elements.EFFECT[turned if turned != "" else own]
-	if not _fits(slot, now):
+	if not works:
 		text += " Does nothing now: %s." % _lacks(now)
-	_wrap(_label(page, text, 23, Look.BONE if _fits(slot, now) else Color("ff9d85")), 1000).custom_minimum_size.y = 34
+	_wrap(_label(page, text, 22, Look.BONE if works else Color("ff9d85")), 1000).custom_minimum_size.y = 32
 	# Long lists scroll. The row that is cut off at the bottom shows that there is more.
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = SIZE_EXPAND_FILL
@@ -520,9 +575,11 @@ func show_skills() -> void:
 		grid.size_flags_horizontal = SIZE_EXPAND_FILL
 		list.add_child(grid)
 		for id in group[1]:
+			# A skill can be used once. Taking one that sits in another piece makes the two change places.
+			var elsewhere: Array = Data.LINKS.keys().filter(func(p): return p != piece and main.build().links[p][0] == id) if slot == 0 and not body else []
 			var b := _tile(grid, id, pool[id].name, Vector2(122, 122), id == now, func():
-				main.equip(slot, id)
-				show_skills(), Look.BONE if _fits(slot, id) else Look.SEAM, "skill" if slot == 0 else _kind_of(slot))
+				main.equip(piece, slot, id)
+				show_skills(), Look.BONE if main.fits(piece, slot, id) else Look.SEAM, "skill" if slot == 0 and not body else _kind_of(slot), "In the " + PIECES[elsewhere[0]].to_lower() if not elsewhere.is_empty() else "")
 			b.size_flags_horizontal = SIZE_EXPAND_FILL
 			# Lets a finger that starts on a button drag the list.
 			b.mouse_filter = MOUSE_FILTER_PASS
@@ -537,15 +594,21 @@ func show_skills() -> void:
 			gap.mouse_filter = MOUSE_FILTER_IGNORE
 			grid.add_child(gap)
 
-## Main and second skills are listed by element, so none is overlooked. Supports that fit the main skill come first.
+## Active skills are listed by element, so none is overlooked. Supports that fit the skill come first, triggers under their own heading.
 func _groups(pool: Dictionary) -> Array:
 	var ids: Array = pool.keys()
-	if slot != 0 and slot != 6:
-		return [["", ids.filter(func(id): return _fits(slot, id)) + ids.filter(func(id): return not _fits(slot, id))]]
+	if piece == "body":
+		return [["", ids]]
+	if slot > 0:
+		var good: Array = ids.filter(func(id): return main.fits(piece, slot, id))
+		var casts: Array = ids.filter(func(id): return Data.SUPPORTS[id].has("trigger"))
+		return [["Cast by itself when something happens", casts], ["Fits this skill", good.filter(func(id): return not id in casts)],
+			["Does nothing here", ids.filter(func(id): return not id in good and not id in casts)]].filter(func(g): return not g[1].is_empty())
 	var out := []
 	for el in Data.Elements.NAMES:
-		out.append([Data.Elements.NAMES[el], ids.filter(func(id): return Data.element(id) == el)])
-	out.append(["Help without damage", ids.filter(func(id): return Data.element(id) == "")])
+		out.append([Data.Elements.NAMES[el], ids.filter(func(id): return Data.element(id) == el and not id in Data.MOVES)])
+	out.append(["Movement", ids.filter(func(id): return id in Data.MOVES)])
+	out.append(["Help without damage", ids.filter(func(id): return Data.element(id) == "" and not id in Data.MOVES)])
 	return out.filter(func(g): return not g[1].is_empty())
 
 func _bring_into_view(scroll: ScrollContainer, b: Control) -> void:

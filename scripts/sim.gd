@@ -52,6 +52,17 @@ const HORDE := {
 const HEAL_R := 170.0
 const ELITES := ["swift", "volatile", "stout"]
 
+## An active skill in a piece of equipment, with the supports beside it that do something.
+class Link:
+	var id := ""
+	var place := ""
+	var supports: Array = []
+	var turned := ""   # element a rite gives the skill
+	var lead := false  # the main skill, which works by itself
+	var trigger := ""  # support that casts it. Then it has no button
+	var wait := 0.0    # seconds until it can be triggered again
+	var due := false
+
 class Enemy:
 	var no := 0 # counts up, so the same seed gives the same run
 	var kind := 0
@@ -94,7 +105,7 @@ class Enemy:
 
 class Minion:
 	var kind := "skeleton" # skeleton, golem, totem
-	var mine := false     # raised by the main skill, so supports apply
+	var mine: Link = null # the skill that raised it, so its supports apply
 	var pos := Vector2.ZERO
 	var dir := Vector2.DOWN
 	var t := 10.0
@@ -148,10 +159,10 @@ var weapon_id := "axe"
 var weapon: Dictionary # numbers of the basic attack
 var main_id := "cleave"
 var atk: Dictionary    # numbers of the main skill
-var supports: Array = [] # only those that work with the main skill
-var move_id := "leap"
-var second_id := "quake"
-var skills: Array = [] # the two skills with buttons: movement, second
+var links: Array = []  # every skill of the build
+var lead: Link         # the main skill
+var cur: Link = null   # the skill that deals damage right now. Its supports and on-hit effects apply. Null for everything else
+var skills: Array = [] # skills with buttons, movement first
 var perks: Array = [] # equipped uniques and keystones
 var mods := {}        # summed bonuses from the passive tree
 var hp := 120.0
@@ -185,25 +196,30 @@ var empowered := false
 var palm := 0
 var uses := 0
 var echo_t := 0.0
+var echo_k := 1.0
 var main_on := true    # the button of the main skill
 var trial := {}        # trial of the boss that runs now, see trials.gd
-var by_main := false   # true while the main skill deals damage, so supports and on-hit effects apply
+var by_main: bool:     # whether a skill of the build deals the damage
+	get: return cur != null
 var el := "phys"       # element of the hit being resolved, set by power()
-var turned := ""       # element a rite gives the main skill
 var realm := {}        # what the monsters of this map or the boss are weak to
 var tempest_t := 0.0
 var tempest_tick := 0.0
 var tempest_k := 1.0
 var cast_k := 1.0      # power of the cast being resolved
 var triggered := false
-var trigger_t := 0.0
-var trigger_due := false
+var casts := 0         # skills cast from a button or a trigger, and the last of them, for animation
+var cast_id := ""
 var trigger_kills := 0
 var cyclone_k := 1.0
 var blades_k := 1.0
-var flick_n := 0       # blows left of the second skill Flicker Strike
+var storm_k := 1.0
+var ward_k := 1.0
+var dash_k := 1.0
+var flick_n := 0       # blows left of Flicker Strike when it is not the main skill
 var flick_t := 0.0
-var again_t := 0.0     # Second Voice: time to the repeated cast
+var flick_k := 1.0
+var again: Array = []  # casts that repeat: {t, link, k}
 var bolt_look := ""    # "axe" and "orb" fly in their own way
 var leech := 6.0
 var heal_acc := 0.0
@@ -259,6 +275,7 @@ var lunge := false         # the Rapier's next basic attack
 var ember_next := 6.0
 var comet_next := 10.0
 var orrery_next := 12.0
+var orrery_n := 0
 var glass_next := 0.0      # rest of the Last Hour
 var beat := 0
 var trophies: Array = []   # "mini", "elite" and "boss", each may give an item after the run
@@ -293,17 +310,37 @@ func _init(map_level := 1, rng_seed := 0, hero_name := "reaver", build := {}, eq
 	hero = Data.HEROES[hero_id]
 	var b: Dictionary = hero.build.duplicate(true)
 	b.merge(build, true)
-	main_id = b.main
+	if build.has("main"):
+		b.links = Data.linked(build, hero.build.links)
+		b.lead = "weapon"
+	for place in Data.LINKS:
+		var row: Array = b.links[place]
+		if row.is_empty() or row[0] == "":
+			continue
+		var l := Link.new()
+		l.id = row[0]
+		l.place = place
+		l.lead = place == b.lead
+		var beside: Array = row.slice(1)
+		l.supports = beside.filter(func(id): return id != "" and Data.works(id, l.id, beside, l.lead))
+		l.turned = Elements.turned(Data.element(l.id), l.supports)
+		for id in l.supports:
+			if Data.SUPPORTS[id].has("trigger"):
+				l.trigger = id
+		links.append(l)
+		if l.lead:
+			lead = l
+		else:
+			cooldown[l.id] = 0.0
+	main_id = lead.id
 	atk = Data.main_info(main_id)
 	weapon_id = b.weapon
 	for id in equipped:
 		weapon_id = Data.UNIQUES[id].get("type", weapon_id)
 	weapon = Data.WEAPONS[weapon_id]
-	supports = b.supports.filter(func(id): return Data.works(id, main_id, b.supports))
-	turned = Elements.turned(Elements.of(atk.tags), supports)
-	move_id = b.move
-	second_id = b.second
-	skills = [move_id, second_id]
+	var pressed: Array = links.filter(func(l): return not l.lead and l.trigger == "").map(func(l): return l.id)
+	skills = pressed.filter(func(id): return id in Data.MOVES) + pressed.filter(func(id): return not id in Data.MOVES)
+	skills = skills.slice(0, Data.BUTTONS)
 	passives = b.passives.duplicate()
 	mods = Passives.total(b.get("tree", []))
 	for id in equipped:
@@ -316,8 +353,6 @@ func _init(map_level := 1, rng_seed := 0, hero_name := "reaver", build := {}, eq
 	perks = equipped + Passives.keystones(b.get("tree", [])) + passives
 	max_hp = roundf(hero.hp * (1.0 + m("hp")) * (0.5 if has("glass") else 1.0) * (0.75 if has("evade") else 1.0))
 	hp = max_hp
-	for id in skills:
-		cooldown[id] = 0.0
 	level_map = map_level
 	tier = Data.tier(level_map)
 	duel = Data.MAPS[map_id].has("duel")
@@ -352,14 +387,31 @@ func has(id: String) -> bool:
 func m(key: String) -> float:
 	return mods.get(key, 0.0)
 
+## Whether the skill that deals damage right now has this support.
 func sup(id: String) -> bool:
-	return id in supports
+	return cur != null and id in cur.supports
+
+## Whether any skill of the build has it.
+func any_sup(id: String) -> bool:
+	return links.any(func(l): return id in l.supports)
+
+## The link that holds a skill, null if the build does not have it.
+func owner(id: String) -> Link:
+	for l in links:
+		if l.id == id:
+			return l
+	return null
+
+## The element a rite gives a skill of the build, "" without one.
+func hue_of(id: String) -> String:
+	var l := owner(id)
+	return l.turned if l else ""
 
 ## Damage of one hit. Tags pick which tree bonuses apply: attack, skill, phys, fire, cold, light, poison, proj.
 ## Also sets the element of the hit. A rite changes it, and then the bonuses of both elements apply.
 func power(mult: float, tags: Array) -> float:
 	var own := Elements.of(tags)
-	el = turned if by_main and turned != "" else (own if own != "" else "phys")
+	el = cur.turned if cur != null and cur.turned != "" else (own if own != "" else "phys")
 	var inc: float = 0.2 * up("blade") + m("dmg")
 	for t in tags:
 		inc += m(t)
@@ -371,8 +423,8 @@ func power(mult: float, tags: Array) -> float:
 	if "minion" in tags and hero_id == "binder":
 		d *= 1.25
 	d *= cast_k
-	if by_main:
-		for id in supports:
+	if cur != null:
+		for id in cur.supports:
 			d *= MORE.get(id, 1.0)
 	if has("frenzied"):
 		d *= 1.45 if hp < max_hp * 0.5 else 0.9
@@ -415,10 +467,10 @@ func power(mult: float, tags: Array) -> float:
 func reach(base: float = atk.range) -> float:
 	return base * (0.7 if has("blindfold") else 1.0) * (1.0 + 0.15 * up("reach") + m("range"))
 
-func area(mine := by_main) -> float:
+func area(from: Link = cur) -> float:
 	var a := 1.0 + m("area")
-	if mine:
-		a *= (1.35 if sup("wider") else 1.0) * (0.75 if sup("focused") else 1.0)
+	if from != null:
+		a *= (1.35 if "wider" in from.supports else 1.0) * (0.75 if "focused" in from.supports else 1.0)
 	return a
 
 ## How long skills last. Triggered casts last half as long.
@@ -426,7 +478,11 @@ func lasting(sec: float) -> float:
 	return sec * (1.0 + m("dur")) * (0.5 if triggered else 1.0)
 
 func attack_time() -> float:
-	return atk.rate / _haste() * (1.2 if sup("heavy") else 1.0) / (1.3 if sup("swift") else 1.0) / (1.0 + 0.03 * pace_n)
+	return atk.rate / _haste() * _slowness(lead) / (1.0 + 0.03 * pace_n)
+
+## What supports do to the time between two uses of a skill.
+func _slowness(l: Link) -> float:
+	return (1.2 if "heavy" in l.supports else 1.0) / (1.3 if "swift" in l.supports else 1.0)
 
 ## How much faster than normal the main skill and the basic attack are.
 func _haste() -> float:
@@ -449,14 +505,18 @@ func xp_need() -> int:
 	return 5 + level * 4
 
 func max_cooldown(id: String) -> float:
+	var move := id in Data.MOVES
 	var cd: float = Data.SKILLS[id].cd / (1.0 + 0.12 * up("focus") + m("cdr"))
+	var l := owner(id)
+	if l:
+		cd *= _slowness(l)
 	if has("debt"):
-		cd *= 0.5 if id == move_id else 1.25
+		cd *= 0.5 if move else 1.25
 	if has("pact"):
 		cd *= 0.6
-	if has("choir") and id == second_id:
+	if has("choir") and not move:
 		cd *= 1.6
-	if id == move_id:
+	if move:
 		cd /= 1.0 + m("movecd")
 	return cd
 
@@ -548,6 +608,8 @@ func _player(dt: float, move: Vector2) -> void:
 		still_t = 0.0
 		move_t = minf(2.0, move_t + dt * 3.0)
 	if dash_t > 0.0:
+		cur = owner(dash_kind)
+		cast_k = dash_k
 		dash_t -= dt
 		pos += dash_dir * 950.0 * dt
 		if dash_kind == "charge":
@@ -555,9 +617,11 @@ func _player(dt: float, move: Vector2) -> void:
 		if dash_t <= 0.0 and dash_kind == "dash" and up("ghost") > 0:
 			strikes.append(_strike(pos, 0.01, 130.0, 2.0, 160.0, "fire"))
 		if dash_t <= 0.0 and dash_kind == "leap":
-			strikes.append(_strike(pos, 0.01, 145.0, 5.0 if up("crush") > 0 else 2.5, 200.0))
+			_drop(pos, 0.01, 145.0, 5.0 if up("crush") > 0 else 2.5, 200.0)
 		if dash_t <= 0.0 and dash_kind == "hook":
 			_drop(pos, 0.01, 115.0, 1.6, 20.0, "phys", 1.0)
+		cur = null
+		cast_k = 1.0
 	else:
 		pos += move.limit_length(1.0) * hero.speed * (1.0 + 0.08 * up("boots") + m("speed")) * (0.85 if has("unbroken") else 1.0) * (1.5 if ghost_t > 0.0 or fear_t > 0.0 else 1.0) * (1.35 if haste_t > 0.0 else 1.0) * dt
 		if boss and boss.mode == "drag" and invuln <= 0.0:
@@ -596,16 +660,18 @@ func _stay() -> void:
 		pos = land.goal + (from.normalized() if from.length() > 1.0 else Vector2.LEFT) * (BOSS_ARENA + 40.0)
 
 func use(id: String) -> bool:
-	if state != "run" or cooldown.get(id, 1.0) > 0.0 or (id == second_id and has("reaction")):
+	var l := owner(id)
+	var move := id in Data.MOVES
+	if state != "run" or cooldown.get(id, 1.0) > 0.0 or not id in skills or (has("reaction") and not move):
 		return false
-	var cost := max_hp * 0.07 if has("pact") else 0.0
+	var cost := (max_hp * 0.07 if has("pact") else 0.0) + (8.0 if "tax" in l.supports else 0.0)
 	var from := pos
-	if hp <= cost or not _cast(id):
+	if hp <= cost or not _cast_from(l, 1.0):
 		return false
 	hp -= cost
 	empowered = hero_id == "dancer"
 	cooldown[id] = max_cooldown(id)
-	if id == move_id:
+	if move:
 		_trigger("onmove")
 		if has("winter"):
 			_drop(from, 0.01, 150.0, 1.5, 20.0, "cold", 1.6)
@@ -616,45 +682,72 @@ func use(id: String) -> bool:
 			strikes.append(_strike(from, 0.5, 150.0, 3.2, 180.0, "fire"))
 		if has("twice") and rng.randf() < 0.4:
 			cooldown[id] = 0.15
-	elif has("choir"):
-		again_t = 0.4
+	else:
+		if has("choir"):
+			again.append({"t": 0.4, "link": l, "k": 1.0})
+		if "echo" in l.supports:
+			again.append({"t": 0.25, "link": l, "k": 0.45})
 	return true
 
-## Marks the second skill for a free cast. It happens at the end of the step, never inside a hit.
-func _trigger(kind: String) -> void:
-	if sup(kind) and trigger_t <= 0.0:
-		trigger_due = true
+## Casts the skill of a link with its supports. k is the power of the cast.
+func _cast_from(l: Link, k: float) -> bool:
+	cur = l
+	cast_k = k
+	var done := _cast(l.id)
+	if done:
+		casts += 1
+		cast_id = l.id
+		if "spirit" in l.supports and l.id != "flicker":
+			_volley(_aim(), 1, 0.2, 1.6, 1.6, false, Data.MAINS[l.id].tags + ["proj"])
+	cur = null
+	cast_k = 1.0
+	return done
 
-func trigger_time() -> float:
-	return maxf(0.6, Data.SKILLS[second_id].cd * 0.3) / ((2.0 if has("reaction") else 1.0) * (1.4 if has("tear") else 1.0))
+## Something happened that casts skills. They follow at the end of the step, never inside a hit.
+func _trigger(kind: String) -> void:
+	for l in links:
+		if l.trigger == kind and l.wait <= 0.0:
+			l.due = true
+
+## Rest between two casts of a triggered skill.
+func trigger_time(l: Link) -> float:
+	return maxf(0.6, Data.SKILLS[l.id].cd * 0.3 * _slowness(l)) / ((2.0 if has("reaction") else 1.0) * (1.4 if has("tear") else 1.0))
 
 func _triggers(dt: float) -> void:
-	trigger_t = maxf(0.0, trigger_t - dt)
 	if still_t > 0.4:
 		_trigger("onstill")
 	if has("orrery"):
 		orrery_next -= dt
-		if orrery_next <= 0.0 and _closest(420.0) != null:
+		var mine: Array = links.filter(func(l): return not l.lead and l.trigger == "" and not l.id in Data.MOVES)
+		if orrery_next <= 0.0 and not mine.is_empty() and _closest(420.0) != null:
 			orrery_next = 12.0
-			trigger_due = true
-	if not trigger_due:
-		return
-	trigger_due = false
-	triggered = true
-	cast_k = 0.6 * (1.0 + m("trigger"))
-	if _cast(second_id):
-		trigger_t = trigger_time()
-		_fx("cast", pos, 44.0, 0.3)
-	triggered = false
-	cast_k = 1.0
+			orrery_n += 1
+			mine[orrery_n % mine.size()].due = true
+	for l in links:
+		l.wait = maxf(0.0, l.wait - dt)
+		# A crowded screen makes the next cast wait, which also keeps the game smooth on phones.
+		if not l.due or strikes.size() > 120:
+			continue
+		l.due = false
+		triggered = true
+		var k := 0.6 * (1.0 + m("trigger"))
+		if _cast_from(l, k):
+			l.wait = trigger_time(l)
+			_fx("cast", pos, 44.0, 0.3)
+			if "tax" in l.supports and hp > 8.0:
+				hp -= 2.0
+			if "echo" in l.supports:
+				again.append({"t": 0.25, "link": l, "k": k * 0.45})
+		triggered = false
 
-## Runs one skill from a button or a trigger. The main skill has its own way in _use_main.
+## What a skill does when it is cast from a button or a trigger. The main skill has its own way in _use_main.
 func _cast(id: String) -> bool:
 	match id:
 		"dash", "roll", "leap", "charge":
 			dash_kind = id
 			dash_dir = facing
 			dash_t = {"leap": 0.26, "charge": 0.32}.get(id, 0.18)
+			dash_k = cast_k
 			invuln = maxf(invuln, dash_t + 0.14)
 			_fx("dash", pos, 24.0, 0.3)
 		"ghost":
@@ -667,6 +760,7 @@ func _cast(id: String) -> bool:
 			dash_dir = (goal - pos).normalized() if goal != null else facing
 			var far: float = pos.distance_to(goal) - 34.0 if goal != null else 260.0
 			dash_t = clampf(far / 950.0, 0.05, 0.5)
+			dash_k = cast_k
 			invuln = maxf(invuln, dash_t + 0.3)
 			if goal != null:
 				fx.append({"kind": "chain", "pos": goal, "from": pos, "r": 0.0, "t": 0.0, "life": dash_t + 0.1, "ang": 0.0})
@@ -747,8 +841,9 @@ func _cast(id: String) -> bool:
 		"storm":
 			storm_t = lasting(2.5)
 			storm_tick = 0.0
+			storm_k = cast_k
 		"skeletons":
-			var n := 4 + _more_skeletons()
+			var n := 4 + _more_skeletons() + (2 if sup("swarm") else 0)
 			for i in (ceili(n / 2.0) if triggered else n):
 				_raise("skeleton", pos + Vector2.from_angle(TAU * i / 5.0 + 0.4) * (55.0 + 12.0 * (i / 5)), 14.0)
 		"golem":
@@ -756,7 +851,7 @@ func _cast(id: String) -> bool:
 			_raise("golem", pos + facing * 70.0, 20.0)
 		"totem":
 			minions = minions.filter(func(g): return g.kind != "totem")
-			for i in 1 + up("pair"):
+			for i in 1 + up("pair") + (1 if sup("swarm") else 0):
 				_raise("totem", pos + facing.rotated(1.2 * i) * 60.0, 9.0)
 		"cleave":
 			var r := 210.0 * area()
@@ -777,6 +872,7 @@ func _cast(id: String) -> bool:
 				return false
 			flick_n = 4 if triggered else 8
 			flick_t = 0.0
+			flick_k = cast_k
 		"lance":
 			_lance(_aim(), 430.0, 40.0, 6.0)
 		"orb":
@@ -792,6 +888,7 @@ func _cast(id: String) -> bool:
 		"ward":
 			ward_t = lasting(4.0)
 			ward_tick = 0.0
+			ward_k = cast_k
 		"chain":
 			if not _chain_lightning(6, 3.2):
 				return false
@@ -854,11 +951,11 @@ func _spikes(aim: Vector2, n: int, mult: float) -> void:
 		strikes[-1].look = "spike"
 
 func _mine(at: Vector2, mult: float) -> void:
-	zones.append({"kind": "mine", "pos": at, "t": 9.0, "life": 9.0, "r": 105.0, "tick": 0.0, "main": by_main, "k": cast_k, "mult": mult})
+	zones.append({"kind": "mine", "pos": at, "t": 9.0, "life": 9.0, "r": 105.0, "tick": 0.0, "main": cur, "k": cast_k, "mult": mult})
 
 func _cloud(at: Vector2, r: float, mult: float, sec: float, kind := "cloud") -> void:
 	var own := "poison" if kind == "cloud" else "cold"
-	zones.append({"kind": kind, "el": turned if by_main and turned != "" else own, "pos": at, "t": sec * (1.0 + 0.4 * up("linger")), "life": sec, "r": r * area(), "tick": 0.0, "main": by_main, "k": cast_k, "mult": mult})
+	zones.append({"kind": kind, "el": cur.turned if cur != null and cur.turned != "" else own, "pos": at, "t": sec * (1.0 + 0.4 * up("linger")), "life": sec, "r": r * area(), "tick": 0.0, "main": cur, "k": cast_k, "mult": mult})
 
 func _hammers(n: int, mult: float, tags: Array) -> void:
 	n += up("split") + int(m("extra")) + (2 if by_main and sup("multi") else 0)
@@ -950,17 +1047,17 @@ func _more_skeletons() -> int:
 func _drop(at: Vector2, wait: float, r: float, mult: float, push: float, element := "phys", freeze := 0.0) -> void:
 	var s := _strike(at, wait, r, mult, push, element)
 	s.r = r * area()
-	if by_main and turned != "":
-		s.el = turned
+	if cur != null and cur.turned != "":
+		s.el = cur.turned
 		if element == "cold":
 			freeze = 0.0
 	s.freeze = freeze
-	s.main = by_main
+	s.main = cur
 	s.k = cast_k
 	strikes.append(s)
 
 func _snare(at: Vector2, r: float, mult: float, sec: float) -> void:
-	zones.append({"kind": "snare", "pos": at, "t": sec, "life": sec, "r": r * area(), "tick": 0.0, "main": by_main, "k": cast_k, "mult": mult})
+	zones.append({"kind": "snare", "pos": at, "t": sec, "life": sec, "r": r * area(), "tick": 0.0, "main": cur, "k": cast_k, "mult": mult})
 
 func _chain_lightning(jumps: int, mult: float) -> bool:
 	if foe():
@@ -990,7 +1087,7 @@ func _raise(kind: String, at: Vector2, life: float) -> void:
 	var g := Minion.new()
 	g.kind = kind
 	g.pos = land.push(at, 12.0)
-	g.mine = by_main
+	g.mine = cur
 	g.t = life * (1.0 + m("minion_life"))
 	g.next = 0.7 + rng.randf() * 0.3
 	if kind == "skeleton":
@@ -1001,8 +1098,8 @@ func _raise(kind: String, at: Vector2, life: float) -> void:
 
 func _minions(dt: float) -> void:
 	for g in minions:
-		by_main = g.mine
-		var pace := 1.4 if g.mine and sup("frenzy") else 1.0
+		cur = g.mine
+		var pace := 1.4 if sup("frenzy") else 1.0
 		g.t -= dt
 		g.age += dt
 		g.next -= dt
@@ -1034,7 +1131,7 @@ func _minions(dt: float) -> void:
 				g.next = 0.7 / pace
 				g.since = 0.0
 				var v: Vector2 = (goal - g.pos).normalized()
-				_volley(v, 1, 0.2, atk.mult if g.mine else 1.3, 0.85, true, ["minion", "fire", "proj"], g.pos + Vector2(0, -20))
+				_volley(v, 1, 0.2, atk.mult if g.mine == lead else 1.3, 0.85, true, ["minion", "fire", "proj"], g.pos + Vector2(0, -20))
 				sfx("fire")
 			continue
 		var big: bool = g.kind == "golem"
@@ -1054,7 +1151,7 @@ func _minions(dt: float) -> void:
 					_fx("slam", g.pos, 92.0 * area(), 0.3)
 					sfx("quake")
 				else:
-					_area(goal, 24.0, power(atk.mult if g.mine else 0.55, tags), 40.0)
+					_area(goal, 24.0, power(atk.mult if g.mine == lead else 0.55, tags), 40.0)
 		elif to.length() > 6.0:
 			g.moving = true
 			g.dir = to
@@ -1065,7 +1162,7 @@ func _minions(dt: float) -> void:
 		g.pos = land.push(g.pos, 12.0)
 		if g.t <= 0.0 and g.kind == "skeleton" and has("collar"):
 			strikes.append(_strike(g.pos, 0.05, 90.0, 2.0, 80.0))
-	by_main = false
+	cur = null
 	minions = minions.filter(func(g): return g.t > 0.0)
 
 func _passives(dt: float) -> void:
@@ -1189,7 +1286,7 @@ func _closest(dist: float):
 	return best
 
 func _strike(at: Vector2, wait: float, r: float, mult: float, push: float, element := "phys") -> Dictionary:
-	return {"pos": at, "t": wait, "life": wait, "r": r * area(false), "look": "", "tags": ["skill", element], "el": element, "mult": mult, "flat": 0.0, "push": push, "freeze": 0.0, "main": false, "k": 1.0}
+	return {"pos": at, "t": wait, "life": wait, "r": r * area(null), "look": "", "tags": ["skill", element], "el": element, "mult": mult, "flat": 0.0, "push": push, "freeze": 0.0, "main": null, "k": 1.0}
 
 func _best_cluster(dist: float):
 	if foe() and boss.pos.distance_to(pos) < dist + boss.r:
@@ -1229,7 +1326,7 @@ func _basic(dt: float) -> void:
 	basic_t = weapon.rate / _haste()
 	basic_age = 0.0
 	basic_dir = (target - pos).normalized()
-	by_main = has("hand")
+	cur = lead if has("hand") else null
 	basics += 1
 	if lunge:
 		lunge = false
@@ -1243,7 +1340,7 @@ func _basic(dt: float) -> void:
 				bolts[-1 - i].pierce += 4
 	if has("harvest") and basics % 3 == 0:
 		_shoot_as("axe", basic_dir, 1, 1.2, 1.1, ["attack", "phys", "proj"])
-	by_main = false
+	cur = null
 	cast_k = 1.0
 	if has("knuckles") and basics % 5 == 0:
 		_area(pos, 175.0, power(1.7, ["attack", "phys"]), 150.0)
@@ -1268,9 +1365,9 @@ func _attack(dt: float) -> void:
 	if target == null:
 		return
 	attack_t = attack_time()
-	if sup("pace"):
+	if "pace" in lead.supports:
 		pace_n = mini(12, pace_n + 1)
-	if sup("tax") and hp > 8.0:
+	if "tax" in lead.supports and hp > 8.0:
 		hp -= 1.0
 	if has("eye") and uses % 12 == 11:
 		var struck := _near(pos, 330.0)
@@ -1293,7 +1390,7 @@ func _attack(dt: float) -> void:
 		combo = 0
 	for i in (2 if strong and has("oath") else 1):
 		_use_main(target, k * (2.0 if strong else 1.0))
-	if sup("echo"):
+	if "echo" in lead.supports:
 		echo_t = 0.16
 	if uses % 6 == 0:
 		_trigger("rhythm")
@@ -1317,7 +1414,7 @@ func _attack(dt: float) -> void:
 
 ## One use of the main skill. Supports apply through by_main.
 func _use_main(target: Vector2, k: float) -> void:
-	by_main = true
+	cur = lead
 	cast_k = k
 	var aim: Vector2 = (target - pos).normalized()
 	var mult: float = atk.mult
@@ -1398,11 +1495,11 @@ func _use_main(target: Vector2, k: float) -> void:
 			bolt_look = ""
 		"skeletons":
 			var most := mini(MAX_SKELETONS, 5 + _more_skeletons() + (2 if sup("swarm") else 0))
-			if minions.filter(func(g): return g.mine).size() < most:
+			if minions.filter(func(g): return g.mine == lead).size() < most:
 				_raise("skeleton", pos + _around(45.0, 70.0), 16.0)
 				sfx("raise")
 		"totem":
-			if minions.filter(func(g): return g.mine).size() < 1 + up("pair") + (1 if sup("swarm") else 0):
+			if minions.filter(func(g): return g.mine == lead).size() < 1 + up("pair") + (1 if sup("swarm") else 0):
 				_raise("totem", pos + aim * 70.0, 9.0)
 				sfx("raise")
 		_:
@@ -1411,7 +1508,7 @@ func _use_main(target: Vector2, k: float) -> void:
 			_swing(aim, hit)
 	if SOUND_MAIN.has(main_id):
 		sfx(SOUND_MAIN[main_id])
-	by_main = false
+	cur = null
 	cast_k = 1.0
 
 const SOUND_MAIN := {"spear": "ice", "spark": "zap", "caustic": "cast", "viper": "swing2", "rend": "swing1", "pods": "cast", "spikes": "quake", "ball": "zap", "souls": "cast", "hammer": "axe", "cloud": "cast", "flicker": "swing1", "lance": "zap", "orb": "ice", "throw": "axe", "rain": "swing2", "cleave": "axe", "palm": "punch", "barrage": "bow", "fireball": "fire", "storm": "bow", "chain": "zap", "meteor": "cast", "star": "cast", "snare": "swing2"}
@@ -1452,7 +1549,7 @@ func _volley(aim: Vector2, n: int, spread: float, mult: float, size: float, fier
 
 func _bolt(from: Vector2, v: Vector2, dmg: float, size: float, dist: float, blast: float, pierce: int) -> void:
 	var b := {"pos": from, "v": v, "dmg": dmg, "size": size, "t": dist / v.length(), "pierce": pierce, "hit": [], "blast": blast,
-		"main": by_main, "life": dist / v.length(), "fork": false, "jumps": 0, "back": false, "look": bolt_look, "tick": 0.0, "el": el, "seek": bolt_look == "soul" or (by_main and sup("seek")), "from": from, "turn": v.angle(), "far": 30.0}
+		"main": cur, "life": dist / v.length(), "fork": false, "jumps": 0, "back": false, "look": bolt_look, "tick": 0.0, "el": el, "seek": bolt_look == "soul" or (by_main and sup("seek")), "from": from, "turn": v.angle(), "far": 30.0}
 	if bolt_look == "soul":
 		b.v = v * rng.randf_range(0.55, 0.75)
 		b.t = 2.2
@@ -1485,7 +1582,7 @@ func _bolt(from: Vector2, v: Vector2, dmg: float, size: float, dist: float, blas
 func _bolts(dt: float) -> void:
 	var born := []
 	for b in bolts:
-		by_main = b.main
+		cur = b.main
 		el = b.el
 		if b.look == "spark":
 			# Wanders about, and can strike the same enemy again after a while.
@@ -1597,7 +1694,7 @@ func _bolts(dt: float) -> void:
 			b.v = -b.v
 			b.t = b.life
 			b.hit = []
-	by_main = false
+	cur = null
 	bolts = bolts.filter(func(b): return b.t > 0.0)
 	bolts.append_array(born)
 	# A hard cap keeps extreme builds playable on weak phones.
@@ -1620,45 +1717,48 @@ func _next_target(b: Dictionary):
 
 func _skills(dt: float) -> void:
 	attack_age += dt
-	if again_t > 0.0:
-		again_t -= dt
-		if again_t <= 0.0:
-			_cast(second_id)
+	for a in again:
+		a.t -= dt
+		if a.t <= 0.0:
+			_cast_from(a.link, a.k)
+	again = again.filter(func(a): return a.t > 0.0)
 	if flick_n > 0:
 		flick_t -= dt
 		if flick_t <= 0.0:
 			flick_t = 0.13
+			cur = owner("flicker")
+			cast_k = flick_k
 			flick_n = flick_n - 1 if _flicker(420.0, 1.9, ["attack", "phys"]) else 0
 			sfx("swing1")
 	if cyclone_t > 0.0:
-		by_main = main_id == "cyclone"
+		cur = owner("cyclone")
 		cyclone_t -= dt
 		cyclone_tick -= dt
 		if cyclone_tick <= 0.0:
-			cyclone_tick += 0.25 * (attack_time() / atk.rate if by_main else 1.0)
+			cyclone_tick += 0.25 * (attack_time() / atk.rate if cur == lead else 1.0)
 			cast_k = cyclone_k
-			_area(pos, 135.0 * area(), power(atk.mult if by_main else 0.6, ["skill", "phys"]), -110.0 if up("drag") > 0 else 30.0)
+			_area(pos, 135.0 * area(), power(atk.mult if cur == lead else 0.6, ["skill", "phys"]), -110.0 if up("drag") > 0 else 30.0)
 			sfx("swing2")
 	if blades_t > 0.0:
-		by_main = main_id == "blades"
+		cur = owner("blades")
 		blades_t -= dt
 		blades_tick -= dt
 		if blades_tick <= 0.0:
-			blades_tick += 0.2 * (attack_time() / atk.rate if by_main else 1.0)
+			blades_tick += 0.2 * (attack_time() / atk.rate if cur == lead else 1.0)
 			cast_k = blades_k
 			for p in blade_spots():
-				_area(p, 46.0 * area(), power(atk.mult if by_main else 0.75, ["skill", "phys"]), 50.0)
+				_area(p, 46.0 * area(), power(atk.mult if cur == lead else 0.75, ["skill", "phys"]), 50.0)
 	if flame_t > 0.0:
-		by_main = main_id == "flame"
+		cur = owner("flame")
 		flame_t -= dt
 		var goal = _closest(320.0)
 		flame_dir = (goal - pos).normalized() if goal != null else facing
 		flame_tick -= dt
 		if flame_tick <= 0.0:
-			flame_tick += 0.2 * (attack_time() / atk.rate if by_main else 1.0)
+			flame_tick += 0.2 * (attack_time() / atk.rate if cur == lead else 1.0)
 			cast_k = flame_k
 			var far := flame_reach()
-			var hot := power(atk.mult if by_main else 0.8, ["skill", "fire"])
+			var hot := power(atk.mult if cur == lead else 0.8, ["skill", "fire"])
 			for e in _near(pos, far + 20.0):
 				var to: Vector2 = e.pos - pos
 				if to.length() < far + e.r and absf(flame_dir.angle_to(to)) < 0.5:
@@ -1667,35 +1767,39 @@ func _skills(dt: float) -> void:
 				_hurt_boss(hot)
 			if rng.randf() < 0.3:
 				sfx("fire")
-	by_main = false
-	cast_k = 1.0
 	if ward_t > 0.0:
+		cur = owner("ward")
+		cast_k = ward_k
 		ward_t -= dt
 		ward_tick -= dt
 		if ward_tick <= 0.0:
 			ward_tick += 0.4
 			_area(pos, 125.0 * area(), power(0.5, ["skill", "cold"]), 260.0)
 	if tempest_t > 0.0:
+		cur = owner("tempest")
 		tempest_t -= dt
 		tempest_tick -= dt
 		if tempest_tick <= 0.0:
 			tempest_tick += 0.3
 			cast_k = tempest_k
 			_thunder(1 + up("wrath"), 2.2, 400.0, 75.0)
-			cast_k = 1.0
 	if storm_t > 0.0:
+		cur = owner("storm")
+		cast_k = storm_k
 		storm_t -= dt
 		storm_tick -= dt
 		if storm_tick <= 0.0:
 			storm_tick += 0.11
 			for i in 3:
 				_volley(Vector2.from_angle(storm_t * 5.0 + TAU * i / 3.0), 1, 0.2, 0.7, 1.0, false, ["skill", "phys", "proj"])
+	cur = null
+	cast_k = 1.0
 	var due := strikes.filter(func(s): return s.t <= dt)
 	strikes = strikes.filter(func(s): return s.t > dt)
 	for s in strikes:
 		s.t -= dt
 	for s in due:
-		by_main = s.main
+		cur = s.main
 		cast_k = s.k
 		var dmg := power(s.mult, s.tags)
 		el = s.el
@@ -1706,7 +1810,7 @@ func _skills(dt: float) -> void:
 		sfx({"fire": "boom", "cold": "ice", "light": "star" if s.life > 0.2 else "zap", "poison": "blast"}.get(el, "quake" if s.look != "gore" else "blast"))
 		jolt = maxf(jolt, minf(9.0, s.mult * 1.4))
 	for z in zones:
-		by_main = z.main
+		cur = z.main
 		cast_k = z.k
 		z.t -= dt
 		z.tick -= dt
@@ -1728,8 +1832,8 @@ func _skills(dt: float) -> void:
 					z.tick += 0.3
 					_area(z.pos, z.r, power(z.mult, ["skill", "phys"]), -150.0)
 				if z.t <= 0.0 and up("barbs") > 0:
-					_drop(z.pos, 0.01, z.r / area(), 1.5 if z.main else 5.0, 150.0)
-	by_main = false
+					_drop(z.pos, 0.01, z.r / area(), 1.5 if z.main == lead else 5.0, 150.0)
+	cur = null
 	cast_k = 1.0
 	zones = zones.filter(func(z): return z.t > 0.0)
 
@@ -1753,13 +1857,13 @@ func _pods(n: int, mult: float, at: Vector2, wide: float) -> void:
 		strikes[-1].look = "pod"
 
 func flame_reach() -> float:
-	return 235.0 * area(main_id == "flame") * (1.0 + 0.25 * up("bellows"))
+	return 235.0 * area(owner("flame")) * (1.0 + 0.25 * up("bellows"))
 
 func blade_spots() -> Array:
 	var out := []
 	var n := 3 + up("more")
 	for i in n:
-		out.append(pos + Vector2.from_angle(time * 5.0 + TAU * i / n) * 112.0 * area(main_id == "blades"))
+		out.append(pos + Vector2.from_angle(time * 5.0 + TAU * i / n) * 112.0 * area(owner("blades")))
 	return out
 
 func _area(c: Vector2, r: float, dmg: float, push: float, freeze := 0.0) -> void:
@@ -1790,7 +1894,7 @@ func _final(dmg: float, t) -> float:
 		dmg *= 1.5
 	if has("monocle"):
 		dmg *= 1.0 + 0.3 * far
-	if has("femur") and not by_main and t.hp > t.max_hp * 0.5:
+	if has("femur") and cur != lead and t.hp > t.max_hp * 0.5:
 		dmg *= 1.4
 	if has("fang") and (t.burn_t > 0.0 or t.venom > 0.0):
 		dmg *= 1.2
@@ -1824,17 +1928,18 @@ func _on_hit(t, dmg: float) -> void:
 	if crit and has("claws") and leech >= 1.0:
 		leech -= 1.0
 		hp = minf(max_hp, hp + 1.0)
-	if not by_main:
+	if cur != lead:
 		if has("brand"):
 			_burn(t, dmg * 0.2)
 		if has("maul") and t is Enemy and rng.randf() < 0.1:
 			t.frozen = maxf(t.frozen, 1.0)
+	if cur == null:
 		return
-	if has("venom"):
+	if has("venom") and cur == lead:
 		Elements.poison(self, t, dmg * 0.4)
 	if sup("toxin"):
 		Elements.poison(self, t, dmg * 0.35)
-	if sup("openveins") or main_id == "rend" or (m("bleed") > 0.0 and rng.randf() < m("bleed")):
+	if sup("openveins") or cur.id == "rend" or (m("bleed") > 0.0 and rng.randf() < m("bleed")):
 		Elements.bleed(self, t, dmg * 0.2)
 	if sup("ignite") or (m("ignite") > 0.0 and rng.randf() < m("ignite")):
 		_burn(t, dmg * 0.167)
@@ -1842,14 +1947,15 @@ func _on_hit(t, dmg: float) -> void:
 		t.shock_t = 3.0
 	if t is Enemy and rng.randf() < (0.15 if sup("frost") else 0.0) + m("frost"):
 		t.frozen = maxf(t.frozen, 1.0)
-	if has("thirst") and thirst >= 0.5:
+	if has("thirst") and cur == lead and thirst >= 0.5:
 		thirst -= 0.5
 		hp = minf(max_hp, hp + 0.5)
 	var drink := (0.6 if sup("leech") else 0.0) + m("leech")
 	if drink > 0.0 and leech >= drink:
 		leech -= drink
 		hp = minf(max_hp, hp + drink)
-	if crit:
+	# What a trigger casts never sets off another trigger.
+	if crit and cur.trigger == "":
 		_trigger("oncrit")
 
 func _hurt(e: Enemy, dmg: float, push: Vector2, plain := false) -> void:
@@ -1893,7 +1999,7 @@ func _hurt(e: Enemy, dmg: float, push: Vector2, plain := false) -> void:
 	e.hit_t = 0.0
 	if e.hp <= 0.0:
 		kills += 1
-		trigger_kills += 1
+		trigger_kills += 0 if cur != null and cur.trigger != "" else 1
 		if trigger_kills >= 10:
 			trigger_kills = 0
 			_trigger("onkill")
@@ -2467,7 +2573,7 @@ func _level_up() -> void:
 ## Upgrades this build can still take.
 func _pool() -> Array:
 	var pool: Array = Data.SHARED_UPS.duplicate()
-	for piece in [main_id] + skills + passives:
+	for piece in links.map(func(l): return l.id) + passives:
 		for id in Data.BUILD_UPS.get(piece, []):
 			if not id in pool:
 				pool.append(id)

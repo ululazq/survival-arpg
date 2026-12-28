@@ -9,15 +9,17 @@ Every boss holds trials: at certain points of his life he cannot be hurt until t
 - Each map has 20 levels in four difficulties: Dusk, Midnight, Witching Hour and Last Night. The king opens the next difficulty.
 - The throne opens after the graveyard, abbey, crypt and wood are won, and its level follows the lowest of them.
 - Left thumb: move. Attacks are automatic.
-- Right thumb: movement skill and second skill. They aim themselves.
-- Freedom: a hero is only a trait and a starting point. Any of the 7 heroes can use any weapon, main skill, supports, movement skill, second skill and passives, and reach any node of one shared passive tree.
-- A build is a weapon for the basic attack (5), one main skill that works by itself (35), four linked supports (50, such as Faster Projectiles, Fork, Spell Echo or Cast on Critical), a movement skill, a second skill and two passives.
-- Five elements: physical hits cause bleeding, fire burns, cold slows and freezes, lightning shocks, and poison adds up. A rite turns the main skill into another element, so Flicker Strike can be ice or poison. Every boss and his crowd are weak to one element and resist another, but nothing is immune.
+- Right thumb: up to three skills with a button. They aim themselves.
+- Freedom: a hero is only a trait and a starting point. Any of the 7 heroes can use any weapon, skills, supports and passives, and reach any node of one shared passive tree.
+- Sockets: weapon and armor have 6, helmet, gloves and shoes 4. The first socket of a piece holds one active skill (58, movement included), the others hold supports (50) that change only this skill. They belong to the place, not to the item worn there, so a new item never breaks a build. They open one by one with the first 14 points of the passive tree.
+- One of the five skills is the main skill and works by itself (35 can do that). Up to three others have a button. A skill linked to a trigger, such as Cast on Critical, has no button: only the trigger casts it, and anything the hero does can set it off. A critical Cyclone in the weapon can cast Meteor from the armor and Frost Nova from the helmet. What was cast by a trigger never sets off another one.
+- The rest of a build is a weapon for the basic attack (5) and two passives.
+- Five elements: physical hits cause bleeding, fire burns, cold slows and freezes, lightning shocks, and poison adds up. A rite turns a skill into another element, so Flicker Strike can be ice or poison. Every boss and his crowd are weak to one element and resist another, but nothing is immune.
 - Summons: skeletons, a golem and a fire totem. They grow with minion nodes and upgrades.
 - 62 unique items for nine places: weapon, helmet, armor, gloves, belt, shoes, necklace, earring and ring. Bosses always drop one, elite bosses and minibosses sometimes. Found again, an item gains a rank, up to 5.
 - Settings: sound, music, less motion, and quit.
 - The main skill works by itself. Its button stops and starts it, or the settings make it work only while held.
-- On PC: WASD, Space, J, K, Esc.
+- On PC: WASD, Space, J, L, K, Esc.
 
 Every push to `main` is tested by a bot and built into an APK by GitHub Actions. Get it from Releases.
 

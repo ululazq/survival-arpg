@@ -2,31 +2,46 @@ extends RefCounted
 ## Heroes, upgrades and unique items. The rules that use them are in sim.gd.
 
 ## Freedom rule: a hero only brings a trait, base stats and a start on the tree.
-## A build is a weapon for the basic attack, one main skill that works by itself with four supports linked to it,
-## a movement skill, a second skill and two passive skills. Any hero can use any of them and reach any tree node.
+## A build is a weapon for the basic attack, two passive skills, and five pieces of equipment with sockets.
+## The first socket of a piece holds any active skill, the others the supports that change only this skill.
+## One of the five is the main skill and works by itself. The others have a button, or a support that casts them.
 const Elements = preload("res://scripts/elements.gd")
 
 const HEROES := {
 	"reaver": {"name": "Bloodreaver", "sector": 0, "hp": 140.0, "speed": 200.0,
-		"build": {"weapon": "axe", "main": "cleave", "supports": ["heavy", "leech", "bloodburst", "onkill"], "move": "leap", "second": "quake", "passives": ["thirst", "hunter"]},
+		"build": {"weapon": "axe", "lead": "weapon", "passives": ["thirst", "hunter"], "links": {
+			"weapon": ["cleave", "heavy", "leech", "bloodburst", "crits", "wider"], "armor": ["quake", "onkill", "wider", "heavy", "knock", "opener"],
+			"helmet": ["offering", "wider", "openveins", "crits"], "gloves": ["rend", "openveins", "critd", "crits"], "shoes": ["leap", "wider", "knock", "heavy"]}},
 		"text": "Up to 60% more damage and 30% speed as HP drops."},
 	"dancer": {"name": "Blade Dancer", "sector": 1, "hp": 115.0, "speed": 210.0,
-		"build": {"weapon": "sword", "main": "flicker", "supports": ["leech", "crits", "critd", "oncrit"], "move": "dash", "second": "blades", "passives": ["echoing", "stone"]},
+		"build": {"weapon": "sword", "lead": "weapon", "passives": ["echoing", "stone"], "links": {
+			"weapon": ["flicker", "leech", "crits", "critd", "wider", "echo"], "armor": ["rain", "oncrit", "critd", "wider", "shock", "heavy"],
+			"helmet": ["blades", "wider", "crits", "heavy"], "gloves": ["throw", "back", "multi", "critd"], "shoes": ["dash", "swift", "", ""]}},
 		"text": "Pressing a skill makes your next main hit deal triple damage."},
 	"monk": {"name": "Iron Palm", "sector": 2, "hp": 125.0, "speed": 215.0,
-		"build": {"weapon": "fists", "main": "palm", "supports": ["swift", "echo", "shock", "rhythm"], "move": "roll", "second": "star", "passives": ["echoing", "venom"]},
+		"build": {"weapon": "fists", "lead": "weapon", "passives": ["echoing", "venom"], "links": {
+			"weapon": ["palm", "swift", "echo", "shock", "conduct", "wider"], "armor": ["star", "rhythm", "shock", "wider", "heavy", "crits"],
+			"helmet": ["tempest", "conduct", "wider", "heavy"], "gloves": ["hammer", "multi", "heavy", "crits"], "shoes": ["roll", "swift", "", ""]}},
 		"text": "The main skill has a 15% chance to add a palm strike. Every 10th use always does."},
 	"sniper": {"name": "Far Eye", "sector": 3, "hp": 100.0, "speed": 212.0,
-		"build": {"weapon": "bow", "main": "barrage", "supports": ["faster", "multi", "rite_cold", "brittle"], "move": "roll", "second": "spear", "passives": ["glacier", "chill"]},
+		"build": {"weapon": "bow", "lead": "weapon", "passives": ["glacier", "chill"], "links": {
+			"weapon": ["barrage", "faster", "multi", "rite_cold", "brittle", "pierce"], "armor": ["spear", "oncrit", "multi", "brittle", "faster", "critd"],
+			"helmet": ["nova", "frost", "wider", "heavy"], "gloves": ["blizzard", "wider", "frost", "heavy"], "shoes": ["roll", "swift", "", ""]}},
 		"text": "Up to 60% more damage the farther the target is."},
 	"sage": {"name": "Cinder Sage", "sector": 4, "hp": 105.0, "speed": 205.0,
-		"build": {"weapon": "fire", "main": "fireball", "supports": ["slower", "wider", "ignite", "onmove"], "move": "blink", "second": "nova", "passives": ["trail", "crown"]},
+		"build": {"weapon": "fire", "lead": "weapon", "passives": ["trail", "crown"], "links": {
+			"weapon": ["fireball", "slower", "wider", "ignite", "agony", "fork"], "armor": ["nova", "onmove", "wider", "frost", "swift", "heavy"],
+			"helmet": ["meteor", "wider", "ignite", "heavy"], "gloves": ["flame", "wider", "ignite", "agony"], "shoes": ["blink", "swift", "", ""]}},
 		"text": "Every hit burns for 45% of its damage over 3 seconds."},
 	"oath": {"name": "Oathguard", "sector": 5, "hp": 145.0, "speed": 198.0,
-		"build": {"weapon": "sword", "main": "lance", "supports": ["wider", "heavy", "frost", "onhurt"], "move": "dash", "second": "ward", "passives": ["stone", "crown"]},
+		"build": {"weapon": "sword", "lead": "weapon", "passives": ["stone", "crown"], "links": {
+			"weapon": ["lance", "wider", "heavy", "frost", "ignite", "opener"], "armor": ["ward", "onhurt", "wider", "heavy", "frost", "knock"],
+			"helmet": ["quake", "wider", "heavy", "knock"], "gloves": ["banner", "swift", "", ""], "shoes": ["dash", "swift", "", ""]}},
 		"text": "Take 20% less damage. Being hit releases a shockwave."},
 	"binder": {"name": "Gravebinder", "sector": 6, "hp": 110.0, "speed": 205.0,
-		"build": {"weapon": "fire", "main": "skeletons", "supports": ["swarm", "frenzy", "rite_poison", "spread"], "move": "blink", "second": "golem", "passives": ["grave", "wisp"]},
+		"build": {"weapon": "fire", "lead": "weapon", "passives": ["grave", "wisp"], "links": {
+			"weapon": ["skeletons", "swarm", "frenzy", "rite_poison", "spread", "toxin"], "armor": ["cloud", "onkill", "wider", "spread", "quickvenom", "toxin"],
+			"helmet": ["golem", "frenzy", "heavy", "wider"], "gloves": ["totem", "swarm", "frenzy", "wider"], "shoes": ["blink", "swift", "", ""]}},
 		"text": "Minions deal 25% more damage, and you keep one more skeleton."},
 }
 
@@ -81,11 +96,12 @@ const MAINS := {
 	"totem": {"rate": 2.5, "mult": 1.3, "range": 480.0, "kinds": ["minion", "proj", "area"], "tags": ["minion", "fire"], "text": "Keeps a totem throwing fireballs near you. Minion, fire projectiles."},
 }
 
-## Supports change the main skill only. "need" is the kind of main skill they work with, "" fits all.
-## Triggers ("trigger": true) cast the second skill for you at 60% power.
+## A support changes only the skill in the same piece of equipment. "need" is the kind of skill it works with:
+## "" fits every skill that deals damage, "any" every skill, "lead" only the main skill, "cast" only the others.
+## Triggers ("trigger": true) take the button away and cast the skill at 60% power when something happens.
 const SUPPORTS := {
-	"swift": {"name": "Swift Use", "need": "", "text": "Used 30% faster, 10% less damage."},
-	"heavy": {"name": "Heavy Hand", "need": "", "text": "40% more damage, used 17% slower."},
+	"swift": {"name": "Swift Use", "need": "any", "text": "Used or recharged 30% faster, 10% less damage."},
+	"heavy": {"name": "Heavy Hand", "need": "", "text": "40% more damage, used or recharged 17% slower."},
 	"echo": {"name": "Spell Echo", "need": "use", "text": "Every use repeats once at 45% power."},
 	"crits": {"name": "Keen Edge", "need": "", "text": "+20% critical chance."},
 	"critd": {"name": "Cruel Edge", "need": "", "text": "+90% critical damage."},
@@ -104,34 +120,34 @@ const SUPPORTS := {
 	"spirit": {"name": "Spirit Blade", "need": "melee", "text": "Each swing also throws a piercing blade at 50% power. Projectile supports work on it."},
 	"wider": {"name": "Wide Reach", "need": "area", "text": "35% larger area."},
 	"focused": {"name": "Focused Force", "need": "area", "text": "40% more damage, 25% smaller area."},
-	"swarm": {"name": "Swarm", "need": "minion", "text": "Keeps 2 more skeletons, or 1 more totem."},
+	"swarm": {"name": "Swarm", "need": "minion", "text": "2 more skeletons, or 1 more totem."},
 	"frenzy": {"name": "Feral Minions", "need": "minion", "text": "Minions attack 40% faster."},
-	"oncrit": {"name": "Cast on Critical", "need": "", "trigger": true, "text": "A critical hit casts your second skill."},
-	"onkill": {"name": "Cast on Kill", "need": "", "trigger": true, "text": "Every 10th kill casts your second skill."},
-	"onhurt": {"name": "Cast when Hurt", "need": "", "trigger": true, "text": "Taking a hit casts your second skill."},
-	"onmove": {"name": "Cast on Step", "need": "", "trigger": true, "text": "Your movement skill also casts your second skill."},
-	"rhythm": {"name": "Cast on Rhythm", "need": "", "trigger": true, "text": "Every 6th use of the main skill casts your second skill."},
-	"onstill": {"name": "Cast at Rest", "need": "", "trigger": true, "text": "Standing still casts your second skill again and again."},
+	"oncrit": {"name": "Cast on Critical", "need": "cast", "trigger": true, "text": "Cast when another of your skills lands a critical hit. No button."},
+	"onkill": {"name": "Cast on Kill", "need": "cast", "trigger": true, "text": "Cast after every 10th kill. No button."},
+	"onhurt": {"name": "Cast when Hurt", "need": "cast", "trigger": true, "text": "Cast when you take a hit. No button."},
+	"onmove": {"name": "Cast on Step", "need": "cast", "trigger": true, "text": "Cast when you use a movement skill. No button."},
+	"rhythm": {"name": "Cast on Rhythm", "need": "cast", "trigger": true, "text": "Cast on every 6th use of the main skill. No button."},
+	"onstill": {"name": "Cast at Rest", "need": "cast", "trigger": true, "text": "Cast again and again while you stand still. No button."},
 	"close": {"name": "Close Quarters", "need": "", "text": "45% more damage to enemies near you, 15% less to the rest."},
 	"far": {"name": "Long Shot", "need": "", "text": "Up to 50% more damage the farther the enemy is."},
 	"opener": {"name": "First Blood", "need": "", "text": "Enemies that are still unhurt take 80% more damage."},
-	"agony": {"name": "Lasting Agony", "need": "", "text": "Burning, bleeding and poison from your main skill are 80% stronger."},
+	"agony": {"name": "Lasting Agony", "need": "", "text": "Burning, bleeding and poison from this skill are 80% stronger."},
 	"arcing": {"name": "Arcing Hits", "need": "", "text": "Hits have a 25% chance to arc to another enemy for 60%."},
 	"finish": {"name": "Final Spark", "need": "", "text": "Enemies slain by it have a 25% chance to explode."},
-	"tax": {"name": "Blood Tax", "need": "use", "text": "50% more damage, but each use costs 1 HP."},
-	"pace": {"name": "Rising Pace", "need": "use", "text": "Each use makes the next 3% faster, up to 36%. Lost after 2 seconds without one."},
+	"tax": {"name": "Blood Tax", "need": "use", "text": "50% more damage, but each use costs HP: 1 for the main skill, 2 when triggered, 8 from a button."},
+	"pace": {"name": "Rising Pace", "need": "lead", "text": "Each use makes the next 3% faster, up to 36%. Lost after 2 seconds without one."},
 	"knock": {"name": "Heavy Impact", "need": "area", "text": "15% more damage, and enemies are thrown much farther."},
 	"seek": {"name": "Seeking", "need": "proj", "text": "Projectiles turn toward enemies, 10% less damage."},
-	"rite_fire": {"name": "Rite of Fire", "need": "", "text": "Your main skill deals fire damage, 15% more, and keeps the bonuses of its old element."},
-	"rite_cold": {"name": "Rite of Frost", "need": "", "text": "Your main skill deals cold damage, 15% more, and keeps the bonuses of its old element."},
-	"rite_light": {"name": "Rite of Storms", "need": "", "text": "Your main skill deals lightning damage, 15% more, and keeps the bonuses of its old element."},
-	"rite_poison": {"name": "Rite of Venom", "need": "", "text": "Your main skill deals poison damage, 15% more, and keeps the bonuses of its old element."},
-	"rite_phys": {"name": "Rite of Iron", "need": "", "text": "Your main skill deals physical damage, 15% more, and keeps the bonuses of its old element."},
+	"rite_fire": {"name": "Rite of Fire", "need": "", "text": "The skill deals fire damage, 15% more, and keeps the bonuses of its old element."},
+	"rite_cold": {"name": "Rite of Frost", "need": "", "text": "The skill deals cold damage, 15% more, and keeps the bonuses of its old element."},
+	"rite_light": {"name": "Rite of Storms", "need": "", "text": "The skill deals lightning damage, 15% more, and keeps the bonuses of its old element."},
+	"rite_poison": {"name": "Rite of Venom", "need": "", "text": "The skill deals poison damage, 15% more, and keeps the bonuses of its old element."},
+	"rite_phys": {"name": "Rite of Iron", "need": "", "text": "The skill deals physical damage, 15% more, and keeps the bonuses of its old element."},
 	"spread": {"name": "Contagion", "need": "", "text": "Enemies that die pass their burning, bleeding and half of their poison on to 3 others."},
 	"bloodburst": {"name": "Blood Burst", "need": "", "text": "Enemies that die bleeding explode for 20% of their max HP."},
 	"openveins": {"name": "Open Veins", "need": "", "text": "Hits always make enemies bleed, and bleeding is 60% stronger."},
 	"toxin": {"name": "Toxin", "need": "", "text": "Hits also add 35% of their damage as poison."},
-	"quickvenom": {"name": "Quick Venom", "need": "", "text": "Your main skill poisons 40% harder, and all poison works twice as fast."},
+	"quickvenom": {"name": "Quick Venom", "need": "", "text": "The skill poisons 40% harder, and all your poison works twice as fast."},
 	"conduct": {"name": "Conduction", "need": "", "text": "Hits on shocked enemies arc to another one for 60%. Shocked bosses take 20% more."},
 	"brittle": {"name": "Brittle Bones", "need": "", "text": "+25% critical chance against slowed or frozen enemies."},
 }
@@ -156,31 +172,83 @@ static func moves() -> Dictionary:
 		out[id] = SKILLS[id]
 	return out
 
-## The second skill can be anything that is neither movement nor the main skill.
-static func seconds(main_id: String) -> Dictionary:
-	var out := {}
-	for id in SKILLS:
-		if not id in MOVES and id != main_id:
-			out[id] = SKILLS[id]
+## Sockets of each piece of equipment, the skill included.
+const LINKS := {"weapon": 6, "armor": 6, "helmet": 4, "gloves": 4, "shoes": 4}
+## Open from the start. The first 14 tree points open one more each, in this order.
+const OPEN := {"weapon": 5, "armor": 2, "helmet": 1, "gloves": 1, "shoes": 1}
+const OPENING := ["armor", "shoes", "weapon", "helmet", "gloves", "armor", "helmet", "gloves", "shoes", "armor", "helmet", "gloves", "shoes", "armor"]
+const BUTTONS := 3 # skills with a button of their own, besides the main skill
+
+static func sockets(points: int) -> Dictionary:
+	var out := OPEN.duplicate()
+	for i in mini(points, OPENING.size()):
+		out[OPENING[i]] += 1
 	return out
 
-static func kinds(main_id: String, supports: Array) -> Array:
-	var out: Array = main_info(main_id).kinds.duplicate()
+## How many points a closed socket needs. at counts from 0.
+static func opens_at(place: String, at: int) -> int:
+	var have: int = OPEN[place]
+	for i in OPENING.size():
+		if OPENING[i] == place:
+			have += 1
+			if have > at:
+				return i + 1
+	return 0
+
+## The sockets of a build that are open already.
+static func opened(links: Dictionary, points: int) -> Dictionary:
+	var out := {}
+	var open := sockets(points)
+	for place in LINKS:
+		out[place] = links[place].slice(0, open[place])
+	return out
+
+## Builds from before v0.11 had one main skill with four supports, a movement skill and a second skill.
+static func linked(old: Dictionary, hero_links: Dictionary) -> Dictionary:
+	var out := {}
+	for place in LINKS:
+		out[place] = []
+	var supports: Array = old.get("supports", [])
+	var casts := supports.filter(func(id): return SUPPORTS[id].has("trigger"))
+	out.weapon = [old.main] + supports.filter(func(id): return not SUPPORTS[id].has("trigger"))
+	var second: String = old.get("second", hero_links.armor[0])
+	out.armor = [second if second != old.main else ""] + casts.slice(0, 1)
+	out.shoes = [old.get("move", hero_links.shoes[0])]
+	for place in LINKS:
+		while out[place].size() < LINKS[place]:
+			out[place].append("")
+	return out
+
+const KINDS := {"leap": ["area"], "charge": ["area"], "hook": ["area"], "vault": ["proj"], "ward": ["area"], "golem": ["minion", "area"], "decoy": ["area"], "offering": ["area"]}
+
+static func kinds(skill: String, supports: Array) -> Array:
+	var out: Array = MAINS[skill].kinds.duplicate() if MAINS.has(skill) else KINDS.get(skill, ["none"]).duplicate()
 	if "melee" in out and "spirit" in supports:
 		out.append("proj")
 	return out
 
 ## The element of a skill, "" if it deals no damage of its own.
 static func element(id: String) -> String:
-	return Elements.of(MAINS[id].tags) if MAINS.has(id) else {"ward": "cold", "decoy": "fire", "offering": "phys", "golem": "phys"}.get(id, "")
+	return Elements.of(MAINS[id].tags) if MAINS.has(id) else {"ward": "cold", "decoy": "fire", "offering": "phys", "golem": "phys", "leap": "phys", "charge": "phys", "hook": "phys", "vault": "phys"}.get(id, "")
 
-## Only one rite can turn the main skill, and only into an element it does not have.
-static func works(support: String, main_id: String, supports: Array) -> bool:
+## Whether a support does anything for this skill, next to the others in the same piece of equipment.
+## Only one rite can turn a skill, only into an element it does not have, and only the first trigger counts.
+static func works(support: String, skill: String, supports: Array, lead := true) -> bool:
+	if skill == "":
+		return false
 	if Elements.RITES.has(support):
-		var own := element(main_id)
-		return Elements.RITES[support] != own and Elements.turned(own, supports) in ["", Elements.RITES[support]]
+		var own := element(skill)
+		return own != "" and Elements.RITES[support] != own and Elements.turned(own, supports) in ["", Elements.RITES[support]]
 	var need: String = SUPPORTS[support].need
-	return need == "" or need in kinds(main_id, supports)
+	if need == "cast":
+		var first: Array = supports.filter(func(id): return id != "" and SUPPORTS[id].has("trigger"))
+		return not lead and not skill in MOVES and (first.is_empty() or first[0] == support)
+	var have := kinds(skill, supports)
+	match need:
+		"any": return true
+		"lead": return lead
+		"": return not "none" in have
+	return need in have
 
 const SKILLS := {
 	"dash": {"name": "Dash", "cd": 3.0, "text": "Rush forward, untouchable for a moment."},
@@ -441,12 +509,12 @@ const UNIQUES := {
 	"censer": {"name": "Ashen Censer", "slot": "belt", "text": "Enemies that die burning, bleeding or poisoned pass it on to 3 others near them."},
 	"noose": {"name": "Gallows Rope", "slot": "belt", "mods": {"area": 0.08}, "text": "Every 25th kill ropes the thickest crowd together."},
 	"embalm": {"name": "Embalmer's Belt", "slot": "belt", "mods": {"dur": 0.25, "hp": 0.06}, "text": "Each level gained during a run heals 20% of max HP."},
-	"debt": {"name": "Pilgrim's Debt", "slot": "shoes", "text": "Your movement skill recharges twice as fast, your second skill 25% slower."},
+	"debt": {"name": "Pilgrim's Debt", "slot": "shoes", "text": "Your movement skills recharge twice as fast, all others 25% slower."},
 	"winter": {"name": "Winter Walkers", "slot": "shoes", "mods": {"cold": 0.12}, "text": "Your movement skill freezes enemies where it starts."},
 	"runaway": {"name": "Runaway's Boots", "slot": "shoes", "mods": {"speed": 0.08}, "text": "After being hit you move 50% faster for 2 seconds."},
 	"twice": {"name": "Twice-Walked Boots", "slot": "shoes", "text": "Your movement skill has a 40% chance to recharge at once."},
 	"coil": {"name": "Stormcoil", "slot": "ring", "text": "The main skill has a 25% chance to strike 3 enemies with lightning."},
-	"choir": {"name": "Second Voice", "slot": "ring", "text": "Your second skill is cast twice, but recharges 60% slower."},
+	"choir": {"name": "Second Voice", "slot": "ring", "text": "Skills with a button are cast twice, but recharge 60% slower. Movement skills are left out."},
 	"wick": {"name": "Last Candle", "slot": "ring", "text": "Below 35% HP your skills recharge three times as fast."},
 	"signet": {"name": "Champion's Signet", "slot": "ring", "mods": {"bossdmg": 0.12}, "text": "Each elite, miniboss or boss you defeat adds 5% damage until the run ends."},
 	"sparks": {"name": "Band of Sparks", "slot": "ring", "mods": {"shock": 0.12}, "text": "Shocked enemies take 50% more damage instead of 25%."},
@@ -480,6 +548,6 @@ const UNIQUES := {
 	"molar": {"name": "Giant's Molar", "slot": "earring", "mods": {"bossdmg": 0.1}, "text": "Slaying an elite or a miniboss heals you fully."},
 	"comet": {"name": "Fallen Comet", "slot": "earring", "mods": {"cold": 0.1}, "text": "Every 10 seconds a comet falls on the thickest crowd."},
 	"keys": {"name": "Gaoler's Keys", "slot": "necklace", "mods": {"xp": 0.1}, "text": "Chests hold two upgrades."},
-	"orrery": {"name": "Broken Orrery", "slot": "necklace", "mods": {"trigger": 0.15}, "text": "Your second skill is also cast by itself every 12 seconds."},
+	"orrery": {"name": "Broken Orrery", "slot": "necklace", "mods": {"trigger": 0.15}, "text": "Every 12 seconds one of your skills with a button is also cast by itself, each in turn."},
 	"epitaph": {"name": "Unwritten Epitaph", "slot": "necklace", "mods": {"dmg": 0.05}, "text": "Each minute of a run adds 5% damage."},
 }

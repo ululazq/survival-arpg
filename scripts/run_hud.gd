@@ -15,7 +15,7 @@ var main
 var clock := 0.0
 var life := 1.0      # life shown by the pale layer, it trails the real value
 var boss_life := 1.0
-var ready_flash := [0.0, 0.0]
+var ready_flash := [0.0, 0.0, 0.0]
 var angry_t := 0.0
 var was_angry := false
 var boss_seen = null # several bosses can come in one run
@@ -52,7 +52,7 @@ func _process(dt: float) -> void:
 			was_angry = true
 			angry_t = 1.8
 	angry_t = maxf(0.0, angry_t - dt)
-	for i in 2:
+	for i in sim.skills.size():
 		var left: float = sim.cooldown[sim.skills[i]]
 		ready_flash[i] = 0.35 if left > 0.0 else maxf(0.0, ready_flash[i] - dt)
 
@@ -84,7 +84,7 @@ func _draw() -> void:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.04, 0.04, 0.06, 0.84))
 		return
 	_banner(sim)
-	for i in 2:
+	for i in sim.skills.size():
 		_button(sim, i)
 	_main_button(sim)
 	if hud.stick_id != -1:
@@ -158,23 +158,32 @@ func _globe(sim) -> void:
 ## Main skill and its supports, joined by a chain. A dark socket means the support does not fit.
 func _sockets(sim) -> void:
 	var y := 60.0
-	var all: Array = main.build().supports
-	draw_line(Vector2(200, y), Vector2(374, y), Look.EDGE, 11.0)
-	draw_line(Vector2(200, y), Vector2(374, y), IRON_LIT, 4.0)
+	var all: Array = main.link(main.build().lead).slice(1).filter(func(id): return id != "")
+	draw_line(Vector2(200, y), Vector2(210 + all.size() * 41, y), Look.EDGE, 11.0)
+	draw_line(Vector2(200, y), Vector2(210 + all.size() * 41, y), IRON_LIT, 4.0)
 	_plate(Vector2(202, y), 29.0, Look.CANDLE)
 	_icon(sim.main_id, Vector2(202, y), 18.0, Look.BONE)
 	for i in all.size():
 		var id: String = all[i]
 		var c := Vector2(254 + i * 41, y)
-		var fits: bool = sim.sup(id)
-		var trigger: bool = Data.SUPPORTS[id].has("trigger")
+		var fits: bool = id in sim.lead.supports
 		draw_circle(c + Vector2(0, 3), 20.0, Look.EDGE)
 		draw_circle(c, 18.5, Color("17181e"))
 		_icon(id, c, 12.0, Look.BONE if fits else Color(1, 1, 1, 0.2))
 		draw_arc(c, 18.0, 0, TAU, 28, IRON_LIT, 2.5)
-		if trigger and fits:
-			var done: float = 1.0 - sim.trigger_t / sim.trigger_time()
-			draw_arc(c, 18.0, -PI / 2, -PI / 2 + TAU * clampf(done, 0.0, 1.0), 28, Look.CANDLE, 3.0)
+	# Skills that a support casts. The rim fills up again after each cast.
+	var x := 348.0
+	for l in sim.links:
+		if l.trigger == "":
+			continue
+		var c := Vector2(x, 116)
+		x += 46.0
+		var part := clampf(1.0 - l.wait / sim.trigger_time(l), 0.0, 1.0)
+		draw_circle(c + Vector2(0, 3), 21.0, Look.EDGE)
+		draw_circle(c, 19.5, Color("17181e"))
+		_icon(l.id, c, 12.5, Look.BONE if l.wait <= 0.0 else Color(1, 1, 1, 0.4))
+		draw_arc(c, 19.0, 0, TAU, 28, IRON_LIT, 2.5)
+		draw_arc(c, 19.0, -PI / 2, -PI / 2 + TAU * part, 28, Look.CANDLE, 3.0)
 	# Weapon and passives below, in the frames they have in the menus.
 	Look.frame(self, "weapon", Vector2(202, 116), 20.0, IRON_LIT)
 	_icon(sim.weapon_id, Vector2(202, 116), 12.0, Look.BONE)
@@ -368,7 +377,7 @@ func _button(sim, i: int) -> void:
 	var id: String = sim.skills[i]
 	var r: float = hud.SLOTS[i].r
 	var c: Vector2 = size + hud.SLOTS[i].at
-	var locked: bool = i == 1 and sim.has("reaction")
+	var locked: bool = not id in Data.MOVES and sim.has("reaction")
 	var left: float = sim.cooldown[id]
 	var ready := left <= 0.0 and not locked
 	_plate(c, r, Look.CANDLE if ready else IRON_LIT)
@@ -386,11 +395,3 @@ func _button(sim, i: int) -> void:
 		var pts := _octagon(c, r + 16.0 * (1.0 - ready_flash[i] / 0.35))
 		pts.append(pts[0])
 		draw_polyline(pts, Color(Look.CANDLE, ready_flash[i] / 0.35), 4.0)
-	if i == 1:
-		for s in sim.supports:
-			if Data.SUPPORTS[s].has("trigger"):
-				var at := c + Vector2(-r * 0.72, -r * 0.72)
-				draw_circle(at, 17.0, Look.EDGE)
-				draw_circle(at, 15.0, Color("17181e"))
-				_icon(s, at, 10.0, Look.CANDLE)
-				break

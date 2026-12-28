@@ -115,8 +115,10 @@ static func play(sim, dt: float) -> void:
 	var move := (away + home).limit_length(1.0)
 	if crowd > 9 or danger:
 		sim.facing = move.normalized() if move.length() > 0.1 else sim.facing
-		sim.use(sim.skills[0])
+		if not sim.skills.is_empty():
+			sim.use(sim.skills[0])
 	if crowd > 4 or sim.boss:
-		sim.use(sim.skills[1])
+		for id in sim.skills.slice(1):
+			sim.use(id)
 	sim.sounds.clear()
 	sim.step(dt, move)

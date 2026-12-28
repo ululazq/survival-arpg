@@ -99,6 +99,12 @@ func _boss_shot(sim, shot: String, ready: Callable) -> void:
 	check(shot + " is seen", sim.state != "won")
 	await _snap(shot)
 
+## Opens a socket on the skill screen, like a tap on it.
+func _socket(piece: String, at: int) -> void:
+	main.hud.piece = piece
+	main.hud.slot = at
+	main.hud.show_skills()
+
 func _run() -> void:
 	var data = main.Data
 	await fits("title")
@@ -116,7 +122,7 @@ func _run() -> void:
 	check("Enter presses the focused button", shows("No items yet"))
 	await key(KEY_ESCAPE)
 	check("Escape goes back", shows("Gravebinder") and not shows("No items yet"))
-	main.build().merge({"main": "chain", "supports": ["faster", "slower", "ricochet", "onhurt"], "second": "blades"}, true)
+	main.builds.binder = main._checked("binder", {"main": "chain", "supports": ["faster", "slower", "ricochet", "onhurt"], "second": "blades"})
 	main.hud.show_title()
 	await fits("title with long names")
 	main.builds.binder = main._checked("binder", {})
@@ -148,63 +154,91 @@ func _run() -> void:
 	main.xp = 15000
 	main.beaten = {"graveyard": 2, "abbey": 1}
 	main.owned = data.UNIQUES.keys()
-	await press("Main skill")
+	await press("Weapon")
 	await fits("main skill")
 	check("skills are listed by element", shows("Cold") and shows("Lightning") and shows("Poison"))
 	check("a rite is named with the main skill", shows("A rite turns it to poison"))
 	await press("Meteor")
-	check("picking a main skill equips it", main.build().main == "meteor")
+	check("picking a main skill equips it", main.link("weapon")[0] == "meteor")
 	await _snap("3-main")
 	await press("Fireball")
-	check("a main skill leaves the weapon alone", main.build().main == "fireball" and main.build().weapon == "fire")
-	main.hud.slot = 9
-	main.hud.show_skills()
+	check("a main skill leaves the weapon alone", main.link("weapon")[0] == "fireball" and main.build().weapon == "fire")
+	await press("Attack")
 	await fits("weapons")
 	await press("Great Axe")
-	check("picking a weapon equips it", main.build().weapon == "axe" and main.build().main == "fireball")
+	check("picking a weapon equips it", main.build().weapon == "axe" and main.link("weapon")[0] == "fireball")
 	await _snap("3c-weapons")
 	await press("Fire Staff")
+	_socket("body", 1)
+	await fits("passives")
+	await press("Storm Crown")
+	check("picking a passive equips it", main.build().passives[0] == "crown")
+	await press("Weapon")
 	await press("Swarm")
 	await fits("supports")
 	check("an unfit support says so", shows("Does nothing now"))
 	await press("Slower Projectiles")
-	check("picking a support equips it", main.build().supports[0] == "slower")
+	check("picking a support equips it", main.link("weapon")[1] == "slower")
 	for want in [[2, "Volley"], [3, "Kindle"], [4, "Cast on Critical"]]:
-		main.hud.slot = want[0]
-		main.hud.show_skills()
+		_socket("weapon", want[0])
 		await press(want[1])
-	check("four supports are linked", main.build().supports == ["slower", "multi", "ignite", "oncrit"])
+	check("supports are linked", main.link("weapon").slice(1, 5) == ["slower", "multi", "ignite", "oncrit"])
+	check("the main skill takes no trigger", shows("the main skill works by itself"))
 	await press("Rite of Fire")
 	check("a rite of the same element says it does nothing", shows("has this element already"))
 	await press("Rite of Frost")
-	check("another rite works", main.build().supports[3] == "rite_cold" and shows("Your main skill deals cold damage") and not shows("Does nothing now"))
-	main.hud.slot = 3
-	main.hud.show_skills()
+	check("another rite works", main.link("weapon")[4] == "rite_cold" and not shows("Does nothing now"))
+	_socket("weapon", 0)
+	check("the skill names its new element", shows("A rite turns it to cold"))
+	_socket("weapon", 3)
 	await press("Rite of Storms")
-	main.hud.slot = 4
-	main.hud.show_skills()
+	_socket("weapon", 4)
 	check("a second rite says the first one counts", shows("another rite comes first"))
-	await press("Cast on Critical")
-	main.hud.slot = 3
-	main.hud.show_skills()
+	await press("Rite of Frost")
+	_socket("weapon", 3)
 	await press("Kindle")
-	main.hud.slot = 4
-	main.hud.show_skills()
+	_socket("weapon", 5)
+	await press("Empty")
+	check("Empty clears a socket", main.link("weapon")[5] == "" and shows("Empty socket"))
+	await fits("an empty socket")
+	_socket("weapon", 1)
 	await _snap("3b-supports")
-	main.hud.slot = 5
-	main.hud.show_skills()
-	await press("Leap")
-	check("picking a movement skill equips it", main.build().move == "leap")
-	main.hud.slot = 6
-	main.hud.show_skills()
-	await fits("second skill")
+	# A skill with a trigger loses its button.
+	await press("Armor")
 	await press("Starfall")
-	check("picking a second skill equips it", main.build().second == "star")
-	main.hud.slot = 7
-	main.hud.show_skills()
-	await fits("passives")
-	await press("Storm Crown")
-	check("picking a passive equips it", main.build().passives[0] == "crown")
+	check("any piece takes any skill", main.link("armor")[0] == "star" and shows("tree point 14"))
+	_socket("armor", 1)
+	await press("Cast on Critical")
+	check("a trigger takes the button away", main.trigger_of("armor") == "oncrit" and not "armor" in main.pressed())
+	await fits("a trigger")
+	await _snap("3d-trigger")
+	_socket("armor", 0)
+	check("the skill says how it is cast", shows("Cast by its support"))
+	await press("Ember Totem")
+	check("a skill from another piece changes places", main.link("armor")[0] == "totem" and main.link("gloves")[0] == "star")
+	await press("Starfall")
+	main.equip("armor", 1, "")
+	_socket("gloves", 0)
+	check("a fourth button is refused with a reason", shows("Only 3 skills can have a button"))
+	await fits("no button left")
+	main.equip("armor", 1, "oncrit")
+	await press("Armor")
+	await press("Make it the main skill")
+	check("another piece can lead", main.build().lead == "armor" and shows("Main skill, works by itself"))
+	await press("Weapon")
+	await press("Make it the main skill")
+	check("and the weapon again", main.build().lead == "weapon")
+	await press("Shoes")
+	await press("Leap")
+	check("picking a movement skill equips it", main.link("shoes")[0] == "leap")
+	await press("Back")
+	await fits("title with a full build")
+	await _snap("1b-title-build")
+	main.xp = 0
+	_socket("helmet", 0)
+	check("closed sockets name their tree point", shows("tree point 4"))
+	await fits("closed sockets")
+	main.xp = 15000
 	main.builds.binder = main._checked("binder", {})
 	await press("Back")
 	await press("Tree")
@@ -264,8 +298,7 @@ func _run() -> void:
 	check("a rank is shown", shows("rank 3"))
 	await fits("items, full")
 	await _snap("5-items")
-	main.hud.slot = 9
-	main.hud.show_skills()
+	_socket("body", 0)
 	check("a unique weapon sets the basic attack", main.weapon_of(main.hero) == "bow" and shows("which you wear"))
 	await press("Fists")
 	check("a plain weapon puts the unique one away", not main.gear.has("weapon") and main.weapon_of(main.hero) == "fists")
@@ -319,6 +352,8 @@ func _run() -> void:
 	tap.position = main.hud.size + main.hud.SLOTS[1].at
 	main.hud._input(tap)
 	check("touching a skill button casts it", main.sim.cooldown[ready_id] > 0.0)
+	await key(KEY_L)
+	check("L casts the third skill", main.sim.skills.size() == 3 and main.sim.cooldown[main.sim.skills[2]] > 0.0)
 	var on_main := func(down: bool) -> void:
 		var ev := InputEventScreenTouch.new()
 		ev.index = 3
@@ -394,16 +429,19 @@ func _run() -> void:
 		["sage", {"main": "pods", "supports": ["wider", "spread", "swift", "crits"], "move": "blink", "second": "rend"}],
 		["sniper", {"main": "tempest", "supports": ["wider", "shock", "conduct", "swift"], "passives": ["conductor", "vigor"], "move": "roll", "second": "viper"}],
 		["reaver", {"main": "cyclone", "supports": ["rite_fire", "wider", "ignite", "swift"], "move": "leap", "second": "blizzard"}, "-fire"],
-		["dancer", {"main": "mines", "supports": ["wider", "ignite", "swift", "crits"], "move": "vault", "second": "cloud"}]]:
+		["dancer", {"main": "mines", "supports": ["wider", "ignite", "swift", "crits"], "move": "vault", "second": "cloud"}],
+		# Critical hits of a cyclone cast three skills from three other pieces.
+		["dancer", {"weapon": "axe", "lead": "weapon", "links": {"weapon": ["cyclone", "crits", "critd", "wider", "swift", "leech"], "armor": ["meteor", "oncrit", "wider", "ignite"],
+			"helmet": ["nova", "oncrit", "wider"], "gloves": ["star", "oncrit", "shock"], "shoes": ["leap", "wider"]}}, "-triggers"]]:
 		main.hero = combo[0]
 		main.builds[combo[0]] = main._checked(combo[0], combo[1])
 		main.start(1, 5)
 		var other = main.sim
-		_until(func(): return other.boss != null or other.time > 45.0 and other.state == "run" and other.enemies.size() > 14 and other.attack_age < 0.1 and (other.trigger_t > 0.0 or not other.supports.any(func(k): return data.SUPPORTS[k].has("trigger"))))
+		_until(func(): return other.boss != null or other.time > 45.0 and other.state == "run" and other.enemies.size() > 14 and other.attack_age < 0.1 and (other.links.any(func(l): return l.trigger != "" and l.wait > 0.0) or not other.links.any(func(l): return l.trigger != "")))
 		for i in 5:
 			main.view.advance(1.0 / 60.0)
 			other.step(1.0 / 60.0, Vector2.ZERO)
-		await _snap("11-%s-%s%s" % [combo[0], main.build().main, combo[2] if combo.size() > 2 else ""])
+		await _snap("11-%s-%s%s" % [combo[0], other.main_id, combo[2] if combo.size() > 2 else ""])
 	# The abbey: its crowd, an elite, and each part of the Abbot's fight.
 	main.hero = "oath"
 	main.map_id = "abbey"

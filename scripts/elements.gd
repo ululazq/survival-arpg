@@ -10,7 +10,7 @@ const EFFECT := {
 	"light": "Lightning hits sometimes shock. Shocked enemies take 25% more damage.",
 	"poison": "Every poison hit adds to the poison already there.",
 }
-## Supports that turn the main skill into another element.
+## Supports that turn a skill into another element.
 const RITES := {"rite_fire": "fire", "rite_cold": "cold", "rite_light": "light", "rite_poison": "poison", "rite_phys": "phys"}
 const WEAK := 1.25
 const STRONG := 0.8
@@ -88,7 +88,7 @@ static func rot(sim, t) -> float:
 		t.bleed_t -= 0.5
 		sum += t.bleed * 0.5
 	if t.venom > 0.0:
-		var part: float = minf(t.venom, maxf(0.5, t.venom * (0.44 if sim.sup("quickvenom") else 0.22)))
+		var part: float = minf(t.venom, maxf(0.5, t.venom * (0.44 if sim.any_sup("quickvenom") else 0.22)))
 		t.venom -= part
 		sum += part
 	return sum
@@ -96,7 +96,7 @@ static func rot(sim, t) -> float:
 ## A monster dies. What it still carried may go on to the others.
 ## New hits are only queued here, because this runs in the middle of another hit.
 static func falls(sim, e) -> void:
-	if sim.has("censer") or sim.sup("spread"):
+	if sim.has("censer") or sim.any_sup("spread"):
 		var left := 3
 		for o in sim._near(e.pos, 150.0):
 			if left > 0 and o != e and o.hp > 0.0 and o.pos.distance_to(e.pos) < 150.0:
@@ -111,7 +111,7 @@ static func falls(sim, e) -> void:
 	# A miniboss has far more life than his crowd, so his blast is capped.
 	var blast: float = minf(e.max_hp, 60.0 * sim.hp_scale())
 	if e.bleed_t > 0.0:
-		if sim.sup("bloodburst"):
+		if sim.any_sup("bloodburst"):
 			_burst(sim, e.pos, 105.0, blast * 0.2, "phys", "gore")
 		if sim.has("bloodscent"):
 			sim.hp = minf(sim.max_hp, sim.hp + 1.0)
