@@ -1799,8 +1799,8 @@ func _number(at: Vector2, dmg: float, big: bool) -> void:
 func _hurt_boss(dmg: float, plain := false) -> void:
 	if not trial.is_empty():
 		return
-	# His rage after 90 seconds also leaves him open, so even a weak build ends the duel.
-	dmg *= (1.0 + m("bossdmg")) * (0.55 if choir() > 0 else 1.0) * (1.4 if boss.mode == "stun" else 1.0) * (1.0 + 0.04 * maxf(0.0, boss.age - 90.0))
+	# His rage after 75 seconds also leaves him open, so even a weak build ends the duel.
+	dmg *= (1.0 + m("bossdmg")) * (0.55 if choir() > 0 else 1.0) * (1.4 if boss.mode == "stun" else 1.0) * (1.0 + 0.05 * maxf(0.0, boss.age - 75.0))
 	if not plain:
 		dmg = _final(dmg, boss)
 		_on_hit(boss, dmg)
@@ -2355,7 +2355,7 @@ func _start_boss() -> void:
 	# At the far side, so the hero sees who waits there.
 	boss.pos = boss_center + (boss_center - pos).normalized() * 230.0
 	# In the pit four of them come in a row, so each has less life.
-	boss.max_hp = 9500.0 * boss.info.hp * {1: 1.0, 4: 0.7}.get(Data.MAPS[map_id].bosses.size(), 0.85) * _grow(1.26, 1.2)
+	boss.max_hp = 9500.0 * boss.info.hp * {1: 1.0, 4: 0.7, 6: 0.65}.get(Data.MAPS[map_id].bosses.size(), 0.85) * _grow(1.26, 1.2)
 	boss.hp = boss.max_hp
 	hp = minf(max_hp, hp + max_hp * 0.3)
 	_fx("wave", boss.pos, 300.0, 0.8)

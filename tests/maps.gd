@@ -93,7 +93,7 @@ func _run() -> void:
 			_until(func(): return sim.state == "run" and sim.trial.is_empty() and sim.boss.mode == "idle")
 			sim.trial = Trials.make(kind)
 			# Just before the first blast, or in the middle of what has no blast.
-			_until(func(): return sim.trial.is_empty() or sim.state == "run" and (sim.trial.t > 1.2 and sim.trial.show <= 0.0 and sim.trial.wait < 0.5 if kind in Trials.ROUNDS + ["stars"] else sim.trial.t > 3.6))
+			_until(func(): return sim.trial.is_empty() or sim.state == "run" and (sim.trial.t > 1.2 and sim.trial.show <= 0.0 and sim.trial.wait < 0.5 if kind in Trials.ROUNDS else sim.trial.t > (0.9 if kind in ["stars", "tether"] else 3.6)))
 			check("%s: trial %s runs" % [id, kind], sim.trial.get("kind", "") == kind)
 			await _snap("trial-%s-%s" % [sim.boss.id, kind])
 			_until(func(): return sim.trial.is_empty())

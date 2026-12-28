@@ -42,7 +42,7 @@ void fragment() {
 				below = vec3(0.004, 0.005, 0.011) + vec3(0.02, 0.025, 0.04) * texture(noise, at / 23.0 + TIME * 0.006).r;
 			} else if (deep == 3) {
 				float crust = texture(noise, at / 8.0 + vec2(TIME * 0.008, 0.0)).r + 0.5 * texture(noise, at / 3.1 - vec2(0.0, TIME * 0.01)).r;
-				below = mix(vec3(0.85, 0.17, 0.02), vec3(0.045, 0.014, 0.012), smoothstep(0.5, 0.66, crust));
+				below = mix(vec3(0.85, 0.17, 0.02), vec3(0.045, 0.014, 0.012), smoothstep(0.44, 0.6, crust));
 			} else if (deep == 4) {
 				vec2 cell = floor(at * 1.7);
 				float r = fract(sin(dot(cell, vec2(12.99, 78.23))) * 43758.5);

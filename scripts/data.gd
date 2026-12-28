@@ -324,7 +324,7 @@ const MAPS := {
 		"plan": {"shape": "spiral", "open": true, "density": 0.13, "solids": [["hall_pillar", 26.0, true, 0.8], ["hall_barrel_small_stack", 24.0, false, 0.85], ["hall_column", 14.0, false]]},
 		"text": "One road winds around the furnace and ends inside it. The Smith pulls you in by the chain.",
 		"drops": ["maul", "apron", "ember"]},
-	"observatory": {"name": "The Fallen Observatory", "bosses": ["seer"], "enter": "Enter the observatory", "after": ["causeway"],
+	"observatory": {"name": "The Observatory", "bosses": ["seer"], "enter": "Enter the observatory", "after": ["causeway"],
 		"plan": {"shape": "cave", "parts": 9, "open": true, "density": 0.12, "solids": [["hall_pillar_decorated", 26.0, true, 0.8], ["shrine", 17.0, true], ["hall_column", 14.0, false]]},
 		"text": "Casters keep their distance here. The Astrologer cannot see you, but the stars can.",
 		"drops": ["orrery", "monocle", "comet"]},

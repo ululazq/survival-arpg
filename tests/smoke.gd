@@ -131,6 +131,12 @@ func _check_trials() -> void:
 					if sim.boss == null:
 						printerr("SCRIPT ERROR: no boss for the trial on ", place)
 						break
+					# As strong as a hero who has come this far. Later difficulties hit harder than a bare hero can take.
+					for i in 20:
+						var pool: Array = sim._pool()
+						if not pool.is_empty():
+							sim._take(pool[sim.rng.randi() % pool.size()])
+					sim.max_hp = 100000.0
 					sim.trial = Trials.make(kind)
 					var hp: float = sim.boss.hp
 					var from: float = sim.time

@@ -101,7 +101,7 @@ static func step(sim, dt: float) -> void:
 				t.goal = _spot(sim, t.at, 160.0, 420.0, 170.0)
 			if t.t > 2.0:
 				t.at = t.at.move_toward(t.goal, (78.0 + 9.0 * sim.tier) * dt)
-				t.r = maxf(105.0, t.r - 4.0 * dt)
+				t.r = maxf(122.0, t.r - 4.0 * dt)
 				t.tick -= dt
 				if t.tick <= 0.0 and sim.pos.distance_to(t.at) > t.r + 8.0:
 					t.tick = 0.5

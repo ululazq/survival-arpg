@@ -1023,10 +1023,10 @@ func _draw_trial() -> void:
 	var r: float = sim.BOSS_ARENA / U
 	_dome(at(sim.boss.pos), sim.boss.r / U + 1.3, Color(0.7, 0.75, 0.95, 0.75))
 	var near: float = 1.0 - clampf(t.wait / t.warn, 0.0, 1.0)
-	var burn := Color(1.0, 0.2, 0.1, 0.14 + 0.22 * near)
+	var burn := Color(1.0, 0.17, 0.08, 0.34 + 0.24 * near)
 	if t.flash > 0.0:
-		burn = Color(1.0, 0.45, 0.14, 0.3 + 1.2 * t.flash)
-	var pale := Color(HOLY, 0.4)
+		burn = Color(1.0, 0.45, 0.14, 0.4 + 1.0 * t.flash)
+	var pale := Color(HOLY, 0.5)
 	match t.kind:
 		"sanctuary":
 			_flat(DISC, c, r, burn)
@@ -1039,7 +1039,7 @@ func _draw_trial() -> void:
 			for i in 3:
 				var far: float = Trials.BANDS[i + 1] / U
 				var tint := pale if i == t.pick else burn
-				_flat(BAND, c, far, tint, 0.3, Trials.BANDS[i] / Trials.BANDS[i + 1])
+				_flat(BAND, c, far, tint, 0.15, Trials.BANDS[i] / Trials.BANDS[i + 1])
 				_flat(RING, c, far, Color(HOLY, 0.6), 0.5, 0.008)
 		"lanes":
 			var n := Vector3(cos(t.angle), 0, sin(t.angle))
@@ -1049,7 +1049,7 @@ func _draw_trial() -> void:
 				var long := sqrt(maxf(1.0, r * r - off * off))
 				var mid := c + n * off + Vector3(0, 0.04, 0)
 				var safe_here: bool = i == t.pick
-				marks_below.add(Basis(along * long, n * (Trials.LANE / U * 0.48), Vector3.UP), mid, pale if safe_here else burn, Color(SLAB, 0.3, 0, 0))
+				marks_below.add(Basis(along * long, n * (Trials.LANE / U * 0.48), Vector3.UP), mid, pale if safe_here else burn, Color(SLAB, 0.15, 0, 0))
 				if t.flash > 0.0 and not safe_here:
 					# The arrows, from one edge of the arena to the other.
 					var k: float = 1.0 - 2.0 * t.flash / 0.45
@@ -1065,6 +1065,8 @@ func _draw_trial() -> void:
 			for i in 4:
 				var a := (i + 0.5) * PI * 0.5
 				var d := Vector3(cos(a), 0, sin(a))
+				var edge := Vector3(cos(i * PI * 0.5), 0, sin(i * PI * 0.5))
+				_line(c + edge * 1.5 + Vector3(0, 0.1, 0), c + edge * r + Vector3(0, 0.1, 0), 0.16, Color(HOLY, 0.75))
 				var tint := Color(0.5, 0.45, 0.42, 0.1)
 				if lit >= 0 and lit < t.order.size() and t.order[lit] == i:
 					tint = Color(HOLY, 0.75)
@@ -1075,8 +1077,8 @@ func _draw_trial() -> void:
 				# Closes on the boss as the blast comes nearer, and never tells where to go.
 				_flat(RING, c, 2.6 + 6.0 * (1.0 - near), Color(1.0, 0.4, 0.25, 0.9), 0.4, 0.03)
 		"flood":
-			_flat(DISC, c, r, Color(0.3, 0.5, 0.12, 0.42 * minf(1.0, t.t * 0.5)))
-			_flat(DISC, at(t.at), t.r / U, Color(0.09, 0.09, 0.11, 0.8))
+			_flat(DISC, c, r, Color(0.42, 0.72, 0.12, 0.56 * minf(1.0, t.t * 0.5)))
+			_flat(DISC, at(t.at), t.r / U, Color(0.16, 0.16, 0.2, 0.62))
 			_flat(RING, at(t.at), t.r / U, Color(HOLY, 0.95), 0.6, 0.03)
 			_flat(LIGHT, at(t.at), t.r / U * 1.2, pale, 1.0)
 			_line(at(t.at), at(t.at, 6.0), 0.5, Color(HOLY, 0.35))

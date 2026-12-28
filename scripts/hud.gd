@@ -551,18 +551,31 @@ func show_items() -> void:
 			show_items(), Look.BONE if id != "" else Look.SEAM, "gear", Data.GEAR[p])
 		if p == item_place:
 			b.grab_focus()
-	var list := _col(row, 8)
+	# Some places have more items than fit, so the list scrolls like that of the maps.
+	row.size_flags_vertical = SIZE_EXPAND_FILL
+	body.size_flags_vertical = SIZE_SHRINK_BEGIN
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_horizontal = SIZE_EXPAND_FILL
+	scroll.scroll_deadzone = 14
+	row.add_child(scroll)
+	var list := _col(scroll, 8)
 	list.size_flags_horizontal = SIZE_EXPAND_FILL
 	if main.owned.is_empty():
 		_wrap(_label(list, "No items yet. Bosses always drop one, elite bosses and minibosses sometimes. You keep them even if you fall later in the run.", 25), 660)
 	var all: Array = Data.UNIQUES.keys().filter(func(id): return Data.UNIQUES[id].slot == item_place)
 	for id in all.filter(func(k): return k in main.owned):
-		_line(list, id, _item_name(id), _item_text(id), Vector2(0, 100), main.gear.get(item_place, "") == id, func():
+		var worn: bool = main.gear.get(item_place, "") == id
+		var b := _line(list, id, _item_name(id), _item_text(id), Vector2(0, 100), worn, func():
 			main.toggle(id)
 			show_items())
+		# Lets a finger that starts on a button drag the list.
+		b.mouse_filter = MOUSE_FILTER_PASS
+		if worn:
+			_bring_into_view(scroll, b)
 	# The rest are only named, with the map to look for them.
 	for id in all.filter(func(k): return not k in main.owned):
-		_label(list, "%s: not found yet. %s." % [Data.UNIQUES[id].name, _home_of(id)], 21, Look.ASH)
+		_label(list, "%s: not found yet. %s." % [Data.UNIQUES[id].name, _home_of(id)], 21, Look.ASH).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 func show_settings() -> void:
 	var page := _col(_open(show_title), 12)

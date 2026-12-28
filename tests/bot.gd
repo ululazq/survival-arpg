@@ -57,6 +57,10 @@ static func play(sim, dt: float) -> void:
 	# After five minutes it stops being careful, like anyone would.
 	if sim.boss == null and (crowd < 7 or sim.time > 300.0) and (chief == null or chief.pos.distance_to(sim.pos) > 700.0):
 		home = _onward(sim) * 0.9
+		if sim.time > 300.0:
+			# Breaks through the crowd.
+			home *= 5.0
+			away = away.limit_length(2.5)
 	if sim.boss:
 		var d: Vector2 = sim.pos - sim.boss.pos
 		home = (sim.boss_center - sim.pos) / 400.0
