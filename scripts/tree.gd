@@ -1,5 +1,6 @@
 extends RefCounted
 ## The passive tree every hero shares. Six sectors around a circle follow the TWRPG main stats:
+## Hero 6 starts in the centre, inside the ring of minion nodes.
 ## 0 strength, 1 strength/agility, 2 agility, 3 agility/intelligence, 4 intelligence, 5 intelligence/strength.
 ## Node ids are "<sector><slot>", for example "3n". Slot s is a hero start and is always owned.
 
@@ -7,7 +8,7 @@ const LABELS := {
 	"dmg": "damage", "attack": "attack damage", "skill": "skill damage", "phys": "physical damage", "fire": "fire damage",
 	"cold": "cold damage", "light": "lightning damage", "aspd": "attack speed", "range": "attack range",
 	"area": "area of effect", "hp": "max HP", "speed": "move speed", "cdr": "skill recharge speed", "crit": "critical chance",
-	"critm": "critical damage", "armor": "less damage taken",
+	"critm": "critical damage", "armor": "less damage taken", "minion": "minion damage", "minion_life": "minion duration",
 }
 
 const SECTORS := [
@@ -31,9 +32,12 @@ const SECTORS := [
 		"g": {"hp": 0.05, "area": 0.04}, "h": ["Colossus", {"hp": 0.15, "area": 0.1}]},
 ]
 
+const RING := [["", {"minion": 0.15}], ["Bone Legion", {"minions": 1.0}], ["", {"minion": 0.15}],
+	["Soul Bond", {"minion": 0.15, "minion_life": 0.3}], ["", {"minion": 0.15}], ["Long Night", {"cdr": 0.06, "minion": 0.12}]]
+
 # slot: [distance from the centre, angle offset in degrees]
 const SLOTS := {"s": [130, 0], "a": [215, 0], "b": [292, -15], "c": [292, 15], "n": [365, 0], "d": [440, -11], "e": [440, 11],
-	"k": [515, 0], "g": [215, 30], "h": [375, 30]}
+	"k": [515, 0], "g": [215, 30], "h": [375, 30], "m": [78, 30]}
 
 static var nodes := _build()
 
@@ -48,6 +52,10 @@ static func _build() -> Dictionary:
 			match slot:
 				"s":
 					node.kind = "start"
+				"m":
+					node.kind = "notable" if RING[i][0] != "" else "small"
+					node.name = RING[i][0]
+					node.mods = RING[i][1]
 				"n", "h":
 					node.kind = "notable"
 					node.name = d[0]
@@ -62,8 +70,12 @@ static func _build() -> Dictionary:
 			if not node.has("text"):
 				node.text = describe(node.mods)
 			out[id] = node
+	out["6s"] = {"pos": Vector2.ZERO, "links": [], "mods": {}, "name": "", "kind": "start", "text": ""}
 	for i in 6:
 		var j := (i + 1) % 6
+		_link(out, "6s", "%dm" % i)
+		_link(out, "%dm" % i, "%dm" % j)
+		_link(out, "%dm" % i, "%dg" % i)
 		for pair in [["s", "a"], ["a", "b"], ["a", "c"], ["b", "n"], ["c", "n"], ["n", "d"], ["n", "e"], ["d", "k"], ["e", "k"], ["a", "g"], ["c", "h"]]:
 			_link(out, "%d%s" % [i, pair[0]], "%d%s" % [i, pair[1]])
 		_link(out, "%dg" % i, "%da" % j)
@@ -81,6 +93,7 @@ static func describe(mods: Dictionary) -> String:
 			"killheal": lines.append("Heal 3 HP every 10 kills")
 			"regen": lines.append("Regenerate %.1f HP per second" % mods[k])
 			"extra": lines.append("+1 projectile for projectile attacks and Bolt Storm")
+			"minions": lines.append("Raise Dead brings 1 more skeleton")
 			"freeze": lines.append("Frost Nova freezes 1 second longer")
 			"proj": lines.append("+%d%% projectile damage" % roundi(mods[k] * 100))
 			"armor": lines.append("%d%% less damage taken" % roundi(mods[k] * 100))

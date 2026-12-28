@@ -1,0 +1,13 @@
+# Design direction: gothic graveyard
+
+Chosen by the owner on 28 Dec 2026. Reading this as: action game UI for ARPG players on phones, in carved stone, iron and candlelight. Dial: ENERGY 2 / RHYTHM 2 / MOTION 2.
+
+- **Theme:** dark only. The game is set in a graveyard at night, and skill effects need a dark ground to be readable.
+- **Palette:** night `#111218`, stone `#23252d`, bone `#e9dfc8`, one accent: candle `#eda63a`. Blood `#c4453a` only means HP and danger. Element colours belong to effects, not to menus.
+- **Accent rule:** candle marks what is chosen or ready, and the one main button on a screen.
+- **Type:** Grenze Gotisch for names and titles, because its blackletter shapes fit gravestones. Grenze, its companion, for everything that must be read quickly.
+- **Shape:** 2 px corners and a thick lower edge, like a cut slab. No pills, no glow on menus.
+- **Motif:** the slab with the thick lower edge, and warm light around the hero against cold ground.
+- **Title screen:** the chosen hero is the focal point. The build sits beside it, because the build is what the player decides here.
+- **Motion:** every movement reports something: a hit, a death, a cast, danger. Shake is short and only for heavy blows. "Less motion" in Settings turns off shake, flicker and numbers.
+- **Touch:** targets are at least 64 units on a 720 unit high screen.

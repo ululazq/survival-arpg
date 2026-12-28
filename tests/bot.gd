@@ -53,4 +53,5 @@ static func play(sim, dt: float) -> void:
 			sim.use(sim.skills[0])
 		sim.use(sim.skills[1])
 		sim.use(sim.skills[2])
+	sim.sounds.clear()
 	sim.step(dt, move)

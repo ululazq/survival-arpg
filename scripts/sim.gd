@@ -32,6 +32,16 @@ class Enemy:
 	var burn_t := 0.0
 	var flash := 0.0
 
+class Minion:
+	var kind := "skeleton" # skeleton, golem, totem
+	var pos := Vector2.ZERO
+	var dir := Vector2.DOWN
+	var t := 10.0
+	var age := 0.0
+	var next := 0.4       # seconds to the next attack
+	var since := 9.0      # seconds since the last attack, for animation
+	var moving := false
+
 class Boss:
 	var pos := Vector2.ZERO
 	var hp := 1.0
@@ -91,6 +101,20 @@ var heal_acc := 0.0
 var dash_kind := ""
 var burn_tick := 0.0
 var chaining := false
+var passives: Array = []
+var minions: Array = []
+var trails: Array = [] # burning ground
+var trail_drop := 0.0
+var trail_tick := 0.0
+var wisp_next := 0.0
+var crown_next := 1.0
+var stone_next := 0.0
+var thirst := 5.0
+var streak := 0
+var streak_t := 0.0
+var crit := false
+var sounds: Array = [] # names for audio.gd to play and clear
+var jolt := 0.0        # camera shake request, view.gd takes and clears it
 var breath_used := false
 var cooldown := {}
 
@@ -113,8 +137,9 @@ func _init(map_level := 1, rng_seed := 0, hero_name := "reaver", build := {}, eq
 	attack_id = build.get("attack", hero.attack)
 	atk = Data.ATTACKS[attack_id]
 	skills = build.get("skills", hero.skills).duplicate()
+	passives = build.get("passives", hero.passives).duplicate()
 	mods = Passives.total(build.get("tree", []))
-	perks = equipped + Passives.keystones(build.get("tree", []))
+	perks = equipped + Passives.keystones(build.get("tree", [])) + passives
 	max_hp = roundf(hero.hp * (1.0 + m("hp")) * (0.5 if has("glass") else 1.0))
 	hp = max_hp
 	for id in skills:
@@ -142,6 +167,12 @@ func power(mult: float, tags: Array) -> float:
 	if has("overcharge") and not "light" in tags:
 		inc += m("light")
 	var d := Data.BASE_DAMAGE * mult * (1.0 + inc)
+	if "minion" in tags and hero_id == "binder":
+		d *= 1.25
+	if has("bonecrown") and "attack" in tags:
+		d *= 0.6
+	if has("hunter"):
+		d *= 1.0 + 0.01 * mini(40, streak)
 	if has("glass"):
 		d *= 1.6
 	if has("tempo"):
@@ -169,6 +200,10 @@ func attack_time() -> float:
 	if hero_id == "reaver":
 		speed += 0.3 * (1.0 - hp / max_hp)
 	return atk.rate / speed / (1.7 if rage_t > 0.0 else 1.0) / (1.4 if has("tempo") else 1.0)
+
+func sfx(id: String) -> void:
+	if sounds.size() < 24:
+		sounds.append(id)
 
 func crit_chance() -> float:
 	return 0.05 + m("crit")
@@ -208,6 +243,8 @@ func step(dt: float, move: Vector2) -> void:
 	_build_grid()
 	_attack(dt)
 	_skills(dt)
+	_passives(dt)
+	_minions(dt)
 	_enemies(dt)
 	_boss(dt)
 	_bolts(dt)
@@ -272,6 +309,16 @@ func use(id: String) -> bool:
 		"storm":
 			storm_t = 2.5
 			storm_tick = 0.0
+		"skeletons":
+			for i in 4 + int(m("minions")) + up("legion") + (3 if has("bonecrown") else 0) + (1 if hero_id == "binder" else 0):
+				_raise("skeleton", pos + Vector2.from_angle(TAU * i / 5.0 + 0.4) * (55.0 + 12.0 * (i / 5)), 14.0)
+		"golem":
+			minions = minions.filter(func(g): return g.kind != "golem")
+			_raise("golem", pos + facing * 70.0, 20.0)
+		"totem":
+			minions = minions.filter(func(g): return g.kind != "totem")
+			for i in 1 + up("pair"):
+				_raise("totem", pos + facing.rotated(1.2 * i) * 60.0, 9.0)
 		"blades":
 			blades_t = 6.0
 			blades_tick = 0.0
@@ -307,6 +354,8 @@ func use(id: String) -> bool:
 					strikes.append(_strike(target + off, 1.0 + 0.2 * i, 110.0, 3.0, 80.0, "fire"))
 			else:
 				zones.append({"pos": target, "t": 2.2, "r": 170.0 * area(), "tick": 0.0})
+	sfx({"dash": "dash", "roll": "dash", "leap": "dash", "blink": "blink", "cyclone": "axe", "blades": "equip", "storm": "bow", "snare": "swing2", "ward": "ward",
+		"rage": "rage", "chain": "zap", "skeletons": "raise", "golem": "raise", "totem": "raise", "meteor": "fire", "star": "blink"}.get(id, "swing1"))
 	hp -= cost
 	empowered = hero_id == "dancer"
 	cooldown[id] = max_cooldown(id)
@@ -335,6 +384,131 @@ func _chain_lightning() -> bool:
 		at = best.pos
 		_hurt(best, power(3.2, ["skill", "light"]), Vector2.ZERO, true)
 	return not done.is_empty()
+
+func _raise(kind: String, at: Vector2, life: float) -> void:
+	var g := Minion.new()
+	g.kind = kind
+	g.pos = at
+	g.t = life * (1.0 + m("minion_life"))
+	g.next = 0.7 + rng.randf() * 0.3
+	minions.append(g)
+
+func _minions(dt: float) -> void:
+	for g in minions:
+		g.t -= dt
+		g.age += dt
+		g.next -= dt
+		g.since += dt
+		g.moving = false
+		if g.age < 0.6:
+			continue
+		if g.pos.distance_to(pos) > 650.0:
+			g.pos = pos - facing * 50.0
+		var sight := 420.0 if g.kind == "totem" else 260.0
+		var goal = null
+		var gap := 16.0
+		if boss:
+			goal = boss.pos
+			gap = boss.r
+		else:
+			var d := sight
+			for e in _near(g.pos, sight if g.kind == "totem" else 150.0):
+				if e.hp > 0.0 and e.pos.distance_to(g.pos) < d:
+					d = e.pos.distance_to(g.pos)
+					goal = e.pos
+					gap = KINDS[e.kind].r
+		if g.kind == "totem":
+			if goal != null and g.next <= 0.0 and g.pos.distance_to(goal) < sight + gap:
+				g.next = 0.7
+				g.since = 0.0
+				var v: Vector2 = (goal - g.pos).normalized()
+				_bolt(g.pos + Vector2(0, -20), v * 430.0, power(1.3, ["minion", "fire"]), 1.0, 480.0, 62.0 * area(), 0, true)
+				sfx("fire")
+			continue
+		var big: bool = g.kind == "golem"
+		var hit: float = 44.0 if big else 26.0
+		var walk: Vector2 = pos + (g.pos - pos).limit_length(110.0)
+		if goal != null:
+			walk = goal
+		var to: Vector2 = walk - g.pos
+		if goal != null and to.length() < hit + gap:
+			g.dir = to
+			if g.next <= 0.0:
+				g.next = 1.2 if big else 0.75
+				g.since = 0.0
+				var tags := ["minion", "phys"]
+				if big:
+					_area(g.pos, 92.0 * area(), power(2.8 * (1.0 + 0.5 * up("titan")), tags), 170.0)
+					_fx("slam", g.pos, 92.0 * area(), 0.3)
+					sfx("quake")
+				else:
+					_area(goal, 24.0, power(0.85, tags), 40.0)
+		elif to.length() > 6.0:
+			g.moving = true
+			g.dir = to
+			g.pos += to.limit_length(1.0) * (125.0 if big else 215.0) * dt
+		for o in minions:
+			if o != g and o.kind != "totem" and o.pos.distance_squared_to(g.pos) < 600.0:
+				g.pos += (g.pos - o.pos + Vector2(0.1, 0.0)).normalized() * 50.0 * dt
+	minions = minions.filter(func(g): return g.t > 0.0)
+
+func _passives(dt: float) -> void:
+	thirst = minf(5.0, thirst + 5.0 * dt)
+	stone_next = maxf(0.0, stone_next - dt)
+	streak_t -= dt
+	if streak_t <= 0.0:
+		streak = 0
+	if has("trail"):
+		trail_drop -= dt
+		if move_t > 0.2 and trail_drop <= 0.0:
+			trail_drop = 0.16
+			trails.append({"pos": pos, "t": 2.4})
+		trail_tick -= dt
+		if trail_tick <= 0.0:
+			trail_tick = 0.4
+			for i in range(0, trails.size(), 2):
+				_area(trails[i].pos, 40.0 * area(), power(0.45, ["fire"]), 0.0)
+		for p in trails:
+			p.t -= dt
+		trails = trails.filter(func(p): return p.t > 0.0)
+	if has("wisp"):
+		wisp_next -= dt
+		if wisp_next <= 0.0:
+			var goal = _closest(400.0)
+			if goal != null:
+				wisp_next = 0.85
+				var from := wisp_spot()
+				_bolt(from, (goal - from).normalized() * 600.0, power(1.2, ["minion", "light"]), 0.8, 460.0, 0.0, 1, true)
+	if has("crown"):
+		crown_next -= dt
+		if crown_next <= 0.0:
+			crown_next = 2.5
+			if boss:
+				_fx("zap", boss.pos, 0.0, 0.25)
+				_hurt_boss(power(3.5, ["light"]))
+				sfx("zap")
+			else:
+				var near := _near(pos, 340.0)
+				for i in mini(3, near.size()):
+					var e: Enemy = near[rng.randi_range(0, near.size() - 1)]
+					_fx("zap", e.pos, 0.0, 0.25)
+					_hurt(e, power(2.2, ["light"]), Vector2.ZERO)
+				if not near.is_empty():
+					sfx("zap")
+
+func wisp_spot() -> Vector2:
+	return pos + Vector2(cos(time * 1.7) * 40.0, -46.0 + sin(time * 2.3) * 9.0)
+
+func _closest(dist: float):
+	if boss:
+		return boss.pos if boss.pos.distance_to(pos) < dist + boss.r else null
+	var best = null
+	var d := dist
+	for e in _near(pos, dist):
+		if e.hp > 0.0 and e.pos.distance_to(pos) < d:
+			d = e.pos.distance_to(pos)
+			best = e.pos
+	return best
 
 func _strike(at: Vector2, wait: float, r: float, mult: float, push: float, element := "phys") -> Dictionary:
 	return {"pos": at, "t": wait, "life": wait, "r": r * area(), "tags": ["skill", element], "mult": mult, "push": push, "freeze": 0.0}
@@ -390,6 +564,9 @@ func _attack(dt: float) -> void:
 		_fx("spin" if atk.arc > PI else "slash", pos, rr, 0.18, aim.angle())
 	else:
 		_volley(aim, 1 + up("split") + int(m("extra")), 0.13, mult, 1.0, attack_id == "fire", atk.tags)
+	if has("echoing") and rng.randf() < 0.2:
+		attack_t = 0.07
+	sfx({"sword": "swing1", "axe": "axe", "fists": "punch", "bow": "bow", "fire": "fire"}[attack_id])
 	combo += 1
 	if combo >= wave_hits():
 		combo = 0
@@ -426,9 +603,12 @@ func _special(aim: Vector2, nth: int) -> void:
 func _volley(aim: Vector2, n: int, spread: float, mult: float, size: float, fiery: bool, tags: Array) -> void:
 	for i in n:
 		var v := aim.rotated((i - (n - 1) * 0.5) * spread) * (430.0 if fiery else 680.0)
-		bolts.append({"pos": pos + aim * 16.0, "v": v, "dmg": power(mult, tags), "skill": "skill" in tags, "size": size,
-			"t": maxf(reach(), 330.0) * 1.25 / v.length(), "pierce": up("pierce"), "hit": [],
-			"blast": 74.0 * size * (area() + 0.3 * up("wide")) if fiery else 0.0})
+		_bolt(pos + aim * 16.0, v, power(mult, tags), size, maxf(reach(), 330.0) * 1.25,
+			74.0 * size * (area() + 0.3 * up("wide")) if fiery else 0.0, up("pierce"), "skill" in tags)
+
+func _bolt(from: Vector2, v: Vector2, dmg: float, size: float, dist: float, blast: float, pierce: int, skill: bool) -> void:
+	bolts.append({"pos": from, "v": v, "dmg": dmg, "skill": skill, "size": size, "t": dist / v.length(),
+		"pierce": pierce, "hit": [], "blast": blast})
 
 func _bolts(dt: float) -> void:
 	for b in bolts:
@@ -453,7 +633,8 @@ func _bolts(dt: float) -> void:
 		if stop:
 			b.t = 0.0
 			if b.blast > 0.0:
-				_area(b.pos, b.blast, b.dmg, 70.0)
+				_area(b.pos, b.blast, b.dmg, 70.0, 0.0, b.skill)
+				sfx("boom" if b.size > 1.5 else "hit1")
 				_fx("fire", b.pos, b.blast, 0.3)
 	bolts = bolts.filter(func(b): return b.t > 0.0)
 
@@ -491,7 +672,9 @@ func _skills(dt: float) -> void:
 		s.t -= dt
 	for s in due:
 		_area(s.pos, s.r, power(s.mult, s.tags), s.push, s.freeze, true)
-		_fx("frost" if s.freeze > 1.0 else "burst", s.pos, s.r, 0.4)
+		_fx({"fire": "fire", "cold": "frost", "light": "shock"}.get(s.tags[1], "burst"), s.pos, s.r, 0.45)
+		sfx({"fire": "boom", "cold": "ice", "light": "star" if s.life > 0.2 else "zap"}.get(s.tags[1], "quake"))
+		jolt = maxf(jolt, minf(9.0, s.mult * 1.4))
 	for z in zones:
 		z.t -= dt
 		z.tick -= dt
@@ -521,7 +704,8 @@ func _area(c: Vector2, r: float, dmg: float, push: float, freeze := 0.0, skill :
 func _final(dmg: float, at: Vector2) -> float:
 	if hero_id == "sniper":
 		dmg *= 1.0 + 0.6 * clampf((at.distance_to(pos) - 80.0) / 300.0, 0.0, 1.0)
-	if rng.randf() < crit_chance():
+	crit = rng.randf() < crit_chance()
+	if crit:
 		dmg *= 1.6 + m("critm")
 	return dmg
 
@@ -535,6 +719,15 @@ func _hurt(e: Enemy, dmg: float, push: Vector2, skill := false, plain := false) 
 		if skill and hero_id == "sage":
 			e.burn = maxf(e.burn if e.burn_t > 0.0 else 0.0, dmg * 0.2)
 			e.burn_t = 3.0
+		if not skill:
+			if has("venom"):
+				e.burn = maxf(e.burn if e.burn_t > 0.0 else 0.0, dmg * 0.2)
+				e.burn_t = 3.0
+			if has("thirst") and thirst >= 0.5:
+				thirst -= 0.5
+				hp = minf(max_hp, hp + 0.5)
+		if crit or dmg >= 60.0:
+			_number(e.pos, dmg, crit)
 		if has("overcharge") and not chaining:
 			for o in _near(e.pos, 130.0):
 				if o != e and o.hp > 0.0:
@@ -556,7 +749,20 @@ func _hurt(e: Enemy, dmg: float, push: Vector2, skill := false, plain := false) 
 		if has("lantern") and rng.randf() < 0.2:
 			strikes.append(_strike(e.pos, 0.12, 95.0, 2.0, 80.0, "fire"))
 		orbs.append({"pos": e.pos, "xp": KINDS[e.kind].xp, "pull": false})
-		_fx("pop", e.pos, KINDS[e.kind].r * 1.6, 0.25)
+		streak += 1
+		streak_t = 3.0
+		if has("grave") and rng.randf() < 0.12 and minions.size() < 10:
+			_raise("skeleton", e.pos, 10.0)
+		_die(e)
+	elif not plain:
+		sfx("hit2")
+
+func _die(e: Enemy) -> void:
+	fx.append({"kind": "die", "pos": e.pos, "r": KINDS[e.kind].r, "t": 0.0, "life": 0.75, "ang": (pos - e.pos).angle(), "who": e.kind, "push": e.push})
+	sfx("bone%d" % rng.randi_range(1, 3))
+
+func _number(at: Vector2, dmg: float, big: bool) -> void:
+	fx.append({"kind": "num", "pos": at + Vector2(rng.randf_range(-10, 10), -40), "r": 0.0, "t": 0.0, "life": 0.6, "ang": 0.0, "text": str(roundi(dmg)), "big": big})
 
 func _hurt_boss(dmg: float, skill := false, plain := false) -> void:
 	if not plain:
@@ -564,6 +770,15 @@ func _hurt_boss(dmg: float, skill := false, plain := false) -> void:
 		if skill and hero_id == "sage":
 			boss.burn = maxf(boss.burn if boss.burn_t > 0.0 else 0.0, dmg * 0.2)
 			boss.burn_t = 3.0
+		if not skill:
+			if has("venom"):
+				boss.burn = maxf(boss.burn if boss.burn_t > 0.0 else 0.0, dmg * 0.2)
+				boss.burn_t = 3.0
+			if has("thirst") and thirst >= 0.5:
+				thirst -= 0.5
+				hp = minf(max_hp, hp + 0.5)
+		if dmg > 12.0:
+			_number(boss.pos + Vector2(rng.randf_range(-30, 30), -60), dmg, crit)
 	boss.hp -= dmg
 	boss.flash = 0.08
 	if boss.hp <= 0.0:
@@ -572,6 +787,14 @@ func _hurt_boss(dmg: float, skill := false, plain := false) -> void:
 func hurt_player(dmg: float) -> void:
 	if invuln > 0.0:
 		return
+	if has("stone") and stone_next <= 0.0:
+		stone_next = 8.0
+		invuln = 0.5
+		_fx("block", pos, 36.0, 0.35)
+		sfx("block")
+		return
+	sfx("hurt")
+	jolt = maxf(jolt, 7.0)
 	hp = maxf(0.0, hp - dmg * dmg_scale() * (0.6 if rage_t > 0.0 else 1.0)
 		* (0.4 if ward_t > 0.0 else 1.0) * (0.8 if hero_id == "oath" else 1.0) * (1.0 - minf(0.6, m("armor"))))
 	if hero_id == "oath":
@@ -636,6 +859,7 @@ func _enemies(dt: float) -> void:
 		if boss and boss.burn_t > 0.0:
 			boss.burn_t -= 0.5
 			_hurt_boss(boss.burn * 0.5, false, true)
+	var lures := minions.filter(func(g): return g.kind == "golem")
 	for e in enemies:
 		if e.hp <= 0.0:
 			continue
@@ -652,6 +876,11 @@ func _enemies(dt: float) -> void:
 		var to: Vector2 = pos - e.pos
 		var d := to.length()
 		var dir := to / maxf(d, 0.01)
+		for g in lures:
+			if g.pos.distance_squared_to(e.pos) < 52900.0:
+				dir = (g.pos - e.pos).normalized()
+				if g.pos.distance_squared_to(e.pos) < 1900.0:
+					dir = Vector2.ZERO
 		if e.kind == SPITTER:
 			e.shoot -= dt
 			if e.shoot <= 0.0 and d < 460.0:
@@ -667,14 +896,16 @@ func _enemies(dt: float) -> void:
 				e.shoot -= dt
 				if e.shoot <= 0.0:
 					e.hp = 0.0
-					_fx("slam", e.pos, BOMB_R, 0.35)
+					_fx("fire", e.pos, BOMB_R, 0.4)
+					sfx("boom")
+					jolt = maxf(jolt, 5.0)
 					if d < BOMB_R + 10.0:
 						hurt_player(k.dmg)
 					continue
 			elif d < 75.0:
 				e.lit = true
 				e.shoot = 0.75
-		var v: Vector2 = dir * k.speed
+		var v: Vector2 = dir * k.speed * (0.65 if d < 200.0 and has("chill") else 1.0)
 		var cell = grid.get(Vector2i((e.pos / CELL).floor()))
 		if cell != null:
 			for i in mini(cell.size(), 6):
@@ -714,6 +945,7 @@ func _orbs(dt: float) -> void:
 			o.pos = o.pos.move_toward(pos, 520.0 * dt)
 			if d < 20.0:
 				xp += o.xp
+				sfx("pickup")
 				o.xp = 0
 	orbs = orbs.filter(func(o): return o.xp > 0)
 	# Merge the oldest orb into the newest so the list stays short on weak phones.
@@ -725,7 +957,7 @@ func _level_up() -> void:
 	xp -= xp_need()
 	level += 1
 	var pool: Array = Data.SHARED_UPS.duplicate()
-	for piece in [attack_id] + skills:
+	for piece in [attack_id] + skills + passives:
 		for id in Data.BUILD_UPS.get(piece, []):
 			if not id in pool:
 				pool.append(id)
@@ -735,6 +967,7 @@ func _level_up() -> void:
 		choices.append(pool.pop_at(rng.randi_range(0, pool.size() - 1)))
 	if not choices.is_empty():
 		state = "levelup"
+		sfx("level")
 
 func pick(i: int) -> void:
 	if state != "levelup" or i < 0 or i >= choices.size():
@@ -749,13 +982,16 @@ func pick(i: int) -> void:
 
 func _start_boss() -> void:
 	for e in enemies:
-		_fx("pop", e.pos, 24.0, 0.4)
+		_die(e)
 	enemies.clear()
 	grid.clear()
 	shots.clear()
 	for o in orbs:
 		o.pull = true
 	boss_center = pos.limit_length(ARENA - BOSS_ARENA)
+	sounds.clear()
+	sfx("bell")
+	jolt = 8.0
 	boss = Boss.new()
 	boss.pos = boss_center + Vector2(0, -260)
 	boss.max_hp = 6000.0 * pow(1.3, level_map - 1)
@@ -783,6 +1019,7 @@ func _boss(dt: float) -> void:
 		"wind":
 			if boss.t <= 0.0:
 				boss.mode = "charge"
+				sfx("axe")
 				boss.t = 0.55
 		"charge":
 			boss.pos += boss.dir * 1000.0 * dt
@@ -825,6 +1062,8 @@ func _telegraphs(dt: float) -> void:
 		g.t -= dt
 		if g.t <= 0.0:
 			_fx("slam", g.pos, g.r, 0.35)
+			sfx("slam")
+			jolt = maxf(jolt, 6.0)
 			if g.pos.distance_to(pos) < g.r + 10.0:
 				hurt_player(g.dmg)
 	telegraphs = telegraphs.filter(func(g): return g.t > 0.0)

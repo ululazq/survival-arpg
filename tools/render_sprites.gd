@@ -14,6 +14,7 @@ const HEROES := {
 	"sniper": ["Rogue_Hooded", []],
 	"sage": ["Mage", []],
 	"oath": ["Knight", []],
+	"binder": ["Mage", ["Mage_Hat"]],
 }
 # attack: [model holding the weapon, weapon, attack animation]
 const WEAPONS := {
@@ -33,7 +34,7 @@ const MONSTERS := [
 	["Skeleton_Warrior", "Barbarian", "1H_Axe", "Walking_A", "1H_Melee_Attack_Chop"],
 ]
 const FLOORS := ["floor_tile_large", "floor_tile_large_rocks", "floor_dirt_large", "floor_dirt_large_rocky"]
-const PROPS := ["gravestone", "gravemarker_A", "gravemarker_B", "grave_A_destroyed", "post_skull", "coffin", "bone_A", "shrine_candles"]
+const PROPS := ["gravestone", "gravemarker_A", "gravemarker_B", "grave_A_destroyed", "post_skull", "coffin", "bone_A", "shrine_candles", "post_lantern", "lantern_standing"]
 
 var dir := ""
 var view: SubViewport
@@ -68,34 +69,55 @@ func _run() -> void:
 	_tilted(3.8)
 	for id in HEROES:
 		for w in WEAPONS:
-			var node := _model(HEROES[id][0] + ".glb")
-			for part in node.find_children("*", "MeshInstance3D", true, false):
-				if String(part.name) in GEAR or String(part.name) in HEROES[id][1]:
-					part.visible = false
-			if WEAPONS[w][0] != "":
-				_arm(node, WEAPONS[w][0] + ".glb", WEAPONS[w][1])
-			_save(await _sheet(node, 128, [["Idle", 4, 0.0, 1.0], ["Running_A", 8, 0.0, 1.0], [WEAPONS[w][2], 6, 0.1, 0.8]]), "%s_%s" % [id, w])
-	var atlas := Image.create(14 * 96, 32 * 96, false, Image.FORMAT_RGBA8)
+			_save(await _sheet(_dressed(id, w), 128, [["Idle", 4, 0.0, 1.0], ["Running_A", 8, 0.0, 1.0], [WEAPONS[w][2], 8, 0.08, 0.85], ["Death_A", 6, 0.05, 1.0]]), "%s_%s" % [id, w])
+	# Large portraits for the menu: one row per hero, one column per weapon.
+	_tilted(3.0, 24.0, 1.05)
+	var faces := Image.create(WEAPONS.size() * 256, HEROES.size() * 256, false, Image.FORMAT_RGBA8)
+	view.size = Vector2i(256, 256)
+	for y in HEROES.size():
+		for x in WEAPONS.size():
+			var node := _dressed(HEROES.keys()[y], WEAPONS.keys()[x])
+			view.add_child(node)
+			var player: AnimationPlayer = node.find_children("*", "AnimationPlayer", true, false)[0]
+			player.play("Idle")
+			player.seek(0.4, true)
+			node.rotation.y = 0.35
+			await process_frame
+			faces.blit_rect(await _shoot(), Rect2i(0, 0, 256, 256), Vector2i(x * 256, y * 256))
+			view.remove_child(node)
+			node.free()
+	_save(faces, "portraits")
+	_tilted(3.8)
+	var atlas := Image.create(26 * 96, 32 * 96, false, Image.FORMAT_RGBA8)
 	for i in MONSTERS.size():
 		var m: Array = MONSTERS[i]
 		var node := _model(m[0] + ".glb")
 		if m[1] != "":
 			_arm(node, m[1] + ".glb", m[2])
-		var img := await _sheet(node, 96, [[m[3], 8, 0.0, 1.0], [m[4], 6, 0.1, 0.8]])
+		var img := await _sheet(node, 96, [[m[3], 8, 0.0, 1.0], [m[4], 6, 0.1, 0.8], ["Death_A", 6, 0.05, 1.0], ["Spawn_Ground_Skeletons", 6, 0.1, 1.0]])
 		atlas.blit_rect(img, Rect2i(Vector2i.ZERO, img.get_size()), Vector2i(0, i * 8 * 96))
 	_save(atlas, "monsters")
 	_tilted(4.6)
 	var boss := _model("Skeleton_Warrior.glb")
 	_arm(boss, "Barbarian.glb", "2H_Axe")
-	_save(await _sheet(boss, 224, [["Walking_A", 8, 0.0, 1.0], ["2H_Melee_Attack_Chop", 6, 0.1, 0.8]]), "boss")
+	_save(await _sheet(boss, 192, [["Walking_A", 8, 0.0, 1.0], ["2H_Melee_Attack_Chop", 6, 0.1, 0.8], ["Death_A", 6, 0.05, 1.0]]), "boss")
 	await _stills("props", PROPS, "props/%s.gltf", 160, false)
 	await _stills("floor", FLOORS, "floors/%s.gltf.glb", 256, true)
 	quit(1 if failed else 0)
 
-func _tilted(size: float) -> void:
+func _dressed(id: String, w: String) -> Node3D:
+	var node := _model(HEROES[id][0] + ".glb")
+	for part in node.find_children("*", "MeshInstance3D", true, false):
+		if String(part.name) in GEAR or String(part.name) in HEROES[id][1]:
+			part.visible = false
+	if WEAPONS[w][0] != "":
+		_arm(node, WEAPONS[w][0] + ".glb", WEAPONS[w][1])
+	return node
+
+func _tilted(size: float, tilt := TILT, aim := AIM) -> void:
 	cam.size = size
-	cam.rotation_degrees = Vector3(-TILT, 0, 0)
-	cam.position = Vector3(0, AIM, 0) + cam.basis.z * 20.0
+	cam.rotation_degrees = Vector3(-tilt, 0, 0)
+	cam.position = Vector3(0, aim, 0) + cam.basis.z * 20.0
 
 func _model(file: String) -> Node3D:
 	var doc := GLTFDocument.new()
