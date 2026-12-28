@@ -271,8 +271,20 @@ func _slot_tile(parent: Node, i: int, box: Vector2, chosen: bool, caption := "")
 	b.size_flags_horizontal = SIZE_EXPAND_FILL
 	return b
 
+## Whether a support would work in this slot, next to the three others.
 func _fits(i: int, id: String) -> bool:
-	return i < 1 or i > 4 or Data.works(id, main.build().main, main.build().supports)
+	if i < 1 or i > 4:
+		return true
+	var list: Array = main.build().supports.duplicate()
+	list[i - 1] = id
+	return Data.works(id, main.build().main, list)
+
+## Why a support does nothing now.
+func _lacks(id: String) -> String:
+	if not Data.Elements.RITES.has(id):
+		return "it needs %s" % NEEDS[Data.SUPPORTS[id].need]
+	var own: String = Data.element(main.build().main)
+	return "the main skill has this element already" if Data.Elements.RITES[id] == own else "another rite comes first"
 
 func _heading(parent: Node, text: String, leave: Callable) -> HBoxContainer:
 	var r := _row(parent, 20)
@@ -429,6 +441,7 @@ func show_maps() -> void:
 	_label(c, place.name, 42, Look.BONE, Look.title)
 	_label(c, _bosses(here), 25, Look.BONE, Look.strong)
 	_wrap(_label(c, place.text, 21, Look.ASH), 560)
+	_wrap(_label(c, "Each boss has its own weakness." if place.bosses.size() > 1 else Data.Elements.about(Data.BOSSES[place.bosses[0]]), 21), 560)
 	var found: int = place.drops.filter(func(k): return k in main.owned).size()
 	_label(c, "Items found: %d of %d" % [found, place.drops.size()], 21)
 	var rules := _wrap(_label(c, "", 21), 560)
@@ -480,33 +493,60 @@ func show_skills() -> void:
 		text += " Recharges in %s seconds." % String.num(info.cd, 1)
 	if slot == 9 and main.gear.has("weapon"):
 		text += " Comes from %s, which you wear." % Data.UNIQUES[main.gear.weapon].name
+	if slot == 0:
+		var own: String = Data.element(now)
+		var turned: String = Data.Elements.turned(own, main.build().supports)
+		if turned != "":
+			text += " A rite turns it to %s." % Data.Elements.NAMES[turned].to_lower()
+		text += " " + Data.Elements.EFFECT[turned if turned != "" else own]
 	if not _fits(slot, now):
-		text += " Does nothing now: it needs %s." % NEEDS[info.need]
+		text += " Does nothing now: %s." % _lacks(now)
 	_wrap(_label(page, text, 23, Look.BONE if _fits(slot, now) else Color("ff9d85")), 1000).custom_minimum_size.y = 34
-	var grid := GridContainer.new()
-	grid.columns = 9
-	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 8)
-	grid.size_flags_horizontal = SIZE_EXPAND_FILL
 	# Long lists scroll. The row that is cut off at the bottom shows that there is more.
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.scroll_deadzone = 14
 	page.add_child(scroll)
-	scroll.add_child(grid)
-	# Supports that fit the main skill come first.
-	var ids: Array = pool.keys().filter(func(id): return _fits(slot, id)) + pool.keys().filter(func(id): return not _fits(slot, id))
-	for id in ids:
-		var b := _tile(grid, id, pool[id].name, Vector2(122, 122), id == now, func():
-			main.equip(slot, id)
-			show_skills(), Look.BONE if _fits(slot, id) else Look.SEAM, "skill" if slot == 0 else _kind_of(slot))
-		b.size_flags_horizontal = SIZE_EXPAND_FILL
-		# Lets a finger that starts on a button drag the list.
-		b.mouse_filter = MOUSE_FILTER_PASS
-		if id == now:
-			b.grab_focus()
-			_bring_into_view(scroll, b)
+	var list := _col(scroll, 8)
+	list.size_flags_horizontal = SIZE_EXPAND_FILL
+	for group in _groups(pool):
+		if group[0] != "":
+			_label(list, group[0], 25, Look.BONE, Look.title)
+		var grid := GridContainer.new()
+		grid.columns = 9
+		grid.add_theme_constant_override("h_separation", 8)
+		grid.add_theme_constant_override("v_separation", 8)
+		grid.size_flags_horizontal = SIZE_EXPAND_FILL
+		list.add_child(grid)
+		for id in group[1]:
+			var b := _tile(grid, id, pool[id].name, Vector2(122, 122), id == now, func():
+				main.equip(slot, id)
+				show_skills(), Look.BONE if _fits(slot, id) else Look.SEAM, "skill" if slot == 0 else _kind_of(slot))
+			b.size_flags_horizontal = SIZE_EXPAND_FILL
+			# Lets a finger that starts on a button drag the list.
+			b.mouse_filter = MOUSE_FILTER_PASS
+			if id == now:
+				b.grab_focus()
+				_bring_into_view(scroll, b)
+		# Keeps the tiles of a short row as wide as those of a full one.
+		for i in maxi(0, 9 - group[1].size()):
+			var gap := Control.new()
+			gap.size_flags_horizontal = SIZE_EXPAND_FILL
+			gap.custom_minimum_size.x = 122
+			gap.mouse_filter = MOUSE_FILTER_IGNORE
+			grid.add_child(gap)
+
+## Main and second skills are listed by element, so none is overlooked. Supports that fit the main skill come first.
+func _groups(pool: Dictionary) -> Array:
+	var ids: Array = pool.keys()
+	if slot != 0 and slot != 6:
+		return [["", ids.filter(func(id): return _fits(slot, id)) + ids.filter(func(id): return not _fits(slot, id))]]
+	var out := []
+	for el in Data.Elements.NAMES:
+		out.append([Data.Elements.NAMES[el], ids.filter(func(id): return Data.element(id) == el)])
+	out.append(["Help without damage", ids.filter(func(id): return Data.element(id) == "")])
+	return out.filter(func(g): return not g[1].is_empty())
 
 func _bring_into_view(scroll: ScrollContainer, b: Control) -> void:
 	await get_tree().process_frame

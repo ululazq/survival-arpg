@@ -78,6 +78,7 @@ func _init() -> void:
 		_check_lands()
 		_check_same_seed()
 		_check_trials()
+		_check_elements()
 		_check_main_button()
 		_check_old_builds()
 		_check_saves()
@@ -166,6 +167,73 @@ func _check_trials() -> void:
 	if big.state != "won":
 		printerr("SCRIPT ERROR: the boss should fall after his last trial")
 
+## Each element leaves its own mark, a rite turns the main skill, and wounds go on or burst when an enemy dies.
+func _check_elements() -> void:
+	var El = Sim.Elements
+	var make := func(b: Dictionary):
+		b.merge({"passives": ["vigor", "stone"], "tree": []})
+		var sim = Sim.new(1, 5, "monk", b, [], "graveyard")
+		sim.enemies.clear()
+		for i in 6:
+			var e = sim._enemy(sim.BRUTE, sim.pos + Vector2(60 + 6 * i, 0))
+			e.max_hp = 1e6
+			e.hp = 1e6
+		sim._build_grid()
+		return sim
+	var marks := {"fire": "burn_t", "cold": "chill_t", "light": "shock_t", "poison": "venom", "phys": "bleed_t"}
+	for id in Data.MAINS:
+		if "minion" in Data.MAINS[id].tags:
+			continue
+		for rite in [""] + El.RITES.keys():
+			if rite != "" and not Data.works(rite, id, [rite]):
+				continue
+			var supports: Array = ["swift", "heavy", "crits"] + ([rite] if rite != "" else ["critd"])
+			var sim = make.call({"weapon": "bow", "main": id, "supports": supports})
+			var want: String = El.RITES.get(rite, Data.element(id))
+			sim.weapon = sim.weapon.duplicate()
+			sim.weapon.range = 0.0
+			var seen := false
+			for n in 60 * 14:
+				if sim.state != "run":
+					sim.pick(0)
+				sim.hp = sim.max_hp
+				sim.step(1.0 / 60.0, Vector2.ZERO)
+				seen = seen or sim.enemies.any(func(e): return e.get(marks[want]) > 0.0)
+				if seen:
+					break
+			if not seen:
+				printerr("SCRIPT ERROR: %s with '%s' leaves no mark of %s" % [id, rite, want])
+	var sim = make.call({"main": "cleave", "supports": ["rite_cold", "rite_fire", "spread", "bloodburst"]})
+	if sim.turned != "cold" or "rite_fire" in sim.supports or Data.works("rite_phys", "cleave", ["rite_phys"]):
+		printerr("SCRIPT ERROR: only the first useful rite may work")
+	# Bonuses of both elements count.
+	sim.mods = {"phys": 0.5, "cold": 0.5}
+	sim.by_main = true
+	if not is_equal_approx(sim.power(1.0, ["attack", "phys"]), 14.0 * 2.0 * 1.15):
+		printerr("SCRIPT ERROR: a rite should keep the bonuses of the old element")
+	sim.by_main = false
+	# A bleeding, poisoned enemy dies: the others are hurt by the blast and poisoned.
+	var first = sim.enemies[0]
+	El.bleed(sim, first, 10.0)
+	El.poison(sim, first, 100.0)
+	sim._hurt(first, 2e6, Vector2.ZERO, true)
+	if sim.enemies.filter(func(e): return e.venom >= 50.0 and e.bleed_t > 0.0).size() != 3 or not sim.strikes.any(func(s): return s.look == "gore"):
+		printerr("SCRIPT ERROR: wounds do not go on when an enemy dies")
+	# Poison adds up and drains completely.
+	var e = sim.enemies[5]
+	e.venom = 0.0
+	for i in 3:
+		El.poison(sim, e, 40.0)
+	var sum := 0.0
+	for i in 200:
+		sum += El.rot(sim, e)
+	if not is_equal_approx(sum, 120.0) or e.venom > 0.0:
+		printerr("SCRIPT ERROR: poison should deal exactly what was added, not ", sum)
+	for b in Data.BOSSES.values():
+		if b.weak == b.strong or not El.NAMES.has(b.weak) or not El.NAMES.has(b.strong):
+			printerr("SCRIPT ERROR: odd weakness of ", b.name)
+	print("ELEMENTS checked for %d main skills" % Data.MAINS.size())
+
 ## A seed gives the same run again, down to the last kill.
 func _check_same_seed() -> void:
 	var ends := []
@@ -222,6 +290,9 @@ func _check_old_builds() -> void:
 	b = m._checked("sage", {"attack": "gone", "skills": ["meteor", "nova", "star"], "main": "meteor", "second": "meteor"})
 	if b.main != "meteor" or b.second == "meteor" or not b.move in Data.MOVES:
 		printerr("SCRIPT ERROR: broken build not repaired ", b)
+	for id in Data.SUPPORTS.keys() + Data.SKILLS.keys() + Data.PASSIVES.keys():
+		if not ResourceLoader.exists("res://assets/icons/%s.svg" % id):
+			printerr("SCRIPT ERROR: no icon for ", id)
 	for id in Data.SUPPORTS:
 		if not Data.mains().keys().any(func(k): return Data.works(id, k, [])):
 			printerr("SCRIPT ERROR: support fits nothing: ", id)
@@ -296,7 +367,7 @@ func _use_everything() -> void:
 	var supports: Array = Data.SUPPORTS.keys()
 	var passives: Array = Data.PASSIVES.keys()
 	var used := {}
-	for i in 45:
+	for i in 60:
 		var main: String = mains[i % mains.size()]
 		var seconds: Array = Data.seconds(main).keys()
 		var b := {"weapon": Data.WEAPONS.keys()[i % 5], "main": main, "move": moves[i % moves.size()], "second": seconds[(i * 7 + i / 5) % seconds.size()], "tree": [],

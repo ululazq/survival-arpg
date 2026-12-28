@@ -6,16 +6,16 @@ extends RefCounted
 
 const LABELS := {
 	"dmg": "damage", "attack": "attack damage", "skill": "spell damage", "phys": "physical damage", "fire": "fire damage",
-	"cold": "cold damage", "light": "lightning damage", "aspd": "attack and main skill speed", "range": "attack and main skill range",
+	"cold": "cold damage", "light": "lightning damage", "poison": "poison damage", "bleed": "chance to cause bleeding", "aspd": "attack and main skill speed", "range": "attack and main skill range",
 	"area": "area of effect", "hp": "max HP", "speed": "move speed", "cdr": "skill recharge speed", "crit": "critical chance",
 	"critm": "critical damage", "armor": "less damage taken", "minion": "minion damage", "minion_life": "minion duration",
-	"projspeed": "projectile speed", "trigger": "damage of triggered skills", "burn": "burning and poison damage", "ignite": "chance to burn on hit",
+	"projspeed": "projectile speed", "trigger": "damage of triggered skills", "burn": "burning, bleeding and poison damage", "ignite": "chance to burn on hit",
 	"shock": "chance to shock on hit", "frost": "chance to freeze on hit", "bossdmg": "damage to bosses", "dodge": "chance to dodge a hit",
 	"pickup": "pickup range", "movecd": "movement skill recharge speed", "close": "damage to enemies near you", "dur": "skill duration", "xp": "experience",
 }
 
 const ICONS := {"area": "wider", "crit": "crits", "critm": "critd", "minion": "skeletons", "minion_life": "m_life", "minions": "swarm", "extra": "multi",
-	"projspeed": "faster", "ignite": "ignite", "shock": "shock", "frost": "frost", "freeze": "nova", "leech": "leech", "pierce": "pierce", "bossdmg": "m_boss", "dodge": "roll"}
+	"projspeed": "faster", "ignite": "ignite", "shock": "shock", "frost": "frost", "freeze": "nova", "poison": "toxin", "bleed": "openveins", "leech": "leech", "pierce": "pierce", "bossdmg": "m_boss", "dodge": "roll"}
 
 const SECTORS := [
 	{"a": {"phys": 0.12}, "b": {"hp": 0.08}, "c": {"attack": 0.12}, "d": {"hp": 0.1}, "e": {"phys": 0.14},
@@ -26,10 +26,10 @@ const SECTORS := [
 		"g": {"aspd": 0.04, "crit": 0.02}, "h": ["Precision", {"crit": 0.08, "speed": 0.04}]},
 	{"a": {"speed": 0.04}, "b": {"aspd": 0.07}, "c": {"dmg": 0.08}, "d": {"speed": 0.05}, "e": {"aspd": 0.08},
 		"n": ["Flow", {"aspd": 0.12, "speed": 0.06}], "k": ["momentum", "Momentum", "Moving builds up to 60% more damage. Standing still deals 15% less."],
-		"g": {"dmg": 0.05, "speed": 0.02}, "h": ["Wind Runner", {"speed": 0.08, "range": 0.1}]},
+		"g": {"dmg": 0.05, "speed": 0.02}, "h": ["Viper Step", {"poison": 0.2, "speed": 0.08}]},
 	{"a": {"range": 0.1}, "b": {"proj": 0.14}, "c": {"light": 0.14}, "d": {"proj": 0.16}, "e": {"light": 0.16},
 		"n": ["Volley", {"extra": 1.0}], "k": ["overcharge", "Overcharge", "Lightning bonuses apply to all damage, and hits arc to one nearby enemy for 35%."],
-		"g": {"range": 0.05, "dmg": 0.05}, "h": ["Prism", {"fire": 0.18, "cold": 0.18, "light": 0.18}]},
+		"g": {"range": 0.05, "dmg": 0.05}, "h": ["Prism", {"fire": 0.18, "cold": 0.18, "light": 0.18, "poison": 0.18}]},
 	{"a": {"skill": 0.12}, "b": {"cdr": 0.07}, "c": {"fire": 0.14}, "d": {"skill": 0.14}, "e": {"fire": 0.16},
 		"n": ["Arcane Mind", {"cdr": 0.12, "area": 0.1}], "k": ["spellbound", "Spellbound", "Spells deal 50% more damage, attacks deal 50% less."],
 		"g": {"skill": 0.08, "cdr": 0.03}, "h": ["Frostbrand", {"cold": 0.25, "freeze": 1.0}]},
@@ -41,13 +41,13 @@ const SECTORS := [
 ## Outer stones of each sector: w is a wheel beside the trunk with wn in its middle, o leads past the first keystone to on and q.
 const OUTER := [
 	{"w": [{"attack": 0.1}, {"hp": 0.06}, {"phys": 0.12}, {"close": 0.12}], "wn": ["Executioner", {"close": 0.25, "phys": 0.15}],
-		"o": [{"hp": 0.08}, {"phys": 0.14}, {"close": 0.12}, {"leech": 0.1}], "on": ["Blood Drinker", {"leech": 0.3, "hp": 0.06}],
+		"o": [{"hp": 0.08}, {"phys": 0.14}, {"bleed": 0.08}, {"leech": 0.1}], "on": ["Blood Drinker", {"leech": 0.3, "hp": 0.06}],
 		"q": ["frenzied", "Blood Rage", "Deal 45% more damage below half HP, 10% less above it."]},
-	{"w": [{"crit": 0.03}, {"bossdmg": 0.1}, {"aspd": 0.05}, {"critm": 0.15}], "wn": ["Giant Slayer", {"bossdmg": 0.25, "crit": 0.03}],
-		"o": [{"crit": 0.04}, {"critm": 0.2}, {"aspd": 0.06}, {"trigger": 0.15}], "on": ["Deep Cuts", {"critm": 0.4, "burn": 0.2}],
+	{"w": [{"crit": 0.03}, {"bossdmg": 0.1}, {"poison": 0.12}, {"critm": 0.15}], "wn": ["Giant Slayer", {"bossdmg": 0.25, "crit": 0.03}],
+		"o": [{"crit": 0.04}, {"critm": 0.2}, {"bleed": 0.08}, {"trigger": 0.15}], "on": ["Deep Cuts", {"critm": 0.4, "burn": 0.2}],
 		"q": ["assassin", "Assassin", "Critical hits deal 60% more damage, other hits deal 25% less."]},
-	{"w": [{"speed": 0.03}, {"pickup": 0.25}, {"movecd": 0.1}, {"dodge": 0.03}], "wn": ["Grave Robber", {"pickup": 0.5, "xp": 0.12}],
-		"o": [{"dodge": 0.03}, {"movecd": 0.12}, {"speed": 0.03}, {"aspd": 0.07}], "on": ["Smoke Step", {"dodge": 0.08, "movecd": 0.15}],
+	{"w": [{"speed": 0.03}, {"pickup": 0.25}, {"movecd": 0.1}, {"dodge": 0.03}], "wn": ["Grave Robber", {"pickup": 0.5, "xp": 0.12, "poison": 0.1}],
+		"o": [{"dodge": 0.03}, {"movecd": 0.12}, {"poison": 0.14}, {"aspd": 0.07}], "on": ["Smoke Step", {"dodge": 0.08, "movecd": 0.15}],
 		"q": ["evade", "Ghost Form", "Dodge 30% of all hits, but max HP is 25% lower."]},
 	{"w": [{"proj": 0.12}, {"projspeed": 0.12}, {"shock": 0.05}, {"light": 0.12}], "wn": ["Arc Quiver", {"pierce": 1.0, "projspeed": 0.15}],
 		"o": [{"projspeed": 0.15}, {"proj": 0.14}, {"shock": 0.06}, {"range": 0.1}], "on": ["Storm Caller", {"shock": 0.12, "light": 0.2}],

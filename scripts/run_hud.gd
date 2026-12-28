@@ -345,7 +345,8 @@ func _banner(sim) -> void:
 		var a := clampf(minf(age * 4.0, (2.4 - age) * 2.0), 0.0, 1.0)
 		var y := size.y * 0.3
 		draw_rect(Rect2(0, y - 62, size.x, 96), Color(Look.NIGHT, 0.78 * a))
-		_text(Vector2(size.x * 0.5, y), sim.boss.info.name + " rises", 64, Color(Look.BONE, a), 900, Look.title)
+		_text(Vector2(size.x * 0.5, y - 8), sim.boss.info.name + " rises", 60, Color(Look.BONE, a), 900, Look.title)
+		_text(Vector2(size.x * 0.5, y + 24), Data.Elements.about(sim.boss.info), 26, Color(Look.BONE, a), 600)
 	elif angry_t > 0.0 and sim.state == "run":
 		var a := minf(1.0, angry_t * 2.0)
 		draw_rect(Rect2(size.x * 0.5 - 180, size.y * 0.27 - 46, 360, 66), Color(Look.NIGHT, 0.78 * a))

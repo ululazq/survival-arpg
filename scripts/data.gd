@@ -4,9 +4,11 @@ extends RefCounted
 ## Freedom rule: a hero only brings a trait, base stats and a start on the tree.
 ## A build is a weapon for the basic attack, one main skill that works by itself with four supports linked to it,
 ## a movement skill, a second skill and two passive skills. Any hero can use any of them and reach any tree node.
+const Elements = preload("res://scripts/elements.gd")
+
 const HEROES := {
 	"reaver": {"name": "Bloodreaver", "sector": 0, "hp": 140.0, "speed": 200.0,
-		"build": {"weapon": "axe", "main": "cleave", "supports": ["heavy", "leech", "cull", "onkill"], "move": "leap", "second": "quake", "passives": ["thirst", "hunter"]},
+		"build": {"weapon": "axe", "main": "cleave", "supports": ["heavy", "leech", "bloodburst", "onkill"], "move": "leap", "second": "quake", "passives": ["thirst", "hunter"]},
 		"text": "Up to 60% more damage and 30% speed as HP drops."},
 	"dancer": {"name": "Blade Dancer", "sector": 1, "hp": 115.0, "speed": 210.0,
 		"build": {"weapon": "sword", "main": "flicker", "supports": ["leech", "crits", "critd", "oncrit"], "move": "dash", "second": "blades", "passives": ["echoing", "stone"]},
@@ -15,7 +17,7 @@ const HEROES := {
 		"build": {"weapon": "fists", "main": "palm", "supports": ["swift", "echo", "shock", "rhythm"], "move": "roll", "second": "star", "passives": ["echoing", "venom"]},
 		"text": "The main skill has a 15% chance to add a palm strike. Every 10th use always does."},
 	"sniper": {"name": "Far Eye", "sector": 3, "hp": 100.0, "speed": 212.0,
-		"build": {"weapon": "bow", "main": "barrage", "supports": ["faster", "multi", "pierce", "crits"], "move": "roll", "second": "snare", "passives": ["venom", "chill"]},
+		"build": {"weapon": "bow", "main": "barrage", "supports": ["faster", "multi", "rite_cold", "brittle"], "move": "roll", "second": "spear", "passives": ["glacier", "chill"]},
 		"text": "Up to 60% more damage the farther the target is."},
 	"sage": {"name": "Cinder Sage", "sector": 4, "hp": 105.0, "speed": 205.0,
 		"build": {"weapon": "fire", "main": "fireball", "supports": ["slower", "wider", "ignite", "onmove"], "move": "blink", "second": "nova", "passives": ["trail", "crown"]},
@@ -24,7 +26,7 @@ const HEROES := {
 		"build": {"weapon": "sword", "main": "lance", "supports": ["wider", "heavy", "frost", "onhurt"], "move": "dash", "second": "ward", "passives": ["stone", "crown"]},
 		"text": "Take 20% less damage. Being hit releases a shockwave."},
 	"binder": {"name": "Gravebinder", "sector": 6, "hp": 110.0, "speed": 205.0,
-		"build": {"weapon": "fire", "main": "skeletons", "supports": ["swarm", "frenzy", "ignite", "leech"], "move": "blink", "second": "golem", "passives": ["grave", "wisp"]},
+		"build": {"weapon": "fire", "main": "skeletons", "supports": ["swarm", "frenzy", "rite_poison", "spread"], "move": "blink", "second": "golem", "passives": ["grave", "wisp"]},
 		"text": "Minions deal 25% more damage, and you keep one more skeleton."},
 }
 
@@ -66,7 +68,15 @@ const MAINS := {
 	"ball": {"rate": 1.35, "mult": 0.75, "range": 330.0, "kinds": ["proj", "use"], "tags": ["skill", "light", "proj"], "text": "A slow ball of lightning strikes everything it passes. Lightning projectile."},
 	"souls": {"rate": 0.75, "mult": 0.85, "range": 400.0, "kinds": ["proj", "use"], "tags": ["skill", "cold", "proj"], "text": "Three lost souls hunt enemies on their own. Cold projectiles."},
 	"hammer": {"rate": 0.7, "mult": 1.15, "range": 260.0, "kinds": ["proj", "use"], "tags": ["skill", "phys", "proj"], "text": "A hammer spirals out around you. Physical projectile."},
-	"cloud": {"rate": 1.2, "mult": 0.4, "range": 380.0, "kinds": ["area", "use"], "tags": ["skill", "phys"], "text": "Clouds of plague gather on crowds and poison them. Physical."},
+	"cloud": {"rate": 1.2, "mult": 0.4, "range": 380.0, "kinds": ["area", "use"], "tags": ["skill", "poison"], "text": "Clouds of plague gather on crowds and poison them. Poison."},
+	"spear": {"rate": 0.8, "mult": 1.35, "range": 390.0, "kinds": ["proj", "use"], "tags": ["skill", "cold", "proj"], "text": "A spear of ice flies through everything on its way. Cold projectile."},
+	"blizzard": {"rate": 1.2, "mult": 0.36, "range": 380.0, "kinds": ["area", "use"], "tags": ["skill", "cold"], "text": "Snowstorms gather on crowds and wear them down. Cold."},
+	"spark": {"rate": 0.75, "mult": 0.5, "range": 330.0, "kinds": ["proj", "use"], "tags": ["skill", "light", "proj"], "text": "Three sparks wander over the ground and strike again and again. Lightning projectiles."},
+	"tempest": {"rate": 0.7, "mult": 0.95, "range": 380.0, "kinds": ["area", "use"], "tags": ["skill", "light"], "text": "Lightning strikes three enemies near you. Lightning."},
+	"viper": {"rate": 0.5, "mult": 0.85, "range": 140.0, "arc": 1.0, "kinds": ["melee", "area", "use"], "tags": ["attack", "poison"], "text": "Quick venomous stabs in front of you. Poison attack, melee."},
+	"caustic": {"rate": 0.8, "mult": 0.95, "range": 360.0, "kinds": ["proj", "area", "use"], "tags": ["skill", "poison", "proj"], "text": "A flask bursts where it hits and leaves a poisonous cloud. Poison projectile."},
+	"pods": {"rate": 1.0, "mult": 0.85, "range": 390.0, "kinds": ["area", "use"], "tags": ["skill", "poison"], "text": "Three rotten pods land in a crowd, swell and burst. Poison."},
+	"rend": {"rate": 0.75, "mult": 1.05, "range": 150.0, "arc": 1.35, "kinds": ["melee", "area", "use"], "tags": ["attack", "phys"], "text": "Tearing cuts that always make enemies bleed. Physical attack, melee."},
 	"skeletons": {"rate": 1.4, "mult": 0.7, "range": 520.0, "kinds": ["minion"], "tags": ["minion", "phys"], "text": "Keeps up to 5 skeletons fighting for you. Minion."},
 	"totem": {"rate": 2.5, "mult": 1.3, "range": 480.0, "kinds": ["minion", "proj", "area"], "tags": ["minion", "fire"], "text": "Keeps a totem throwing fireballs near you. Minion, fire projectiles."},
 }
@@ -105,13 +115,25 @@ const SUPPORTS := {
 	"close": {"name": "Close Quarters", "need": "", "text": "45% more damage to enemies near you, 15% less to the rest."},
 	"far": {"name": "Long Shot", "need": "", "text": "Up to 50% more damage the farther the enemy is."},
 	"opener": {"name": "First Blood", "need": "", "text": "Enemies that are still unhurt take 80% more damage."},
-	"agony": {"name": "Lasting Agony", "need": "", "text": "Burning and poison from your main skill are 80% stronger."},
+	"agony": {"name": "Lasting Agony", "need": "", "text": "Burning, bleeding and poison from your main skill are 80% stronger."},
 	"arcing": {"name": "Arcing Hits", "need": "", "text": "Hits have a 25% chance to arc to another enemy for 60%."},
 	"finish": {"name": "Final Spark", "need": "", "text": "Enemies slain by it have a 25% chance to explode."},
 	"tax": {"name": "Blood Tax", "need": "use", "text": "50% more damage, but each use costs 1 HP."},
 	"pace": {"name": "Rising Pace", "need": "use", "text": "Each use makes the next 3% faster, up to 36%. Lost after 2 seconds without one."},
 	"knock": {"name": "Heavy Impact", "need": "area", "text": "15% more damage, and enemies are thrown much farther."},
 	"seek": {"name": "Seeking", "need": "proj", "text": "Projectiles turn toward enemies, 10% less damage."},
+	"rite_fire": {"name": "Rite of Fire", "need": "", "text": "Your main skill deals fire damage, 15% more, and keeps the bonuses of its old element."},
+	"rite_cold": {"name": "Rite of Frost", "need": "", "text": "Your main skill deals cold damage, 15% more, and keeps the bonuses of its old element."},
+	"rite_light": {"name": "Rite of Storms", "need": "", "text": "Your main skill deals lightning damage, 15% more, and keeps the bonuses of its old element."},
+	"rite_poison": {"name": "Rite of Venom", "need": "", "text": "Your main skill deals poison damage, 15% more, and keeps the bonuses of its old element."},
+	"rite_phys": {"name": "Rite of Iron", "need": "", "text": "Your main skill deals physical damage, 15% more, and keeps the bonuses of its old element."},
+	"spread": {"name": "Contagion", "need": "", "text": "Enemies that die pass their burning, bleeding and half of their poison on to 3 others."},
+	"bloodburst": {"name": "Blood Burst", "need": "", "text": "Enemies that die bleeding explode for 20% of their max HP."},
+	"openveins": {"name": "Open Veins", "need": "", "text": "Hits always make enemies bleed, and bleeding is 60% stronger."},
+	"toxin": {"name": "Toxin", "need": "", "text": "Hits also add 35% of their damage as poison."},
+	"quickvenom": {"name": "Quick Venom", "need": "", "text": "Your main skill poisons 40% harder, and all poison works twice as fast."},
+	"conduct": {"name": "Conduction", "need": "", "text": "Hits on shocked enemies arc to another one for 60%. Shocked bosses take 20% more."},
+	"brittle": {"name": "Brittle Bones", "need": "", "text": "+25% critical chance against slowed or frozen enemies."},
 }
 
 const MOVES := ["dash", "roll", "blink", "leap", "charge", "ghost", "hook", "vault"]
@@ -148,7 +170,15 @@ static func kinds(main_id: String, supports: Array) -> Array:
 		out.append("proj")
 	return out
 
+## The element of a skill, "" if it deals no damage of its own.
+static func element(id: String) -> String:
+	return Elements.of(MAINS[id].tags) if MAINS.has(id) else {"ward": "cold", "decoy": "fire", "offering": "phys", "golem": "phys"}.get(id, "")
+
+## Only one rite can turn the main skill, and only into an element it does not have.
 static func works(support: String, main_id: String, supports: Array) -> bool:
+	if Elements.RITES.has(support):
+		var own := element(main_id)
+		return Elements.RITES[support] != own and Elements.turned(own, supports) in ["", Elements.RITES[support]]
 	var need: String = SUPPORTS[support].need
 	return need == "" or need in kinds(main_id, supports)
 
@@ -176,7 +206,7 @@ const SKILLS := {
 	"storm": {"name": "Bolt Storm", "cd": 9.0, "text": "Spray bolts in every direction. Physical projectiles."},
 	"snare": {"name": "Snare", "cd": 8.0, "text": "Drag a crowd together and cut it. Physical."},
 	"meteor": {"name": "Meteor", "cd": 8.0, "text": "A heavy strike after a short delay. Fire."},
-	"nova": {"name": "Frost Nova", "cd": 10.0, "text": "Freeze everything near you. Cold."},
+	"nova": {"name": "Frost Nova", "cd": 10.0, "text": "Freeze everything near you, and near your orbs and spears of ice. Cold."},
 	"star": {"name": "Starfall", "cd": 7.0, "text": "A star strikes the thickest crowd. Lightning."},
 	"chain": {"name": "Chain Lightning", "cd": 6.0, "text": "Jumps between 6 enemies. Lightning."},
 	"ward": {"name": "Wind Ward", "cd": 11.0, "text": "For 4 seconds take 60% less damage and push enemies back. Cold."},
@@ -190,7 +220,15 @@ const SKILLS := {
 	"ball": {"name": "Ball Lightning", "cd": 8.0, "text": "A large ball of lightning drifts ahead. Lightning projectile."},
 	"souls": {"name": "Lost Souls", "cd": 8.0, "text": "10 souls hunt enemies on their own. Cold projectiles."},
 	"hammer": {"name": "Spiral Hammers", "cd": 7.0, "text": "4 hammers spiral out around you. Physical projectiles."},
-	"cloud": {"name": "Plague Cloud", "cd": 10.0, "text": "A large cloud poisons a crowd for 6 seconds. Physical."},
+	"cloud": {"name": "Plague Cloud", "cd": 10.0, "text": "A large cloud poisons a crowd for 6 seconds. Poison."},
+	"spear": {"name": "Ice Spear", "cd": 6.0, "text": "Three spears of ice fly through everything. Cold projectiles."},
+	"blizzard": {"name": "Blizzard", "cd": 9.0, "text": "A snowstorm rages over a crowd for 6 seconds. Cold."},
+	"spark": {"name": "Wandering Sparks", "cd": 7.0, "text": "8 sparks wander over the ground and strike again and again. Lightning projectiles."},
+	"tempest": {"name": "Thunder Storm", "cd": 9.0, "text": "For 5 seconds lightning strikes enemies near you. Lightning."},
+	"viper": {"name": "Viper Fangs", "cd": 5.0, "text": "Four venomous bites ahead of you. Poison."},
+	"caustic": {"name": "Caustic Flask", "cd": 6.0, "text": "Three flasks burst and leave poisonous clouds. Poison projectiles."},
+	"pods": {"name": "Rot Pods", "cd": 8.0, "text": "7 pods land in a crowd, swell and burst. Poison."},
+	"rend": {"name": "Rend", "cd": 5.0, "text": "Two wide cuts that make everything ahead of you bleed. Physical."},
 	"banner": {"name": "War Banner", "cd": 13.0, "text": "Plant a banner for 8 seconds. Near it you deal 35% more damage."},
 	"hour": {"name": "Dead Hour", "cd": 15.0, "text": "For 4 seconds enemies, their shots and bosses move at less than half speed."},
 	"decoy": {"name": "Scarecrow", "cd": 11.0, "text": "Enemies attack it for 5 seconds. Then it explodes. Fire."},
@@ -199,7 +237,7 @@ const SKILLS := {
 
 ## Passive skills work on their own. A build holds two of them.
 const PASSIVES := {
-	"venom": {"name": "Venom Edge", "text": "Your main skill poisons for 60% of the hit over 3 seconds."},
+	"venom": {"name": "Venom Edge", "text": "Your main skill also adds 40% of its damage as poison."},
 	"thirst": {"name": "Blood Thirst", "text": "Every enemy your main skill hits heals 0.5 HP, up to 5 per second."},
 	"echoing": {"name": "Echoing Blows", "text": "The main skill has a 20% chance to recharge at once."},
 	"hunter": {"name": "Killing Pace", "text": "Each kill adds 1% damage, up to 40%. Lost after 3 seconds without a kill."},
@@ -215,6 +253,10 @@ const PASSIVES := {
 	"fortune": {"name": "Grave Luck", "text": "Choose from four upgrades instead of three."},
 	"vigor": {"name": "Second Wind", "text": "After 4 seconds without a hit, heal 2% of max HP per second."},
 	"overkill": {"name": "Overkill", "text": "Damage beyond what kills an enemy strikes the one next to it."},
+	"glacier": {"name": "Glacier", "text": "Frozen enemies burst into ice when they die and hit those near them. Cold."},
+	"conductor": {"name": "Living Conductor", "text": "Shocked enemies strike 2 others with lightning when they die. Lightning."},
+	"bloodscent": {"name": "Scent of Blood", "text": "Enemies that die bleeding heal you for 1 HP."},
+	"omens": {"name": "Five Omens", "text": "Each different element that hit an enemy in the last 4 seconds adds 12% damage against it."},
 	"kin": {"name": "Kinship", "text": "Each minion gives you 2% more damage and 2% less damage taken, for up to 10."},
 }
 
@@ -225,6 +267,7 @@ const BUILD_UPS := {
 	"barrage": ["pierce", "split"], "fireball": ["wide", "split"], "storm": ["pierce"],
 	"flicker": ["after_image"], "lance": ["prism"], "rain": ["hail"], "orb": ["split"], "throw": ["split"],
 	"souls": ["split"], "ball": ["split"], "hammer": ["split"], "mines": ["cluster"], "cloud": ["linger"], "flame": ["bellows"], "spikes": ["longer"],
+	"spear": ["split"], "spark": ["split"], "caustic": ["split", "linger"], "blizzard": ["linger"], "pods": ["brood"], "tempest": ["wrath"],
 }
 
 const SHARED_UPS := ["blade", "hands", "reach", "echo", "blood", "vital", "boots", "focus", "magnet"]
@@ -259,25 +302,27 @@ const UPGRADES := {
 	"hail": {"name": "Hail of Swords", "text": "Blade Rain drops 2 more swords", "max": 2},
 	"after": {"name": "Aftershock", "text": "Earthquake hits a second time", "max": 1},
 	"cluster": {"name": "Cluster Mines", "text": "Ember Mines lays 2 more mines", "max": 2},
-	"linger": {"name": "Lingering Plague", "text": "Plague Clouds last 40% longer", "max": 2},
+	"linger": {"name": "Lingering Clouds", "text": "Clouds and snowstorms last 40% longer", "max": 2},
 	"bellows": {"name": "Bellows", "text": "Flame Breath reaches 25% farther", "max": 2},
+	"brood": {"name": "Large Brood", "text": "Rot Pods drops 1 more pod", "max": 2},
+	"wrath": {"name": "Wrath", "text": "Thunder Storm strikes 1 more enemy", "max": 2},
 	"longer": {"name": "Deep Roots", "text": "Bone Spikes run 2 spikes farther", "max": 2},
 }
 
 ## Bosses use their moves in this order. Moves are functions in sim.gd.
 const BOSSES := {
-	"keeper": {"name": "The Gravekeeper", "pronoun": "He", "hp": 1.0, "r": 46.0, "speed": 85.0, "shy": false, "moves": ["slams", "charge", "ring"], "trials": ["anchors", "mourners"], "anchor": ["gravestone", "gravestones"]},
-	"abbot": {"name": "The Ashen Abbot", "pronoun": "He", "hp": 1.0, "r": 38.0, "speed": 72.0, "shy": true, "moves": ["rows", "choir", "beams", "blink"], "trials": ["sanctuary", "memory"]},
-	"ringer": {"name": "The Drowned Ringer", "pronoun": "He", "hp": 1.05, "r": 44.0, "speed": 70.0, "shy": false, "moves": ["toll", "pools", "drag", "seekers"], "trials": ["bells", "flood"]},
-	"huntress": {"name": "The Pale Huntress", "pronoun": "She", "hp": 0.95, "r": 34.0, "speed": 120.0, "shy": true, "moves": ["fans", "traps", "ambush", "hounds"], "trials": ["lanes", "tether"]},
-	"plaguer": {"name": "The Plague Doctor", "pronoun": "He", "hp": 0.95, "r": 36.0, "speed": 82.0, "shy": true, "moves": ["pools", "rain", "traps", "seekers"], "trials": ["flood", "stars"]},
-	"gaoler": {"name": "The Iron Gaoler", "pronoun": "He", "hp": 1.15, "r": 46.0, "speed": 78.0, "shy": false, "moves": ["walls", "charge", "toll", "hounds"], "trials": ["tether", "bells"]},
-	"matron": {"name": "The Weeping Matron", "pronoun": "She", "hp": 0.95, "r": 36.0, "speed": 76.0, "shy": true, "moves": ["seekers", "choir", "rain", "blink"], "trials": ["mourners", "stars"]},
-	"duelist": {"name": "The Red Duelist", "pronoun": "She", "hp": 0.9, "r": 34.0, "speed": 128.0, "shy": false, "moves": ["ambush", "fans", "charge", "spiral"], "trials": ["still", "lanes"]},
-	"colossus": {"name": "The Bone Colossus", "pronoun": "It", "hp": 1.35, "r": 62.0, "speed": 58.0, "shy": false, "moves": ["quakes", "slams", "walls", "ring"], "trials": ["anchors", "bands"], "anchor": ["ribcage", "ribs"]},
-	"smith": {"name": "The Chain Smith", "pronoun": "He", "hp": 1.15, "r": 48.0, "speed": 80.0, "shy": false, "moves": ["quakes", "drag", "charge", "rows"], "trials": ["bands", "tether"]},
-	"seer": {"name": "The Blind Astrologer", "pronoun": "She", "hp": 0.95, "r": 36.0, "speed": 74.0, "shy": true, "moves": ["spiral", "beams", "rain", "blink"], "trials": ["stars", "memory"]},
-	"king": {"name": "The Hollow King", "pronoun": "He", "hp": 2.1, "r": 52.0, "speed": 80.0, "shy": false, "moves": ["charge", "toll", "slams"], "trials": ["memory", "still", "sanctuary"],
+	"keeper": {"name": "The Gravekeeper", "weak": "fire", "strong": "cold", "pronoun": "He", "hp": 1.0, "r": 46.0, "speed": 85.0, "shy": false, "moves": ["slams", "charge", "ring"], "trials": ["anchors", "mourners"], "anchor": ["gravestone", "gravestones"]},
+	"abbot": {"name": "The Ashen Abbot", "weak": "poison", "strong": "fire", "pronoun": "He", "hp": 1.0, "r": 38.0, "speed": 72.0, "shy": true, "moves": ["rows", "choir", "beams", "blink"], "trials": ["sanctuary", "memory"]},
+	"ringer": {"name": "The Drowned Ringer", "weak": "light", "strong": "cold", "pronoun": "He", "hp": 1.05, "r": 44.0, "speed": 70.0, "shy": false, "moves": ["toll", "pools", "drag", "seekers"], "trials": ["bells", "flood"]},
+	"huntress": {"name": "The Pale Huntress", "weak": "cold", "strong": "poison", "pronoun": "She", "hp": 0.95, "r": 34.0, "speed": 120.0, "shy": true, "moves": ["fans", "traps", "ambush", "hounds"], "trials": ["lanes", "tether"]},
+	"plaguer": {"name": "The Plague Doctor", "weak": "fire", "strong": "poison", "pronoun": "He", "hp": 0.95, "r": 36.0, "speed": 82.0, "shy": true, "moves": ["pools", "rain", "traps", "seekers"], "trials": ["flood", "stars"]},
+	"gaoler": {"name": "The Iron Gaoler", "weak": "light", "strong": "phys", "pronoun": "He", "hp": 1.15, "r": 46.0, "speed": 78.0, "shy": false, "moves": ["walls", "charge", "toll", "hounds"], "trials": ["tether", "bells"]},
+	"matron": {"name": "The Weeping Matron", "weak": "cold", "strong": "light", "pronoun": "She", "hp": 0.95, "r": 36.0, "speed": 76.0, "shy": true, "moves": ["seekers", "choir", "rain", "blink"], "trials": ["mourners", "stars"]},
+	"duelist": {"name": "The Red Duelist", "weak": "poison", "strong": "phys", "pronoun": "She", "hp": 0.9, "r": 34.0, "speed": 128.0, "shy": false, "moves": ["ambush", "fans", "charge", "spiral"], "trials": ["still", "lanes"]},
+	"colossus": {"name": "The Bone Colossus", "weak": "phys", "strong": "poison", "pronoun": "It", "hp": 1.35, "r": 62.0, "speed": 58.0, "shy": false, "moves": ["quakes", "slams", "walls", "ring"], "trials": ["anchors", "bands"], "anchor": ["ribcage", "ribs"]},
+	"smith": {"name": "The Chain Smith", "weak": "cold", "strong": "fire", "pronoun": "He", "hp": 1.15, "r": 48.0, "speed": 80.0, "shy": false, "moves": ["quakes", "drag", "charge", "rows"], "trials": ["bands", "tether"]},
+	"seer": {"name": "The Blind Astrologer", "weak": "phys", "strong": "light", "pronoun": "She", "hp": 0.95, "r": 36.0, "speed": 74.0, "shy": true, "moves": ["spiral", "beams", "rain", "blink"], "trials": ["stars", "memory"]},
+	"king": {"name": "The Hollow King", "weak": "light", "strong": "phys", "pronoun": "He", "hp": 2.1, "r": 52.0, "speed": 80.0, "shy": false, "moves": ["charge", "toll", "slams"], "trials": ["memory", "still", "sanctuary"],
 		"later": [["beams", "hounds", "spiral", "rows"], ["ambush", "toll", "walls", "beams", "quakes", "rain"]]},
 }
 
@@ -393,7 +438,7 @@ const UNIQUES := {
 	"grip": {"name": "Strangler's Grip", "slot": "gloves", "mods": {"close": 0.1}, "text": "Enemies you hit move 45% slower for 2 seconds."},
 	"claws": {"name": "Ghoul Claws", "slot": "gloves", "mods": {"crit": 0.06}, "text": "Critical hits heal 1 HP, up to 6 per second."},
 	"lantern": {"name": "Grave Lantern", "slot": "belt", "text": "Slain enemies have a 20% chance to explode."},
-	"censer": {"name": "Ashen Censer", "slot": "belt", "text": "Enemies that die burning or poisoned pass it on to 3 others near them."},
+	"censer": {"name": "Ashen Censer", "slot": "belt", "text": "Enemies that die burning, bleeding or poisoned pass it on to 3 others near them."},
 	"noose": {"name": "Gallows Rope", "slot": "belt", "mods": {"area": 0.08}, "text": "Every 25th kill ropes the thickest crowd together."},
 	"embalm": {"name": "Embalmer's Belt", "slot": "belt", "mods": {"dur": 0.25, "hp": 0.06}, "text": "Each level gained during a run heals 20% of max HP."},
 	"debt": {"name": "Pilgrim's Debt", "slot": "shoes", "text": "Your movement skill recharges twice as fast, your second skill 25% slower."},

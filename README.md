@@ -11,7 +11,8 @@ Every boss holds trials: at certain points of his life he cannot be hurt until t
 - Left thumb: move. Attacks are automatic.
 - Right thumb: movement skill and second skill. They aim themselves.
 - Freedom: a hero is only a trait and a starting point. Any of the 7 heroes can use any weapon, main skill, supports, movement skill, second skill and passives, and reach any node of one shared passive tree.
-- A build is a weapon for the basic attack (5), one main skill that works by itself (27), four linked supports (38, such as Faster Projectiles, Fork, Spell Echo or Cast on Critical), a movement skill, a second skill and two passives.
+- A build is a weapon for the basic attack (5), one main skill that works by itself (35), four linked supports (50, such as Faster Projectiles, Fork, Spell Echo or Cast on Critical), a movement skill, a second skill and two passives.
+- Five elements: physical hits cause bleeding, fire burns, cold slows and freezes, lightning shocks, and poison adds up. A rite turns the main skill into another element, so Flicker Strike can be ice or poison. Every boss and his crowd are weak to one element and resist another, but nothing is immune.
 - Summons: skeletons, a golem and a fire totem. They grow with minion nodes and upgrades.
 - 62 unique items for nine places: weapon, helmet, armor, gloves, belt, shoes, necklace, earring and ring. Bosses always drop one, elite bosses and minibosses sometimes. Found again, an item gains a rank, up to 5.
 - Settings: sound, music, less motion, and quit.
@@ -20,6 +21,6 @@ Every boss holds trials: at certain points of his life he cannot be hurt until t
 
 Every push to `main` is tested by a bot and built into an APK by GitHub Actions. Get it from Releases.
 
-`scripts/data.gd` lists heroes, upgrades and items, `scripts/sim.gd` holds the rules, `scripts/land.gd` lays out the maps, `scripts/view.gd` draws them in 3D, `scripts/hud.gd` is input and menus, `scripts/audio.gd` plays sound. The visual direction is in [DESIGN.md](DESIGN.md).
+`scripts/data.gd` lists heroes, upgrades and items, `scripts/sim.gd` holds the rules, `scripts/elements.gd` what each element does, `scripts/land.gd` lays out the maps, `scripts/view.gd` draws them in 3D, `scripts/hud.gd` is input and menus, `scripts/audio.gd` plays sound. The visual direction is in [DESIGN.md](DESIGN.md).
 
 3D models are prepared during the build (`tools/`). See [CREDITS.md](CREDITS.md).

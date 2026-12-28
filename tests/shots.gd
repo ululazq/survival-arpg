@@ -150,6 +150,8 @@ func _run() -> void:
 	main.owned = data.UNIQUES.keys()
 	await press("Main skill")
 	await fits("main skill")
+	check("skills are listed by element", shows("Cold") and shows("Lightning") and shows("Poison"))
+	check("a rite is named with the main skill", shows("A rite turns it to poison"))
 	await press("Meteor")
 	check("picking a main skill equips it", main.build().main == "meteor")
 	await _snap("3-main")
@@ -172,6 +174,22 @@ func _run() -> void:
 		main.hud.show_skills()
 		await press(want[1])
 	check("four supports are linked", main.build().supports == ["slower", "multi", "ignite", "oncrit"])
+	await press("Rite of Fire")
+	check("a rite of the same element says it does nothing", shows("has this element already"))
+	await press("Rite of Frost")
+	check("another rite works", main.build().supports[3] == "rite_cold" and shows("Your main skill deals cold damage") and not shows("Does nothing now"))
+	main.hud.slot = 3
+	main.hud.show_skills()
+	await press("Rite of Storms")
+	main.hud.slot = 4
+	main.hud.show_skills()
+	check("a second rite says the first one counts", shows("another rite comes first"))
+	await press("Cast on Critical")
+	main.hud.slot = 3
+	main.hud.show_skills()
+	await press("Kindle")
+	main.hud.slot = 4
+	main.hud.show_skills()
 	await _snap("3b-supports")
 	main.hud.slot = 5
 	main.hud.show_skills()
@@ -366,6 +384,16 @@ func _run() -> void:
 		["monk", {"main": "hammer", "supports": ["multi", "wider", "crits", "swift"], "passives": ["orbit", "vigor"], "move": "leap", "second": "spikes"}],
 		["binder", {"main": "souls", "supports": ["multi", "faster", "ricochet", "swift"], "move": "ghost", "second": "decoy"}],
 		["sage", {"main": "ball", "supports": ["slower", "wider", "arcing", "shock"], "move": "blink", "second": "hour"}],
+		["dancer", {"main": "flicker", "supports": ["rite_cold", "wider", "brittle", "echo"], "passives": ["glacier", "omens"], "move": "dash", "second": "blizzard"}, "-ice"],
+		["reaver", {"main": "rend", "supports": ["bloodburst", "openveins", "wider", "swift"], "passives": ["bloodscent", "thirst"], "move": "leap", "second": "tempest"}],
+		["sage", {"main": "caustic", "supports": ["multi", "spread", "quickvenom", "swift"], "move": "blink", "second": "pods"}],
+		["monk", {"main": "viper", "supports": ["spread", "toxin", "wider", "swift"], "passives": ["conductor", "vigor"], "move": "roll", "second": "spark"}],
+		["sniper", {"main": "spear", "supports": ["multi", "brittle", "swift", "crits"], "passives": ["glacier", "vigor"], "move": "roll", "second": "nova"}],
+		["oath", {"main": "spark", "supports": ["multi", "conduct", "shock", "swift"], "passives": ["conductor", "vigor"], "move": "dash", "second": "caustic"}],
+		["binder", {"main": "blizzard", "supports": ["wider", "frost", "swift", "crits"], "passives": ["glacier", "vigor"], "move": "blink", "second": "spear"}],
+		["sage", {"main": "pods", "supports": ["wider", "spread", "swift", "crits"], "move": "blink", "second": "rend"}],
+		["sniper", {"main": "tempest", "supports": ["wider", "shock", "conduct", "swift"], "passives": ["conductor", "vigor"], "move": "roll", "second": "viper"}],
+		["reaver", {"main": "cyclone", "supports": ["rite_fire", "wider", "ignite", "swift"], "move": "leap", "second": "blizzard"}, "-fire"],
 		["dancer", {"main": "mines", "supports": ["wider", "ignite", "swift", "crits"], "move": "vault", "second": "cloud"}]]:
 		main.hero = combo[0]
 		main.builds[combo[0]] = main._checked(combo[0], combo[1])
@@ -375,7 +403,7 @@ func _run() -> void:
 		for i in 5:
 			main.view.advance(1.0 / 60.0)
 			other.step(1.0 / 60.0, Vector2.ZERO)
-		await _snap("11-%s-%s" % [combo[0], main.build().main])
+		await _snap("11-%s-%s%s" % [combo[0], main.build().main, combo[2] if combo.size() > 2 else ""])
 	# The abbey: its crowd, an elite, and each part of the Abbot's fight.
 	main.hero = "oath"
 	main.map_id = "abbey"
@@ -456,7 +484,7 @@ func _run() -> void:
 	for page in 2:
 		main.start(1, 9)
 		var stage = main.sim
-		var row: Array = [["fire", 190.0], ["frost", 220.0], ["shock", 150.0], ["burst", 230.0]] if page == 0 else [["slash", 130.0], ["spin", 150.0], ["wave", 190.0], ["zap", 40.0]]
+		var row: Array = [["fire", 190.0], ["frost", 220.0], ["shock", 150.0], ["burst", 230.0]] if page == 0 else [["slash", 130.0], ["spin", 150.0], ["rot", 190.0], ["zap", 40.0]]
 		for i in row.size():
 			stage._fx(row[i][0], Vector2(-390 + 260 * i, -130), row[i][1] * 0.75, 0.45, 0.6)
 			stage.fx[-1].t = 0.15
