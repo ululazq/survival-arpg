@@ -97,10 +97,10 @@ func _run() -> void:
 		var img := await _sheet(node, 96, [[m[3], 8, 0.0, 1.0], [m[4], 6, 0.1, 0.8], ["Death_A", 6, 0.05, 1.0], ["Spawn_Ground_Skeletons", 6, 0.1, 1.0]])
 		atlas.blit_rect(img, Rect2i(Vector2i.ZERO, img.get_size()), Vector2i(0, i * 8 * 96))
 	_save(atlas, "monsters")
-	_tilted(4.6)
+	_tilted(5.8) # wide enough for the axe when he falls
 	var boss := _model("Skeleton_Warrior.glb")
 	_arm(boss, "Barbarian.glb", "2H_Axe")
-	_save(await _sheet(boss, 192, [["Walking_A", 8, 0.0, 1.0], ["2H_Melee_Attack_Chop", 6, 0.1, 0.8], ["Death_A", 6, 0.05, 1.0]]), "boss")
+	_save(await _sheet(boss, 200, [["Walking_A", 8, 0.0, 1.0], ["2H_Melee_Attack_Chop", 6, 0.1, 0.8], ["Death_A", 6, 0.05, 1.0]]), "boss")
 	await _stills("props", PROPS, "props/%s.gltf", 160, false)
 	await _stills("floor", FLOORS, "floors/%s.gltf.glb", 256, true)
 	quit(1 if failed else 0)

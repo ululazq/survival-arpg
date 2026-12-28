@@ -38,7 +38,26 @@ func _ready() -> void:
 	tex.gem = _bake(func(p): return clampf(0.5 - (absf(p.x) + absf(p.y) - 0.92) * 32.0, 0.0, 1.0))
 	tex.glow = _bake(func(p): return pow(clampf(1.0 - p.length(), 0.0, 1.0), 1.8), 128)
 	tex.shade = _bake(func(p): return clampf((p.length() - 0.42) * 0.95, 0.0, 0.72), 128)
+	tex.earth = _earth()
 	tex.shard = _bake(func(p): return clampf(0.5 - (absf(p.y) * 3.2 + absf(p.x) - 0.92) * 32.0, 0.0, 1.0))
+
+## Bare earth with a ragged, fading edge, so it blends into the stone floor.
+func _earth() -> ImageTexture:
+	var tile: Image = floor_tex.get_image().get_region(Rect2i(512, 0, 256, 256))
+	tile.convert(Image.FORMAT_RGBA8)
+	tile.resize(96, 96, Image.INTERPOLATE_LANCZOS)
+	var img := Image.create(288, 288, false, Image.FORMAT_RGBA8)
+	for i in 9:
+		img.blit_rect(tile, Rect2i(0, 0, 96, 96), Vector2i(i % 3, i / 3) * 96)
+	for y in 288:
+		for x in 288:
+			var p := Vector2(x - 143.5, y - 143.5) / 144.0
+			var a := p.angle()
+			var edge := 0.84 + 0.07 * sin(a * 3.0 + 1.0) + 0.05 * sin(a * 7.0) + 0.03 * sin(a * 13.0 + 2.0)
+			var c := img.get_pixel(x, y)
+			c.a = clampf((edge - p.length()) * 5.0, 0.0, 1.0)
+			img.set_pixel(x, y, c)
+	return ImageTexture.create_from_image(img)
 
 func _bake(alpha: Callable, size := 64) -> ImageTexture:
 	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
@@ -184,12 +203,16 @@ func _ground(seen: Rect2) -> void:
 			var c := Vector2(x + 0.5, y + 0.5) * s
 			if c.length() < sim.ARENA + 40.0:
 				var h := absi(hash(Vector2i(x, y)))
-				# Dirt comes in patches, so sample it on a coarser grid.
-				var dirt := absi(hash(Vector2i(floori(x / 3.0), floori(y / 3.0)))) % 3 == 0
-				var kind := (2 if dirt else 0) + (1 if h % 7 == 0 else 0)
+				var kind := 1 if h % 17 == 0 else 0
 				draw_texture_rect_region(floor_tex, Rect2(Vector2(x, y) * s, Vector2(s, s)), Rect2(kind * 256, 0, 256, 256), Color(0.32, 0.33, 0.44))
 				if h % 9 == 3:
 					props.append([c + Vector2(h / 16 % 50 - 25, h / 1024 % 50 - 25), h / 64 % 10])
+	for x in range(floori(a.x / 4.0) - 1, ceili(b.x / 4.0) + 1):
+		for y in range(floori(a.y / 4.0) - 1, ceili(b.y / 4.0) + 1):
+			var h := absi(hash(Vector2i(x, y + 900)))
+			var p := Vector2(x + 0.5, y + 0.5) * s * 4.0 + Vector2(h / 16 % 200 - 100, h / 4096 % 200 - 100)
+			if h % 2 == 0 and p.length() < sim.ARENA - 260.0:
+				_stamp("earth", p, 220.0 + h / 64 % 90, Color(0.32, 0.33, 0.44))
 	var flicker := 1.0 if _calm() else 0.9 + 0.1 * sin(clock * 7.0) * sin(clock * 3.1)
 	_flat("glow", sim.pos, 330.0, Color(1.0, 0.68, 0.32, 0.2 * flicker))
 	for p in props:
@@ -210,7 +233,7 @@ func _floor_effects() -> void:
 			var at: Vector2 = sim.boss_center + Vector2.from_angle(TAU * i / 24.0) * sim.BOSS_ARENA
 			_stamp("glow", at + Vector2(0, -8), 24.0 + 4.0 * sin(clock * 9.0 + i * 2.0), Color(1.0, 0.35, 0.15, 0.55))
 	for g in sim.telegraphs:
-		if g.wait <= 0.0:
+		if g.wait <= 0.0 and sim.state != "won":
 			_stamp("disc", g.pos, g.r, Color(0.85, 0.2, 0.15, 0.22))
 			_stamp("disc", g.pos, g.r * (1.0 - g.t / g.life), Color(0.95, 0.3, 0.2, 0.4))
 			_stamp("ring", g.pos, g.r * 1.06, Color("ff6a4d"))
@@ -307,7 +330,7 @@ func _boss(b) -> void:
 	_flat("disc", b.pos, b.r * 1.1, Color(0, 0, 0, 0.45))
 	var row := facing_row(b.dir)
 	if sim.state == "won":
-		_sprite(boss_tex, 192, 14 + mini(5, int(end_age * 6.0)), row, b.pos, 290.0, Color(1.2, 0.8, 0.7, clampf(3.0 - end_age * 2.0, 0.0, 1.0)), 0.11)
+		_sprite(boss_tex, 200, 14 + mini(5, int(end_age * 6.0)), row, b.pos, 366.0, Color(1.2, 0.8, 0.7, clampf(3.0 - end_age * 2.0, 0.0, 1.0)), 0.087)
 		return
 	_flat("ring", b.pos, b.r * 1.5, Color(0.9, 0.3, 0.2, 0.7) if sim.enraged() else Color(0.65, 0.45, 0.9, 0.6))
 	var c := Color(1.5, 0.75, 0.65) if sim.enraged() else Color(0.95, 0.85, 1.15)
@@ -320,7 +343,7 @@ func _boss(b) -> void:
 		col = 12
 	elif sim.telegraphs.any(func(g): return g.wait <= 0.0):
 		col = 8 + int(clock * 7.0) % 6
-	_sprite(boss_tex, 192, col, row, b.pos, 290.0, c, 0.11)
+	_sprite(boss_tex, 200, col, row, b.pos, 366.0, c, 0.087)
 
 func _hero() -> void:
 	_flat("disc", sim.pos, 18.0, Color(0, 0, 0, 0.45))
