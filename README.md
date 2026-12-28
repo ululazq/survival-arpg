@@ -4,6 +4,8 @@ An action RPG for Android: fight through hordes of the dead to the boss of each 
 
 Eleven maps lead from a start to a boss at the far end, along a road with side ways, walls and obstacles. Two minibosses on the road hold the seals of the boss: his arena opens when both have fallen. Chests, shrines and wells wait at the end of the side ways. Every run builds its map anew from a seed, and each map keeps its own shape: streets, halls, caves, islands, a spiral, a fork. The Bone Pit and the Long Night are nothing but bosses in a row, and the Hollow King on his throne is the final boss.
 
+Every boss holds trials: at certain points of his life he cannot be hurt until the player has solved something. Break the gravestones, reach the light before the arena burns, remember the order of the safe quarters, stand still while the Red Duelist watches. Later difficulties hold more of them. Whoever passes one finds the boss exposed for a moment.
+
 - Each map has 20 levels in four difficulties: Dusk, Midnight, Witching Hour and Last Night. The king opens the next difficulty.
 - The throne opens after the graveyard, abbey, crypt and wood are won, and its level follows the lowest of them.
 - Left thumb: move. Attacks are automatic.
@@ -13,7 +15,8 @@ Eleven maps lead from a start to a boss at the far end, along a road with side w
 - Summons: skeletons, a golem and a fire totem. They grow with minion nodes and upgrades.
 - 62 unique items for nine places: weapon, helmet, armor, gloves, belt, shoes, necklace, earring and ring. Bosses always drop one, elite bosses and minibosses sometimes. Found again, an item gains a rank, up to 5.
 - Settings: sound, music, less motion, and quit.
-- On PC: WASD, Space, J, Esc.
+- The main skill works by itself. Its button stops and starts it, or the settings make it work only while held.
+- On PC: WASD, Space, J, K, Esc.
 
 Every push to `main` is tested by a bot and built into an APK by GitHub Actions. Get it from Releases.
 

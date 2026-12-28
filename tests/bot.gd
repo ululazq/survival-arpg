@@ -12,6 +12,8 @@ static func _onward(sim) -> Vector2:
 			return (land.center(o) - sim.pos).normalized()
 	return Vector2.ZERO
 
+const Trials = preload("res://scripts/trials.gd")
+
 static func play(sim, dt: float) -> void:
 	if sim.state == "levelup":
 		sim.pick(sim.rng.randi_range(0, sim.choices.size() - 1))
@@ -19,6 +21,8 @@ static func play(sim, dt: float) -> void:
 	var away := Vector2.ZERO
 	var crowd := 0
 	for e in sim.enemies:
+		if e.prop != "" or e.mourns:
+			continue
 		var d: Vector2 = sim.pos - e.pos
 		var l := maxf(d.length(), 1.0)
 		if l < 190.0:
@@ -50,7 +54,8 @@ static func play(sim, dt: float) -> void:
 	# Walks on toward the boss while it is calm, stands and fights when it is not.
 	var chief = sim.chief()
 	var home := Vector2.ZERO
-	if sim.boss == null and crowd < 7 and (chief == null or chief.pos.distance_to(sim.pos) > 700.0):
+	# After five minutes it stops being careful, like anyone would.
+	if sim.boss == null and (crowd < 7 or sim.time > 300.0) and (chief == null or chief.pos.distance_to(sim.pos) > 700.0):
 		home = _onward(sim) * 0.9
 	if sim.boss:
 		var d: Vector2 = sim.pos - sim.boss.pos
@@ -82,6 +87,15 @@ static func play(sim, dt: float) -> void:
 			var side: Vector2 = sim.boss.dir.orthogonal()
 			away += side * signf(side.dot(d) + 0.01) * 6.0
 			danger = danger or sim.boss.t < 0.25
+		var trial: Dictionary = sim.trial
+		if not trial.is_empty() and trial.t > 0.0 and trial.kind != "bells":
+			var goal: Vector2 = Trials.refuge(sim)
+			home = Vector2.ZERO if goal == Vector2.INF else ((goal - sim.pos) / 25.0).limit_length(4.0)
+			danger = danger and not trial.kind in ["still", "sanctuary", "lanes", "bands", "memory"]
+			if trial.watch:
+				home = Vector2.ZERO
+				away = Vector2.ZERO
+				danger = false
 	elif crowd < 4 and not sim.orbs.is_empty():
 		var best = sim.orbs[0]
 		for o in sim.orbs:

@@ -56,6 +56,15 @@ void fragment() {
 		a = smoothstep(0.0, 0.18, body) * step(l, 1.0);
 		c = mix(c * vec3(0.95, 0.5, 0.35), mix(c, vec3(1.0, 0.95, 0.7), smoothstep(0.35, 0.8, body)), smoothstep(0.02, 0.4, body));
 	}
+	if (shape == 9) { // slab along x
+		a = smoothstep(1.0, 0.97, abs(p.x)) * smoothstep(1.0, 0.94, abs(p.y));
+		a *= 0.75 + 0.25 * smoothstep(0.86, 0.94, abs(p.y));
+	} else if (shape == 10) { // wedge around the x axis, value = half its angle
+		float turn = abs(atan(p.y, p.x));
+		a = smoothstep(1.0, 0.985, l) * smoothstep(mark.z, mark.z - 0.02, turn);
+	} else if (shape == 11) { // band, value = where it begins
+		a = smoothstep(1.0, 0.985, l) * smoothstep(mark.z - 0.012, mark.z + 0.003, l);
+	}
 	a = clamp(a * COLOR.a, 0.0, 1.0);
 	ALBEDO = pow(max(c * a, vec3(0.0)), vec3(2.2));
 	ALPHA = a * (1.0 - mark.y);

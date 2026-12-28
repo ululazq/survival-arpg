@@ -25,6 +25,7 @@ var gear := {}  # place -> unique worn there
 var ranks := {} # unique id -> rank, 1 when missing
 var dropped: Array = [] # won in the last run: [unique id, rank]
 var calm := false # "Less motion" setting
+var hold_main := false # the main skill works only while its button is held
 var leaving := false
 var autoplay := true # tests turn this off and step the sim themselves
 var hold := 0.0 # the world stops for a blink on heavy blows
@@ -54,6 +55,7 @@ func _ready() -> void:
 		audio.sound_level = cfg.get_value("settings", "sound", 0.8)
 		audio.music_level = cfg.get_value("settings", "music", 0.6)
 		calm = cfg.get_value("settings", "calm", false)
+		hold_main = cfg.get_value("settings", "hold_main", false)
 	for id in Data.HEROES:
 		builds[id] = _checked(id, builds.get(id, {}))
 	view = View.new()
@@ -220,6 +222,7 @@ func save() -> void:
 	cfg.set_value("settings", "sound", audio.sound_level)
 	cfg.set_value("settings", "music", audio.music_level)
 	cfg.set_value("settings", "calm", calm)
+	cfg.set_value("settings", "hold_main", hold_main)
 	cfg.save(SAVE)
 
 ## The quit button. Android keeps a game in memory, so it has to end itself.
@@ -231,6 +234,7 @@ func leave() -> void:
 
 func start(map_level: int, rng_seed := 0) -> void:
 	sim = Sim.new(map_level, rng_seed, hero, build(), worn(), map_id, ranks)
+	sim.main_on = not hold_main
 	ending = 0.0
 	save()
 	view.show_sim(sim)

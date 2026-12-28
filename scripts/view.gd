@@ -6,6 +6,7 @@ const Data = preload("res://scripts/data.gd")
 const Models = preload("res://scripts/models.gd")
 const Actor = preload("res://scripts/actor.gd")
 const Batch = preload("res://scripts/batch.gd")
+const Trials = preload("res://scripts/trials.gd")
 const U := 32.0
 const FIRE := Color(1.0, 0.5, 0.14)
 const COLD := Color(0.5, 0.85, 1.0)
@@ -14,7 +15,7 @@ const BONEDUST := Color(0.85, 0.8, 0.7)
 const STEEL := Color(0.8, 0.9, 1.0)
 const DANGER := Color(1.0, 0.25, 0.16)
 const TEAL := Color(0.35, 1.0, 0.78)
-enum { DISC, RING, LIGHT, SPLINTER, CRACKS, BEAM, SMOKE, RUNE, FLAME }
+enum { DISC, RING, LIGHT, SPLINTER, CRACKS, BEAM, SMOKE, RUNE, FLAME, SLAB, WEDGE, BAND }
 const MAX_MOTES := 360
 ## Walk speed of the baked cycle for each kind, in cycles per second.
 const PACE := [1.0, 1.7, 1.0, 0.85, 0.9, 1.0, 1.0, 1.5]
@@ -44,32 +45,32 @@ const BOSS_LOOK := {
 const STYLE := {
 	"graveyard": {"tone": Vector3(0.8, 0.86, 1.08), "dirt": 0.55, "deep": 0, "edge": ["fence", "fence", "fence", "fence_broken"], "low": ["fence", "fence_broken"],
 		"beyond": ["tree_dead_large", "tree_pine_orange_large", "grave_A", "grave_B", "gravestone"], "near": ["gravestone", "gravemarker_A", "gravemarker_B"], "fill": 0.34,
-		"small": ["bone_A", "path_A", "path_B", "skull"], "lamp": ["post_lantern", 0.8, 2.3]},
+		"small": ["bone_A", "path_A", "path_B", "bone_C"], "lamp": ["post_lantern", 0.8, 2.3]},
 	"village": {"tone": Vector3(0.92, 0.96, 0.8), "dirt": 0.42, "deep": 0, "edge": ["fence", "fence_broken", "hall_barrier", ""], "low": ["hall_barrier", "fence_broken", ""],
 		"beyond": ["tree_pine_yellow_large", "tree_dead_medium", "pumpkin_orange", "hall_crates_stacked", "hall_barrel_large"], "near": ["pumpkin_orange", "pumpkin_orange_jackolantern", "hall_keg"], "fill": 0.3,
 		"small": ["path_A", "path_B", "path_C", "bone_B"], "lamp": ["post_lantern", 0.8, 2.3]},
 	"abbey": {"tone": Vector3(1.0, 0.88, 0.86), "dirt": 0.68, "deep": 0, "edge": ["hall_wall", "hall_wall", "hall_wall_archedwindow_open", "hall_wall_window_closed", "hall_wall_broken"], "low": ["hall_barrier"],
 		"beyond": [], "near": [], "fill": 0.0, "small": ["bone_A", "candle_triple"], "lamp": ["shrine_candles", 0.8, 1.2]},
 	"gaol": {"tone": Vector3(0.74, 0.8, 0.86), "dirt": 0.6, "deep": 0, "edge": ["hall_wall_gated", "hall_wall", "hall_wall_cracked", "hall_wall_gated"], "low": ["hall_barrier", "hall_barrier_column"],
-		"beyond": [], "near": [], "fill": 0.0, "small": ["bone_A", "skull", "bone_C"], "lamp": ["candle_triple", 1.3, 0.9]},
+		"beyond": [], "near": [], "fill": 0.0, "small": ["bone_A", "bone_C", "bone_C"], "lamp": ["candle_triple", 1.3, 0.9]},
 	"crypt": {"tone": Vector3(0.62, 0.92, 0.98), "dirt": 0.72, "deep": 1, "edge": ["", "", "", "hall_barrier"], "low": ["", "", "hall_barrier"],
-		"beyond": ["pillar", "grave_B", "coffin"], "near": ["coffin", "skull"], "fill": 0.05, "small": ["bone_A", "skull"], "lamp": ["shrine_candles", 0.8, 1.2]},
+		"beyond": ["pillar", "grave_B", "coffin"], "near": ["coffin"], "fill": 0.05, "small": ["bone_A", "bone_C"], "lamp": ["shrine_candles", 0.8, 1.2]},
 	"wood": {"tone": Vector3(0.86, 0.9, 0.76), "dirt": 0.36, "deep": 0, "edge": [""], "low": [""],
-		"beyond": ["tree_dead_large", "tree_dead_large_decorated", "tree_dead_medium", "tree_dead_large"], "near": ["tree_dead_small", "gravemarker_B", "skull"], "fill": 0.62,
+		"beyond": ["tree_dead_large", "tree_dead_large_decorated", "tree_dead_medium", "tree_dead_large"], "near": ["tree_dead_small", "gravemarker_B"], "fill": 0.62,
 		"small": ["bone_A", "path_C", "bone_B"], "lamp": ["post_lantern", 0.8, 2.3]},
 	"orchard": {"tone": Vector3(1.0, 0.86, 0.68), "dirt": 0.34, "deep": 0, "edge": ["fence_broken", "", ""], "low": ["", "", "fence_broken"],
-		"beyond": ["tree_pine_orange_large", "tree_pine_yellow_large", "tree_pine_yellow_medium"], "near": ["pumpkin_orange", "skull"], "fill": 0.55,
+		"beyond": ["tree_pine_orange_large", "tree_pine_yellow_large", "tree_pine_yellow_medium"], "near": ["pumpkin_orange", "tree_dead_small"], "fill": 0.55,
 		"small": ["path_A", "path_B", "bone_A"], "lamp": ["post_lantern", 0.8, 2.3]},
 	"causeway": {"tone": Vector3(0.86, 0.86, 0.94), "dirt": 0.82, "deep": 2, "edge": ["hall_barrier", "hall_barrier_column", "hall_barrier", ""], "low": ["hall_barrier", "hall_barrier_column", ""],
 		"beyond": [], "near": [], "fill": 0.0, "small": ["bone_A", "path_B"], "lamp": ["lantern_standing", 1.1, 0.7]},
 	"ossuary": {"tone": Vector3(1.08, 0.98, 0.84), "dirt": 0.4, "deep": 0, "edge": ["hall_rubble_large"], "low": ["hall_rubble_large"], "size": 0.42, "out": 0.5,
-		"beyond": ["ribcage", "skull"], "near": ["skull", "ribcage"], "fill": 0.2, "small": ["bone_A", "bone_B", "bone_C", "skull"], "lamp": ["skull_candle", 1.0, 1.1]},
+		"beyond": ["ribcage", "bone_C"], "near": ["ribcage", "bone_B"], "fill": 0.2, "small": ["bone_A", "bone_B", "bone_C", "bone_C"], "lamp": ["skull_candle", 1.0, 1.1]},
 	"forge": {"tone": Vector3(1.02, 0.78, 0.7), "dirt": 0.7, "deep": 3, "edge": ["hall_barrier_column", "", "", "hall_barrier"], "low": ["", "", "hall_barrier"],
 		"beyond": [], "near": [], "fill": 0.0, "small": ["bone_A", "bone_C"], "lamp": ["candle_triple", 1.3, 0.9]},
 	"observatory": {"tone": Vector3(0.82, 0.82, 1.14), "dirt": 0.86, "deep": 4, "edge": ["hall_wall_broken", "hall_wall_archedwindow_open", "", "", ""], "low": ["", "", "hall_barrier"],
 		"beyond": [], "near": [], "fill": 0.0, "small": ["candle_triple", "path_A"], "lamp": ["shrine_candles", 0.8, 1.2]},
 	"pit": {"tone": Vector3(1.06, 0.92, 0.8), "dirt": 0.45, "deep": 0, "edge": ["hall_rubble_large"], "low": ["hall_rubble_large"], "size": 0.42, "out": 0.5,
-		"beyond": ["ribcage", "post_skull"], "near": ["skull"], "fill": 0.3, "small": ["bone_A", "skull", "bone_B"], "lamp": ["post_lantern", 0.8, 2.3]},
+		"beyond": ["ribcage", "post_skull"], "near": ["ribcage"], "fill": 0.3, "small": ["bone_A", "bone_C", "bone_B"], "lamp": ["post_lantern", 0.8, 2.3]},
 	"night": {"tone": Vector3(0.7, 0.74, 1.1), "dirt": 0.8, "deep": 4, "edge": ["hall_barrier_column", "hall_barrier", ""], "low": ["hall_barrier_column", ""],
 		"beyond": [], "near": [], "fill": 0.0, "small": ["bone_A"], "lamp": ["shrine_candles", 0.8, 1.2]},
 	"throne": {"tone": Vector3(0.86, 0.76, 0.98), "dirt": 0.85, "deep": 0, "edge": ["hall_wall_pillar", "hall_wall_archedwindow_open", "hall_wall_archedwindow_open"], "low": ["hall_barrier_column"],
@@ -614,7 +615,9 @@ func _step_boss(dt: float) -> void:
 		now = "wind"
 	elif b.mode == "charge":
 		now = "charge"
-	elif b.mode in ["beams", "drag", "spiral"]:
+	elif b.mode == "stun":
+		now = "stun"
+	elif b.mode in ["beams", "drag", "spiral", "trial"]:
 		now = "sing"
 	elif b.mode == "fans":
 		now = "shoot%d" % b.count
@@ -632,12 +635,14 @@ func _step_boss(dt: float) -> void:
 			"wind": a.act(a.clip("Taunt") if bones else a.clip("Cheer"), 0.8)
 			"slam": a.act(a.clip("2H_Melee_Attack_Chop", 0.2, 0.75), 0.6)
 			"shoot": a.act(a.clip("2H_Ranged_Shoot", 0.1, 0.8), 0.5)
-			"sing": a.act(a.clip("Spellcast_Long"), {"beams": 4.2, "spiral": 2.4}.get(b.mode, 1.5))
+			"sing": a.act(a.clip("Spellcast_Long"), {"beams": 4.2, "spiral": 2.4, "trial": 4.0}.get(b.mode, 1.5))
 			"burst": a.act(a.clip("Spellcast_Raise", 0.2, 0.7), 0.7)
 	elif now == "slam" and fmod(clock, 0.45) < dt:
 		a.act(a.clip("2H_Melee_Attack_Chop", 0.3, 0.7), 0.45)
-	a.step(dt, true, now == "charge", false, 0.8)
-	a.paint(BOSS_LOOK[b.id][4 if sim.enraged() else 3], 0.35 if b.flash > 0.0 else 0.0)
+	elif now == "sing" and b.mode == "trial" and fmod(clock, 4.0) < dt:
+		a.act(a.clip("Spellcast_Long"), 4.0)
+	a.step(dt, not b.mode in ["trial", "stun"], now == "charge", false, 0.8)
+	a.paint(BOSS_LOOK[b.id][4 if sim.enraged() else 3] * (Color(0.55, 0.55, 0.6) if b.mode == "trial" else Color.WHITE), 0.35 if b.flash > 0.0 else 0.0)
 
 # --- sparks ------------------------------------------------------------------
 
@@ -945,6 +950,7 @@ func _draw_floor() -> void:
 		for i in 5:
 			_flat(RING, at(sim.boss.pos), 14.0 * (1.0 - fposmod(clock * 0.8 + i / 5.0, 1.0)) + 0.5, Color(0.3, 0.6, 0.9, 0.45), 0.6, 0.02)
 	_draw_goals()
+	_draw_trial()
 	for p in sim.pools:
 		var r: float = p.r / U
 		var there := minf(1.0, minf((p.life - p.t) * 3.0, p.t * 2.0))
@@ -1002,6 +1008,108 @@ func _draw_floor() -> void:
 			_solid(solids, p, Basis(Vector3.UP, clock * 2.0 + o.pos.y).scaled(Vector3(size * 0.75, size * 1.3, size * 0.75)), Color(0.35, 0.78, 1.0), 0.45)
 			_flat(LIGHT, at(o.pos), size * 3.2, Color(0.2, 0.6, 0.9, 0.35), 1.0)
 
+## Everything of a trial that lies on the floor. Red burns, the light of a candle is safe.
+func _draw_trial() -> void:
+	if sim.boss == null or sim.state == "won":
+		return
+	var c := at(sim.boss_center)
+	if sim.boss.mode == "stun":
+		_flat(RUNE, at(sim.boss.pos), 3.0, Color(HOLY, 0.85), 0.8, -clock * 0.8)
+		_flat(LIGHT, at(sim.boss.pos), 4.0, Color(HOLY, 0.4), 1.0)
+		return
+	var t: Dictionary = sim.trial
+	if t.is_empty() or t.t == 0.0:
+		return
+	var r: float = sim.BOSS_ARENA / U
+	_dome(at(sim.boss.pos), sim.boss.r / U + 1.3, Color(0.7, 0.75, 0.95, 0.75))
+	var near: float = 1.0 - clampf(t.wait / t.warn, 0.0, 1.0)
+	var burn := Color(1.0, 0.2, 0.1, 0.14 + 0.22 * near)
+	if t.flash > 0.0:
+		burn = Color(1.0, 0.45, 0.14, 0.3 + 1.2 * t.flash)
+	var pale := Color(HOLY, 0.4)
+	match t.kind:
+		"sanctuary":
+			_flat(DISC, c, r, burn)
+			for s in t.spots:
+				_flat(DISC, at(s), t.r / U, Color(0.1, 0.09, 0.1, 0.75))
+				_flat(RUNE, at(s), t.r / U, Color(HOLY, 0.9), 0.7, clock * 0.5)
+				_flat(LIGHT, at(s), t.r / U * 1.3, pale, 1.0)
+				_line(at(s), at(s, 7.0), 0.7, Color(HOLY, 0.45))
+		"bands":
+			for i in 3:
+				var far: float = Trials.BANDS[i + 1] / U
+				var tint := pale if i == t.pick else burn
+				_flat(BAND, c, far, tint, 0.3, Trials.BANDS[i] / Trials.BANDS[i + 1])
+				_flat(RING, c, far, Color(HOLY, 0.6), 0.5, 0.008)
+		"lanes":
+			var n := Vector3(cos(t.angle), 0, sin(t.angle))
+			var along := Vector3(n.z, 0, -n.x)
+			for i in 8:
+				var off: float = ((i + 0.5) * Trials.LANE - sim.BOSS_ARENA) / U
+				var long := sqrt(maxf(1.0, r * r - off * off))
+				var mid := c + n * off + Vector3(0, 0.04, 0)
+				var safe_here: bool = i == t.pick
+				marks_below.add(Basis(along * long, n * (Trials.LANE / U * 0.48), Vector3.UP), mid, pale if safe_here else burn, Color(SLAB, 0.3, 0, 0))
+				if t.flash > 0.0 and not safe_here:
+					# The arrows, from one edge of the arena to the other.
+					var k: float = 1.0 - 2.0 * t.flash / 0.45
+					for a in 3:
+						var p := mid + along * long * k + n * (a - 1) * 1.1 + Vector3(0, 0.9, 0)
+						_line(p - along * 2.6, p, 0.16, Color(1.0, 0.8, 0.6))
+		"memory":
+			var lit := -1
+			if t.show > 0.0:
+				var e: float = 0.8 * t.rounds + 0.2 - t.show
+				if e > 0.0 and fposmod(e, 0.8) < 0.6:
+					lit = int(e / 0.8)
+			for i in 4:
+				var a := (i + 0.5) * PI * 0.5
+				var d := Vector3(cos(a), 0, sin(a))
+				var tint := Color(0.5, 0.45, 0.42, 0.1)
+				if lit >= 0 and lit < t.order.size() and t.order[lit] == i:
+					tint = Color(HOLY, 0.75)
+				elif t.flash > 0.0:
+					tint = pale if i == t.pick else burn
+				marks_below.add(Basis(d * r, Vector3(-d.z, 0, d.x) * r, Vector3.UP), c + Vector3(0, 0.04, 0), tint, Color(WEDGE, 0.3, PI * 0.245, 0))
+			if t.show <= 0.0:
+				# Closes on the boss as the blast comes nearer, and never tells where to go.
+				_flat(RING, c, 2.6 + 6.0 * (1.0 - near), Color(1.0, 0.4, 0.25, 0.9), 0.4, 0.03)
+		"flood":
+			_flat(DISC, c, r, Color(0.3, 0.5, 0.12, 0.42 * minf(1.0, t.t * 0.5)))
+			_flat(DISC, at(t.at), t.r / U, Color(0.09, 0.09, 0.11, 0.8))
+			_flat(RING, at(t.at), t.r / U, Color(HOLY, 0.95), 0.6, 0.03)
+			_flat(LIGHT, at(t.at), t.r / U * 1.2, pale, 1.0)
+			_line(at(t.at), at(t.at, 6.0), 0.5, Color(HOLY, 0.35))
+			for i in 9:
+				var a := i * 2.4 + clock * 0.12
+				var p := c + Vector3(cos(a), 0.05, sin(a)) * r * (0.3 + 0.075 * i)
+				if p.distance_to(at(t.at)) > t.r / U + 2.0:
+					_bill(SMOKE, p + Vector3(0, 0.8, 0), 2.6, Color(0.45, 0.72, 0.2, 0.32), 0.2, 0.0, a, i * 0.11)
+		"tether":
+			_flat(RING, at(t.at), Trials.CHAIN / U + 0.5, Color(0.8, 0.82, 0.95, 0.8), 0.4, 0.03)
+			var from := at(t.at, 1.5)
+			var to := hero_node.position + Vector3(0, 0.9, 0)
+			for i in 12:
+				var k := (i + 0.5) / 12.0
+				_solid(solids, from.lerp(to, k) - Vector3(0, sin(PI * k) * 0.6, 0), Basis(Vector3.UP, i * 1.57).scaled(Vector3(0.16, 0.1, 0.22)), Color(0.6, 0.62, 0.7), 0.15)
+		"stars":
+			for s in t.spots:
+				var tint := Color(HOLY, 0.25) if s[1] else Color(1.0, 0.45, 0.25, 0.9)
+				_flat(RING, at(s[0]), Trials.STAR / U, tint, 0.5, 0.06)
+				if not s[1]:
+					_flat(DISC, at(s[0]), Trials.STAR / U * near, Color(1.0, 0.35, 0.18, 0.4))
+					var high := at(s[0], 1.2 + 9.0 * (1.0 - near))
+					_bill(LIGHT, high, 1.5, Color(HOLY, 0.95))
+					_solid(solids, high, Basis(Vector3.ONE.normalized(), clock * 5.0).scaled(Vector3.ONE * 0.4), Color(1.3, 1.1, 0.7), 1.0)
+					_line(at(s[0]), high, 0.14, Color(HOLY, 0.5))
+		"still":
+			if t.watch:
+				_flat(RUNE, c, r * 0.98, Color(1.0, 0.3, 0.2, 0.5), 0.6, 0.0)
+				_flat(DISC, c, r, Color(1.0, 0.2, 0.12, 0.13))
+				_line(at(sim.boss.pos, 2.4), hero_node.position + Vector3(0, 1.0, 0), 0.12, Color(1.0, 0.35, 0.25, 0.9))
+			else:
+				_flat(RING, c, r * (0.2 + 0.78 * near), Color(1.0, 0.4, 0.25, 0.7), 0.4, 0.01)
+
 ## The sealed ring around the boss's arena, and light over chests and shrines that are still full.
 func _draw_goals() -> void:
 	if sim.boss == null and sim.fallen == 0 and sim.state != "won":
@@ -1054,7 +1162,13 @@ func _draw_crowd() -> void:
 	for e in sim.enemies:
 		if not _seen(e.pos):
 			continue
+		if e.prop != "":
+			_draw_prop(e)
+			continue
 		var to: Vector2 = sim.pos - e.pos
+		if e.mourns:
+			to = sim.boss.pos - e.pos if sim.boss else to
+			_flat(RING, at(e.pos), 0.8, Color(HOLY, 0.9), 0.8, 0.07)
 		if e.kind == sim.WARDEN:
 			to = Vector2.from_angle(e.look) * to.length()
 		e.yaw = lerp_angle(e.yaw, atan2(to.x, to.y), 0.2) if e.age > 0.05 else atan2(to.x, to.y)
@@ -1158,6 +1272,19 @@ func _draw_crowd() -> void:
 		keep[id] = lerp_angle(minion_yaw.get(id, want), want, 0.22)
 		_draw_minion(g, keep[id])
 	minion_yaw = keep
+
+## A thing that has to be broken in a trial, with its life above it.
+func _draw_prop(e) -> void:
+	var p := at(e.pos)
+	var size := 1.7 * minf(1.0, 0.2 + e.age * 2.0) * (0.94 if e.flash > 0.0 else 1.0)
+	prop_batches[e.prop].add(Basis.from_scale(Vector3.ONE * size), p, Color(1.5, 0.75, 0.6) if e.flash <= 0.0 else Color(2.2, 1.6, 1.3), Color(0.25, 0, 0, 0))
+	_flat(RING, p, 1.6, Color(1.0, 0.4, 0.25, 0.95), 0.4, 0.06)
+	_flat(LIGHT, p, 2.6, Color(1.0, 0.35, 0.15, 0.5), 1.0)
+	if sim.boss:
+		_line(p + Vector3(0, 1.4, 0), at(sim.boss.pos, 1.6), 0.1, Color(1.0, 0.4, 0.25, 0.5))
+	var k: float = clampf(e.hp / e.max_hp, 0.0, 1.0)
+	_line(p + Vector3(-1.05, 3.6, 0), p + Vector3(1.05, 3.6, 0), 0.2, Color(0.05, 0.04, 0.07, 0.95), 0.0)
+	_line(p + Vector3(-1.0, 3.6, 0), p + Vector3(-1.0 + 2.0 * k, 3.6, 0), 0.13, Color(1.0, 0.45, 0.3), 0.0)
 
 func _draw_minion(g, yaw: float) -> void:
 	var p := at(g.pos)

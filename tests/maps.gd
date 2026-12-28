@@ -2,6 +2,7 @@ extends SceneTree
 ## Pictures of every map: its ground plan, the road, a miniboss and each new boss. Usage: -s tests/maps.gd -- <map> <map> ...
 
 const Bot = preload("res://tests/bot.gd")
+const Trials = preload("res://scripts/trials.gd")
 var main
 
 func _initialize() -> void:
@@ -84,4 +85,18 @@ func _run() -> void:
 				_until(func(): return sim.state == "run" and sim.boss.last == move and sim.boss.since > 0.9)
 				check("%s: %s is used" % [id, move], sim.boss != null and sim.boss.last == move)
 				await _snap("boss-%s-%s" % [sim.boss.id, move])
+		# Normal life again, but no trial that comes by itself.
+		sim.boss.max_hp /= 12.0
+		sim.boss.tried = 9
+		for kind in sim.boss.info.trials:
+			sim.boss.hp = sim.boss.max_hp
+			_until(func(): return sim.state == "run" and sim.trial.is_empty() and sim.boss.mode == "idle")
+			sim.trial = Trials.make(kind)
+			# Just before the first blast, or in the middle of what has no blast.
+			_until(func(): return sim.trial.is_empty() or sim.state == "run" and (sim.trial.t > 1.2 and sim.trial.show <= 0.0 and sim.trial.wait < 0.5 if kind in Trials.ROUNDS + ["stars"] else sim.trial.t > 3.6))
+			check("%s: trial %s runs" % [id, kind], sim.trial.get("kind", "") == kind)
+			await _snap("trial-%s-%s" % [sim.boss.id, kind])
+			_until(func(): return sim.trial.is_empty())
+			check("%s: trial %s ends" % [id, kind], sim.trial.is_empty())
+		await _snap("trial-%s-over" % sim.boss.id)
 	quit()

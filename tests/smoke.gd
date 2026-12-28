@@ -6,6 +6,7 @@ const Passives = preload("res://scripts/tree.gd")
 const Main = preload("res://scripts/main.gd")
 const Sim = preload("res://scripts/sim.gd")
 const Bot = preload("res://tests/bot.gd")
+const Trials = preload("res://scripts/trials.gd")
 
 var dice := RandomNumberGenerator.new()
 
@@ -75,6 +76,8 @@ func _init() -> void:
 		printerr("SCRIPT ERROR: XP or point maths changed")
 	if hero == "reaver" and place == "graveyard":
 		_check_lands()
+		_check_trials()
+		_check_main_button()
 		_check_old_builds()
 		_check_saves()
 		_use_everything()
@@ -106,6 +109,89 @@ func _check_lands() -> void:
 					if land.solids[i][0].distance_to(land.solids[k][0]) < land.solids[i][1] + land.solids[k][1] + 34.0:
 						printerr("SCRIPT ERROR: obstacles too close on %s, seed %d: %s %s" % [id, luck.seed, land.solids[i], land.solids[k]])
 		print("LAND %-12s way %d to %d steps, slowest %.1f ms" % [id, short, long, most / 1000.0])
+
+## Every trial of every boss must come to an end, and a careful player must be able to pass it.
+func _check_trials() -> void:
+	for place in Data.MAPS:
+		if Data.MAPS[place].bosses.size() > 1:
+			continue
+		for kind in Data.BOSSES[Data.MAPS[place].bosses[0]].trials:
+			for map_level in [1, 16]:
+				var clean := 0
+				var longest := 0.0
+				for s in range(1, 7):
+					var sim = Sim.new(map_level, s, ["reaver", "sniper"][s % 2], {}, [], place)
+					sim.pos = sim.land.goal + Vector2(-300, 0)
+					sim.seals = 0
+					var n := 0
+					while sim.boss == null and n < 900:
+						sim.hp = sim.max_hp
+						Bot.play(sim, 1.0 / 60.0)
+						n += 1
+					if sim.boss == null:
+						printerr("SCRIPT ERROR: no boss for the trial on ", place)
+						break
+					sim.trial = Trials.make(kind)
+					var hp: float = sim.boss.hp
+					var from: float = sim.time
+					n = 0
+					while not sim.trial.is_empty() and n < 60 * 60:
+						sim.hp = sim.max_hp
+						sim._hurt_boss(50.0, true)
+						if sim.trial.t > 0.0 and Trials.hint(sim) == "":
+							printerr("SCRIPT ERROR: a trial without words: ", kind)
+						Bot.play(sim, 1.0 / 60.0)
+						n += 1
+					if not sim.trial.is_empty() or sim.boss == null or sim.boss.hp < hp or sim.boss.mode != "stun":
+						printerr("SCRIPT ERROR: trial %s on %s does not end as it should" % [kind, place])
+						break
+					clean += int(sim.boss.t > 4.0)
+					longest = maxf(longest, sim.time - from)
+				print("TRIAL %-10s %-12s level %-2d passed without a mistake %d of 6, longest %.0f s" % [kind, place, map_level, clean, longest])
+	# No blow may skip a trial.
+	var big = Sim.new(1, 1, "reaver", {}, [], "abbey")
+	big._start_boss()
+	big._hurt_boss(1e9, true)
+	if big.trial.get("kind", "") != "sanctuary" or not is_equal_approx(big.boss.hp, big.boss.max_hp * 0.5):
+		printerr("SCRIPT ERROR: a big blow skipped the trial")
+	big.trial = {}
+	big._hurt_boss(1e9, true)
+	if big.state != "won":
+		printerr("SCRIPT ERROR: the boss should fall after his last trial")
+
+## Off means off: no blow of the main skill and no jump of Flicker Strike.
+func _check_main_button() -> void:
+	for id in ["flicker", "cyclone", "blades", "flame"]:
+		var sim = Sim.new(1, 2, "dancer", {"main": id, "supports": ["swift", "heavy", "echo", "crits"], "passives": ["vigor", "stone"]}, [])
+		for n in 60 * 30:
+			if sim.state == "levelup":
+				sim.pick(0)
+			sim.hp = sim.max_hp
+			sim.step(1.0 / 60.0, Vector2.ZERO)
+		if sim.uses == 0:
+			printerr("SCRIPT ERROR: main skill never worked: ", id)
+		sim.set_main(false)
+		var uses: int = sim.uses
+		var from: Vector2 = sim.pos
+		for n in 60 * 5:
+			if sim.state == "levelup":
+				sim.pick(0)
+			sim.hp = sim.max_hp
+			sim.step(1.0 / 60.0, Vector2.ZERO)
+			if sim.cyclone_t > 0.0 or sim.blades_t > 0.0 or sim.flame_t > 0.0:
+				printerr("SCRIPT ERROR: main skill goes on after it was stopped: ", id)
+				break
+		if sim.uses != uses or sim.pos.distance_to(from) > 30.0:
+			printerr("SCRIPT ERROR: main skill still works while off: ", id)
+		sim.set_main(true)
+		for n in 60 * 5:
+			if sim.state == "levelup":
+				sim.pick(0)
+			sim.hp = sim.max_hp
+			sim.step(1.0 / 60.0, Vector2.ZERO)
+		print("BUTTON %s: %d uses before, %d after it was switched on again" % [id, uses, sim.uses - uses])
+		if sim.uses == uses:
+			printerr("SCRIPT ERROR: main skill does not come back: ", id)
 
 ## Builds saved by v0.4 must load with their skills kept, and every support must be usable by some main skill.
 func _check_old_builds() -> void:

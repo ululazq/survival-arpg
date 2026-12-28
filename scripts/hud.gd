@@ -10,6 +10,8 @@ const SLOTS := [
 	{"key": KEY_SPACE, "at": Vector2(-135, -140), "r": 74.0},
 	{"key": KEY_J, "at": Vector2(-315, -115), "r": 60.0},
 ]
+## The main skill works by itself. This button stops it, or holds it back until it is pressed.
+const MAIN_SLOT := {"key": KEY_K, "at": Vector2(-300, -272), "r": 54.0}
 ## Build slots, numbered as in main.gd.
 const SLOT_NAMES := ["Main skill, works by itself", "", "", "", "", "Movement skill, with a button", "Second skill, with a button", "Passive skill", "Passive skill", "Weapon, for the basic attack only"]
 const SlotArt = preload("res://scripts/slot_art.gd")
@@ -20,6 +22,7 @@ var main
 var panel: Control
 var back := Callable() # what Escape and the phone's back button do on this screen
 var stick_id := -1
+var main_touch := -1 # finger that holds the button of the main skill
 var stick_from := Vector2.ZERO
 var stick := Vector2.ZERO
 const TAP := 88.0 # 44 dp on a phone whose short side is 360 dp
@@ -61,6 +64,12 @@ func _input(ev: InputEvent) -> void:
 		go_back()
 		get_viewport().set_input_as_handled()
 		return
+	# Letting go counts even while a menu is open, or the skill would go on alone.
+	if ev is InputEventScreenTouch and not ev.pressed and ev.index == main_touch:
+		main_touch = -1
+		_main_button(false)
+	elif ev is InputEventKey and not ev.pressed and ev.physical_keycode == MAIN_SLOT.key:
+		_main_button(false)
 	if not playing():
 		return
 	if ev is InputEventScreenTouch:
@@ -75,6 +84,10 @@ func _input(ev: InputEvent) -> void:
 			if ev.position.distance_to(size + SLOTS[i].at) < SLOTS[i].r + 14.0:
 				main.sim.use(main.sim.skills[i])
 				return
+		if ev.position.distance_to(size + MAIN_SLOT.at) < MAIN_SLOT.r + 12.0:
+			main_touch = ev.index
+			_main_button(true)
+			return
 		if stick_id == -1 and ev.position.x < size.x * 0.55:
 			stick_id = ev.index
 			stick_from = ev.position
@@ -88,6 +101,18 @@ func _input(ev: InputEvent) -> void:
 		for i in SLOTS.size():
 			if ev.physical_keycode == SLOTS[i].key:
 				main.sim.use(main.sim.skills[i])
+		if ev.physical_keycode == MAIN_SLOT.key:
+			_main_button(true)
+
+## Tapping turns the main skill on or off. With "Hold" in the settings it works only while pressed.
+func _main_button(down: bool) -> void:
+	if main.sim == null:
+		return
+	if main.hold_main:
+		main.sim.set_main(down)
+	elif down:
+		main.sim.set_main(not main.sim.main_on)
+		main.audio.play("tap")
 
 func go_back() -> void:
 	if playing():
@@ -540,7 +565,7 @@ func show_items() -> void:
 		_label(list, "%s: not found yet. %s." % [Data.UNIQUES[id].name, _home_of(id)], 21, Look.ASH)
 
 func show_settings() -> void:
-	var page := _col(_open(show_title), 22)
+	var page := _col(_open(show_title), 12)
 	_heading(page, "Settings", show_title)
 	for part in [["Sound", "sound_level"], ["Music", "music_level"]]:
 		var r := _row(page, 24)
@@ -572,6 +597,13 @@ func show_settings() -> void:
 		main.save()
 		show_settings(), Vector2(130, 66), false, main.calm)
 	_label(r, "No screen shake, flicker or damage numbers.", 23, Look.ASH)
+	var way := _row(page, 24)
+	_label(way, "Main skill", 28).custom_minimum_size.x = 160
+	_button(way, "Hold" if main.hold_main else "Tap", func():
+		main.hold_main = not main.hold_main
+		main.save()
+		show_settings(), Vector2(130, 66), false, main.hold_main)
+	_label(way, "It works only while you hold its button." if main.hold_main else "It works by itself. Tap its button to stop or start it.", 23, Look.ASH)
 	var leave := _row(page, 24)
 	_button(leave, "Quit game", main.leave, Vector2(190, 88))
 	_label(leave, "Progress is saved.", 23, Look.ASH).size_flags_vertical = SIZE_SHRINK_CENTER

@@ -266,18 +266,18 @@ const UPGRADES := {
 
 ## Bosses use their moves in this order. Moves are functions in sim.gd.
 const BOSSES := {
-	"keeper": {"name": "The Gravekeeper", "pronoun": "He", "hp": 1.0, "r": 46.0, "speed": 85.0, "shy": false, "moves": ["slams", "charge", "ring"]},
-	"abbot": {"name": "The Ashen Abbot", "pronoun": "He", "hp": 1.0, "r": 38.0, "speed": 72.0, "shy": true, "moves": ["rows", "choir", "beams", "blink"]},
-	"ringer": {"name": "The Drowned Ringer", "pronoun": "He", "hp": 1.05, "r": 44.0, "speed": 70.0, "shy": false, "moves": ["toll", "pools", "drag", "seekers"]},
-	"huntress": {"name": "The Pale Huntress", "pronoun": "She", "hp": 0.95, "r": 34.0, "speed": 120.0, "shy": true, "moves": ["fans", "traps", "ambush", "hounds"]},
-	"plaguer": {"name": "The Plague Doctor", "pronoun": "He", "hp": 0.95, "r": 36.0, "speed": 82.0, "shy": true, "moves": ["pools", "rain", "traps", "seekers"]},
-	"gaoler": {"name": "The Iron Gaoler", "pronoun": "He", "hp": 1.15, "r": 46.0, "speed": 78.0, "shy": false, "moves": ["walls", "charge", "toll", "hounds"]},
-	"matron": {"name": "The Weeping Matron", "pronoun": "She", "hp": 0.95, "r": 36.0, "speed": 76.0, "shy": true, "moves": ["seekers", "choir", "rain", "blink"]},
-	"duelist": {"name": "The Red Duelist", "pronoun": "She", "hp": 0.9, "r": 34.0, "speed": 128.0, "shy": false, "moves": ["ambush", "fans", "charge", "spiral"]},
-	"colossus": {"name": "The Bone Colossus", "pronoun": "It", "hp": 1.35, "r": 62.0, "speed": 58.0, "shy": false, "moves": ["quakes", "slams", "walls", "ring"]},
-	"smith": {"name": "The Chain Smith", "pronoun": "He", "hp": 1.15, "r": 48.0, "speed": 80.0, "shy": false, "moves": ["quakes", "drag", "charge", "rows"]},
-	"seer": {"name": "The Blind Astrologer", "pronoun": "She", "hp": 0.95, "r": 36.0, "speed": 74.0, "shy": true, "moves": ["spiral", "beams", "rain", "blink"]},
-	"king": {"name": "The Hollow King", "pronoun": "He", "hp": 2.1, "r": 52.0, "speed": 80.0, "shy": false, "moves": ["charge", "toll", "slams"],
+	"keeper": {"name": "The Gravekeeper", "pronoun": "He", "hp": 1.0, "r": 46.0, "speed": 85.0, "shy": false, "moves": ["slams", "charge", "ring"], "trials": ["anchors", "mourners"], "anchor": ["gravestone", "gravestones"]},
+	"abbot": {"name": "The Ashen Abbot", "pronoun": "He", "hp": 1.0, "r": 38.0, "speed": 72.0, "shy": true, "moves": ["rows", "choir", "beams", "blink"], "trials": ["sanctuary", "memory"]},
+	"ringer": {"name": "The Drowned Ringer", "pronoun": "He", "hp": 1.05, "r": 44.0, "speed": 70.0, "shy": false, "moves": ["toll", "pools", "drag", "seekers"], "trials": ["bells", "flood"]},
+	"huntress": {"name": "The Pale Huntress", "pronoun": "She", "hp": 0.95, "r": 34.0, "speed": 120.0, "shy": true, "moves": ["fans", "traps", "ambush", "hounds"], "trials": ["lanes", "tether"]},
+	"plaguer": {"name": "The Plague Doctor", "pronoun": "He", "hp": 0.95, "r": 36.0, "speed": 82.0, "shy": true, "moves": ["pools", "rain", "traps", "seekers"], "trials": ["flood", "stars"]},
+	"gaoler": {"name": "The Iron Gaoler", "pronoun": "He", "hp": 1.15, "r": 46.0, "speed": 78.0, "shy": false, "moves": ["walls", "charge", "toll", "hounds"], "trials": ["tether", "bells"]},
+	"matron": {"name": "The Weeping Matron", "pronoun": "She", "hp": 0.95, "r": 36.0, "speed": 76.0, "shy": true, "moves": ["seekers", "choir", "rain", "blink"], "trials": ["mourners", "stars"]},
+	"duelist": {"name": "The Red Duelist", "pronoun": "She", "hp": 0.9, "r": 34.0, "speed": 128.0, "shy": false, "moves": ["ambush", "fans", "charge", "spiral"], "trials": ["still", "lanes"]},
+	"colossus": {"name": "The Bone Colossus", "pronoun": "It", "hp": 1.35, "r": 62.0, "speed": 58.0, "shy": false, "moves": ["quakes", "slams", "walls", "ring"], "trials": ["anchors", "bands"], "anchor": ["ribcage", "ribs"]},
+	"smith": {"name": "The Chain Smith", "pronoun": "He", "hp": 1.15, "r": 48.0, "speed": 80.0, "shy": false, "moves": ["quakes", "drag", "charge", "rows"], "trials": ["bands", "tether"]},
+	"seer": {"name": "The Blind Astrologer", "pronoun": "She", "hp": 0.95, "r": 36.0, "speed": 74.0, "shy": true, "moves": ["spiral", "beams", "rain", "blink"], "trials": ["stars", "memory"]},
+	"king": {"name": "The Hollow King", "pronoun": "He", "hp": 2.1, "r": 52.0, "speed": 80.0, "shy": false, "moves": ["charge", "toll", "slams"], "trials": ["memory", "still", "sanctuary"],
 		"later": [["beams", "hounds", "spiral", "rows"], ["ambush", "toll", "walls", "beams", "quakes", "rain"]]},
 }
 
@@ -346,8 +346,8 @@ const MAX_LEVEL := 20
 ## Five levels each. Every difficulty keeps the rules of the ones before it.
 const TIERS := [
 	{"name": "Dusk", "text": ""},
-	{"name": "Midnight", "text": "Twice as many elites, and minibosses carry an elite power."},
-	{"name": "Witching Hour", "text": "Minibosses come in pairs, and bosses become enraged at 60% HP."},
+	{"name": "Midnight", "text": "Twice as many elites, and minibosses carry an elite power. Bosses hold two trials."},
+	{"name": "Witching Hour", "text": "Minibosses come in pairs. Bosses become enraged at 60% HP and hold three trials."},
 	{"name": "Last Night", "text": "All enemies are 12% faster, and bosses hardly pause."},
 ]
 

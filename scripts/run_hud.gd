@@ -4,6 +4,7 @@ extends Control
 
 const Data = preload("res://scripts/data.gd")
 const Look = preload("res://scripts/look.gd")
+const Trials = preload("res://scripts/trials.gd")
 const IRON := Color("3a3d49")
 const IRON_LIT := Color("6b6f7f")
 const GLOBE := Vector2(104, 90)
@@ -85,6 +86,7 @@ func _draw() -> void:
 	_banner(sim)
 	for i in 2:
 		_button(sim, i)
+	_main_button(sim)
 	if hud.stick_id != -1:
 		draw_circle(hud.stick_from, hud.STICK, Color(Look.BONE, 0.07))
 		draw_arc(hud.stick_from, hud.STICK, 0, TAU, 40, Color(Look.BONE, 0.3), 2.0)
@@ -290,12 +292,28 @@ func _boss(sim) -> void:
 	draw_rect(r, Color("1a0d0e"))
 	draw_rect(Rect2(r.position, Vector2(w * boss_life, r.size.y)), Color("e8b7a0"))
 	var k: float = clampf(sim.boss.hp / sim.boss.max_hp, 0.0, 1.0)
-	draw_rect(Rect2(r.position, Vector2(w * k, r.size.y)), Color("d9432f") if sim.enraged() else Color("a3231f"))
+	var tried: bool = not sim.trial.is_empty() and sim.trial.t > 0.0
+	draw_rect(Rect2(r.position, Vector2(w * k, r.size.y)), IRON_LIT if tried else (Color("d9432f") if sim.enraged() else Color("a3231f")))
 	draw_rect(Rect2(r.position, Vector2(w * k, 5)), Color(1, 1, 1, 0.16))
+	# A short notch marks where his next trial begins.
+	if not tried and sim.next_gate() > 0.0:
+		draw_rect(Rect2(r.position.x + w * sim.next_gate() - 2.5, r.position.y - 2, 5, r.size.y + 4), Look.EDGE)
+		draw_rect(Rect2(r.position.x + w * sim.next_gate() - 1.5, r.position.y, 3, r.size.y), Look.CANDLE)
+	if tried:
+		_order(Trials.hint(sim), Trials.left(sim))
+	elif sim.boss.mode == "stun":
+		_order("Exposed: %s takes more damage" % sim.boss.info.pronoun.to_lower(), sim.boss.t / 4.5)
 	# The notch marks where the boss becomes enraged.
 	draw_rect(Rect2(r.position.x + w * sim.rage_at() - 1.5, r.position.y - 4, 3, r.size.y + 8), Look.BONE)
 	draw_rect(Rect2(size.x * 0.5 - 124, 6, 248, 37), Color(Look.NIGHT, 0.82))
 	_text(Vector2(size.x * 0.5, 36), sim.boss.info.name, 32, Look.BONE, 400, Look.title)
+
+## What a trial asks for, and how much of it is left.
+func _order(what: String, part: float) -> void:
+	var box := Rect2(size.x * 0.5 - 230, 86, 460, 46)
+	draw_rect(box, Color(Look.NIGHT, 0.88))
+	_text(Vector2(size.x * 0.5, 114), what, 25, Look.BONE, 450)
+	draw_rect(Rect2(box.position.x, box.end.y - 5, box.size.x * clampf(part, 0.0, 1.0), 5), Look.CANDLE)
 
 func _corner(sim) -> void:
 	# Dark enough to keep the text readable with a white explosion behind it.
@@ -332,6 +350,18 @@ func _banner(sim) -> void:
 		var a := minf(1.0, angry_t * 2.0)
 		draw_rect(Rect2(size.x * 0.5 - 180, size.y * 0.27 - 46, 360, 66), Color(Look.NIGHT, 0.78 * a))
 		_text(Vector2(size.x * 0.5, size.y * 0.27), sim.boss.info.pronoun + " is enraged", 46, Color("ff8a66", a), 700, Look.title)
+
+## The main skill: lit while it works, struck through while it rests. The word says what it does now.
+func _main_button(sim) -> void:
+	var r: float = hud.MAIN_SLOT.r
+	var c: Vector2 = size + hud.MAIN_SLOT.at
+	var on: bool = sim.main_on
+	_plate(c, r, Look.CANDLE if on else IRON_LIT)
+	_icon(sim.main_id, c - Vector2(0, 9), r * 0.46, Look.BONE if on else Color(1, 1, 1, 0.35))
+	if not on:
+		draw_line(c + Vector2(-24, 14), c + Vector2(24, -32), Look.EDGE, 9.0)
+		draw_line(c + Vector2(-24, 14), c + Vector2(24, -32), Look.BONE, 4.0)
+	_text(c + Vector2(0, 38), "Hold" if main.hold_main and not on else ("On" if on else "Off"), 22, Look.CANDLE if on else Look.BONE, r * 2)
 
 func _button(sim, i: int) -> void:
 	var id: String = sim.skills[i]

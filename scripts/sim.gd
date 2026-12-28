@@ -4,6 +4,7 @@ extends RefCounted
 const Data = preload("res://scripts/data.gd")
 const Passives = preload("res://scripts/tree.gd")
 const Land = preload("res://scripts/land.gd")
+const Trials = preload("res://scripts/trials.gd")
 
 const BOSS_ARENA := 520.0
 const SIZE := 15.0          # how wide the hero is for walls and obstacles
@@ -70,6 +71,8 @@ class Enemy:
 	var ends := 0.0       # helpers of a boss: seconds left to live
 	var path := Vector2.ZERO # way around walls to the hero
 	var slow_t := 0.0
+	var prop := ""        # a thing to break in a trial: it never moves, and this is its model
+	var mourns := false   # walks to the boss to heal him
 	var voice := 0.0      # singer of the Abbot's choir: seconds left to live
 	var frozen := 0.0
 	var burn := 0.0 # damage per second
@@ -108,6 +111,7 @@ class Boss:
 	var beam_a := 0.0
 	var turn := 1.0
 	var pattern := 0
+	var tried := 0     # trials that were begun
 	var age := 0.0
 	var burn := 0.0
 	var burn_t := 0.0
@@ -166,6 +170,8 @@ var empowered := false
 var palm := 0
 var uses := 0
 var echo_t := 0.0
+var main_on := true    # the button of the main skill
+var trial := {}        # trial of the boss that runs now, see trials.gd
 var by_main := false   # true while the main skill deals damage, so supports and on-hit effects apply
 var cast_k := 1.0      # power of the cast being resolved
 var triggered := false
@@ -527,9 +533,30 @@ func _player(dt: float, move: Vector2) -> void:
 		if boss and boss.mode == "drag" and invuln <= 0.0:
 			pos += (boss.pos - pos).limit_length(1.0) * 125.0 * dt * (0.4 if hour_t > 0.0 else 1.0)
 	if boss:
-		pos = boss_center + (pos - boss_center).limit_length(BOSS_ARENA - 18.0)
+		_in_arena()
 	else:
 		_stay()
+
+func _in_arena() -> void:
+	pos = boss_center + (pos - boss_center).limit_length(BOSS_ARENA - 18.0)
+	if trial.get("kind", "") == "tether" and trial.t > 0.0:
+		pos = trial.at + (pos - trial.at).limit_length(Trials.CHAIN)
+
+## The boss while he can be hurt. During a trial nothing aims at him.
+func foe() -> Boss:
+	return boss if trial.is_empty() else null
+
+## Turns the main skill on or off. What it left running stops at once.
+func set_main(on: bool) -> void:
+	if main_on and not on:
+		echo_t = 0.0
+		if main_id == "cyclone":
+			cyclone_t = 0.0
+		elif main_id == "blades":
+			blades_t = 0.0
+		elif main_id == "flame":
+			flame_t = 0.0
+	main_on = on
 
 ## Keeps the hero on the floor, out of obstacles, and out of the boss's arena while a seal holds.
 func _stay() -> void:
@@ -779,7 +806,7 @@ func _hammers(n: int, mult: float, tags: Array) -> void:
 func _flicker(range_: float, mult: float, tags: Array) -> bool:
 	var goal := Vector2.ZERO
 	var gap := 0.0
-	if boss:
+	if foe():
 		if boss.pos.distance_to(pos) > range_ + boss.r:
 			return false
 		goal = boss.pos
@@ -793,7 +820,7 @@ func _flicker(range_: float, mult: float, tags: Array) -> bool:
 	var side := Vector2.from_angle(rng.randf() * TAU)
 	pos = goal + side * (gap + 30.0)
 	if boss:
-		pos = boss_center + (pos - boss_center).limit_length(BOSS_ARENA - 18.0)
+		_in_arena()
 	else:
 		_stay()
 	aim_dir = (goal - pos).normalized()
@@ -859,7 +886,7 @@ func _snare(at: Vector2, r: float, mult: float, sec: float) -> void:
 	zones.append({"kind": "snare", "pos": at, "t": sec, "life": sec, "r": r * area(), "tick": 0.0, "main": by_main, "k": cast_k, "mult": mult})
 
 func _chain_lightning(jumps: int, mult: float) -> bool:
-	if boss:
+	if foe():
 		if boss.pos.distance_to(pos) > 460.0:
 			return false
 		_fx("zap", boss.pos, 0.0, 0.25)
@@ -911,7 +938,7 @@ func _minions(dt: float) -> void:
 		var sight := 420.0 if g.kind == "totem" else 260.0
 		var goal = null
 		var gap := 16.0
-		if boss:
+		if foe():
 			goal = boss.pos
 			gap = boss.r
 		else:
@@ -1074,7 +1101,7 @@ func wisp_spot() -> Vector2:
 	return pos + Vector2(cos(time * 1.7) * 40.0, -46.0 + sin(time * 2.3) * 9.0)
 
 func _closest(dist: float):
-	if boss:
+	if foe():
 		return boss.pos if boss.pos.distance_to(pos) < dist + boss.r else null
 	var best = null
 	var d := dist
@@ -1088,7 +1115,7 @@ func _strike(at: Vector2, wait: float, r: float, mult: float, push: float, eleme
 	return {"pos": at, "t": wait, "life": wait, "r": r * area(false), "look": "", "tags": ["skill", element], "mult": mult, "push": push, "freeze": 0.0, "main": false, "k": 1.0}
 
 func _best_cluster(dist: float):
-	if boss and boss.pos.distance_to(pos) < dist + boss.r:
+	if foe() and boss.pos.distance_to(pos) < dist + boss.r:
 		return boss.pos
 	var best = null
 	var score := 0
@@ -1109,7 +1136,7 @@ func _nearest(d: float):
 		if dd < d:
 			d = dd
 			best = e.pos
-	if boss and boss.pos.distance_to(pos) - boss.r < d:
+	if foe() and boss.pos.distance_to(pos) - boss.r < d:
 		best = boss.pos
 	return best
 
@@ -1158,7 +1185,7 @@ func _attack(dt: float) -> void:
 			var again = _nearest(reach())
 			if again != null:
 				_use_main(again, 0.45)
-	if attack_t > 0.0:
+	if attack_t > 0.0 or not main_on:
 		return
 	var target = _nearest(reach())
 	if target == null:
@@ -1759,6 +1786,10 @@ func _hurt(e: Enemy, dmg: float, push: Vector2, plain := false) -> void:
 		sfx("hit2")
 
 func _die(e: Enemy) -> void:
+	if e.prop != "":
+		_fx("burst", e.pos, 80.0, 0.45)
+		sfx("quake")
+		return
 	fx.append({"kind": "die", "pos": e.pos, "r": e.r, "t": 0.0, "life": 0.75, "ang": (pos - e.pos).angle(), "who": e.kind, "push": e.push})
 	sfx("bone%d" % rng.randi_range(1, 3))
 
@@ -1766,8 +1797,10 @@ func _number(at: Vector2, dmg: float, big: bool) -> void:
 	fx.append({"kind": "num", "pos": at + Vector2(rng.randf_range(-10, 10), -40), "r": 0.0, "t": 0.0, "life": 0.6, "ang": 0.0, "text": str(roundi(dmg)), "big": big})
 
 func _hurt_boss(dmg: float, plain := false) -> void:
+	if not trial.is_empty():
+		return
 	# His rage after 90 seconds also leaves him open, so even a weak build ends the duel.
-	dmg *= (1.0 + m("bossdmg")) * (0.55 if choir() > 0 else 1.0) * (1.0 + 0.04 * maxf(0.0, boss.age - 90.0))
+	dmg *= (1.0 + m("bossdmg")) * (0.55 if choir() > 0 else 1.0) * (1.4 if boss.mode == "stun" else 1.0) * (1.0 + 0.04 * maxf(0.0, boss.age - 90.0))
 	if not plain:
 		dmg = _final(dmg, boss)
 		_on_hit(boss, dmg)
@@ -1776,6 +1809,13 @@ func _hurt_boss(dmg: float, plain := false) -> void:
 			_number(boss.pos + Vector2(rng.randf_range(-30, 30), -60), dmg, crit)
 		if by_main and sup("cull") and boss.hp < boss.max_hp * 0.06:
 			dmg = boss.hp
+	var gate := next_gate()
+	if boss.hp - dmg <= boss.max_hp * gate:
+		# No blow can skip a trial.
+		dmg = maxf(0.0, boss.hp - boss.max_hp * gate)
+		if gate > 0.0:
+			trial = Trials.make(boss.info.trials[boss.tried % boss.info.trials.size()])
+			boss.tried += 1
 	boss.hp -= dmg
 	boss.flash = 0.08
 	if boss.hp <= 0.0 and state == "run":
@@ -1905,8 +1945,16 @@ func _enemy(kind: int, at: Vector2) -> Enemy:
 func _chiefs() -> void:
 	var rows: Array = Data.CHIEFS[map_id]
 	for g in guards:
-		if g[2] or g[0].distance_to(pos) > 560.0:
+		if g[2]:
 			continue
+		if g[0].distance_to(pos) > 560.0:
+			# Whoever takes the other road is not spared: the guard comes after the hero.
+			if beat % 10 != 0 or land.progress(pos) < land.progress(g[0]) + 0.05:
+				continue
+			var there := land.outside(rng)
+			if there == Vector2.INF:
+				continue
+			g[0] = there
 		g[2] = true
 		var second: bool = g[1]
 		for i in (2 if tier >= 2 else 1):
@@ -2054,6 +2102,8 @@ func _enemies(dt: float) -> void:
 				e.hp = 0.0
 				_die(e)
 				continue
+		if e.prop != "":
+			continue
 		e.slow_t -= dt
 		if e.frozen > 0.0:
 			# Minibosses shake off ice quickly.
@@ -2161,6 +2211,17 @@ func _enemies(dt: float) -> void:
 				e.shoot = 4.0
 				e.wind = 0.6
 				e.aim = to / maxf(d, 0.01)
+		if e.mourns:
+			to = boss.pos - e.pos
+			dir = to.normalized() * 0.85
+			if to.length() < boss.r + 24.0:
+				e.hp = 0.0
+				boss.hp = minf(boss.max_hp, boss.hp + boss.max_hp * 0.025)
+				if not trial.is_empty():
+					trial.fails += 1
+				_fx("heal", boss.pos, 90.0, 0.5)
+				sfx("raise")
+				continue
 		if boss == null and e.rush <= 0.0 and not lured and dir.dot(to) > 0.0:
 			# Whoever wants to come closer takes the way around the walls.
 			if e.path == Vector2.ZERO or (beat + e.get_instance_id()) % 5 == 0:
@@ -2180,7 +2241,7 @@ func _enemies(dt: float) -> void:
 						v += (away / l if l > 0.1 else Vector2.from_angle(rng.randf() * TAU)) * 60.0
 		e.pos = land.push(e.pos + (v + e.push) * dt, minf(e.r, 24.0))
 		e.push = e.push.move_toward(Vector2.ZERO, 600.0 * dt)
-		if d < e.r + 16.0 and (e.kind != BOMBER or e.chief):
+		if d < e.r + 16.0 and not e.mourns and (e.kind != BOMBER or e.chief):
 			hurt_player((k.dmg if not e.chief else (20.0 if e.rush > 0.0 else 14.0)) * (0.5 if e.burn_t > 0.0 and has("apron") else 1.0))
 	enemies = enemies.filter(func(e): return e.hp > 0.0)
 	for at in called:
@@ -2301,6 +2362,7 @@ func _start_boss() -> void:
 
 func _boss_falls() -> void:
 	fallen += 1
+	trial = {}
 	champions += 1
 	trophies.append("boss")
 	if queue.is_empty():
@@ -2323,6 +2385,11 @@ func _boss_falls() -> void:
 	boss = null
 	wait = 3.0
 
+## Part of the boss bar at which his next trial begins, 0 if none is left.
+func next_gate() -> float:
+	var gates := Trials.gates(tier, Data.MAPS[map_id].bosses.size(), map_id == "throne")
+	return gates[boss.tried] if boss.tried < gates.size() else 0.0
+
 ## Part of the boss bar at which he becomes enraged.
 func rage_at() -> float:
 	return 0.6 if tier >= 2 else 0.4
@@ -2337,6 +2404,11 @@ func _boss(dt: float) -> void:
 	boss.shock_t -= dt
 	boss.age += dt
 	boss.since += dt
+	if not trial.is_empty():
+		# His patience does not run out while he cannot be hurt.
+		boss.age -= dt
+		Trials.step(self, dt)
+		return
 	for l in walls:
 		l[0] -= dt
 		if l[0] <= 0.0:
@@ -2345,6 +2417,10 @@ func _boss(dt: float) -> void:
 	boss.t -= dt * (1.35 if tier >= 3 and boss.mode == "idle" else 1.0)
 	var to := pos - boss.pos
 	match boss.mode:
+		"stun":
+			if boss.t <= 0.0:
+				_rest(0.6)
+			return
 		"wind":
 			if boss.t <= 0.0:
 				boss.mode = "charge"

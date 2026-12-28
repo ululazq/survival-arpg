@@ -131,6 +131,11 @@ func _run() -> void:
 	check("sound slider changes the volume", is_equal_approx(main.audio.sound_level, 0.3))
 	sliders[1].value = 0.0
 	check("music slider changes the volume", is_equal_approx(main.audio.music_level, 0.0))
+	await press("Tap")
+	check("the main skill can be held instead of tapped", main.hold_main and shows("only while you hold"))
+	await fits("settings, hold")
+	await press("Hold")
+	check("and tapped again", not main.hold_main)
 	await press("Off")
 	check("less motion turns on", main.calm)
 	await _snap("2-settings")
@@ -296,6 +301,29 @@ func _run() -> void:
 	tap.position = main.hud.size + main.hud.SLOTS[1].at
 	main.hud._input(tap)
 	check("touching a skill button casts it", main.sim.cooldown[ready_id] > 0.0)
+	var on_main := func(down: bool) -> void:
+		var ev := InputEventScreenTouch.new()
+		ev.index = 3
+		ev.pressed = down
+		ev.position = main.hud.size + main.hud.MAIN_SLOT.at
+		main.hud._input(ev)
+	on_main.call(true)
+	on_main.call(false)
+	check("tapping the main skill stops it", not main.sim.main_on)
+	main.view.advance(1.0 / 60.0)
+	await _snap("5e-main-off")
+	await key(KEY_K)
+	check("K starts it again", main.sim.main_on)
+	main.hold_main = true
+	main.sim.main_on = false
+	on_main.call(true)
+	check("held, the main skill works", main.sim.main_on)
+	main.hud.pause()
+	on_main.call(false)
+	check("letting go stops it, even in the pause menu", not main.sim.main_on)
+	await press("Keep fighting")
+	main.hold_main = false
+	main.sim.main_on = true
 	var sim = main.sim
 	_until(func(): return sim.state == "levelup")
 	main.state_changed()

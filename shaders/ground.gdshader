@@ -37,12 +37,12 @@ void fragment() {
 			vec3 below;
 			if (deep == 1) {
 				float ripple = texture(noise, at / 7.0 + vec2(TIME * 0.02, TIME * 0.013)).r * texture(noise, at / 5.0 - vec2(TIME * 0.016, TIME * 0.02)).r;
-				below = vec3(0.006, 0.03, 0.042) + vec3(0.05, 0.2, 0.22) * smoothstep(0.3, 0.42, ripple) + lamp * vec3(0.02, 0.05, 0.05);
+				below = vec3(0.008, 0.036, 0.05) + vec3(0.02, 0.075, 0.085) * smoothstep(0.24, 0.46, ripple) + lamp * vec3(0.02, 0.05, 0.05);
 			} else if (deep == 2) {
 				below = vec3(0.004, 0.005, 0.011) + vec3(0.02, 0.025, 0.04) * texture(noise, at / 23.0 + TIME * 0.006).r;
 			} else if (deep == 3) {
 				float crust = texture(noise, at / 8.0 + vec2(TIME * 0.008, 0.0)).r + 0.5 * texture(noise, at / 3.1 - vec2(0.0, TIME * 0.01)).r;
-				below = mix(vec3(1.1, 0.24, 0.03), vec3(0.05, 0.014, 0.01), smoothstep(0.62, 0.8, crust));
+				below = mix(vec3(0.85, 0.17, 0.02), vec3(0.045, 0.014, 0.012), smoothstep(0.5, 0.66, crust));
 			} else if (deep == 4) {
 				vec2 cell = floor(at * 1.7);
 				float r = fract(sin(dot(cell, vec2(12.99, 78.23))) * 43758.5);

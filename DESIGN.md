@@ -20,6 +20,8 @@ Chosen by the owner on 28 Dec 2026. Reading this as: action game UI for ARPG pla
 - **Obstacles are real:** what stands on the floor stops feet, and what is taller than the hero also stops shots. Walls on the side of the camera are low, and tall things open up in front of the hero instead of hiding them.
 - **What lies beyond the floor** tells the maps apart before any text does: dark earth, black water, an abyss, lava, a sky of stars.
 - **Minibosses:** a red ring and a name under the clock. The elite boss also wears three embers. Bosses keep the wide bar at the top.
+- **Trials of a boss:** red ground burns, candle light is safe, in every trial. The safe place also carries a rune or a beam, so it is not told by colour alone. One short order under the boss bar says what to do, and the bar turns grey while he cannot be hurt.
+- **Button of the main skill:** a candle rim and "On" while it works, a stroke through the icon and "Off" while it rests. It is the smallest of the three because it is pressed least often.
 - **Tree:** small stones are round, notable stones have eight sides, keystones are gravestones. Every stone carries the icon of what it gives.
 - **Sound:** war drums and a driving bass during a run, bells and slow strings in the menus. Heavy blows push the music down for a moment.
 - **3D look (owner's choice, 28 Dec 2026):** chibi heroes in the spirit of Ragnarok with loud skill effects in the spirit of Crystal of Atlan, still in the gothic graveyard. Flat bands of moonlight, a dark outline on heroes and the boss only, so they stand out from the horde.
