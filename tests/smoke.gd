@@ -13,7 +13,7 @@ func _init() -> void:
 	var fails := 0
 	var dice := RandomNumberGenerator.new()
 	dice.seed = hash(hero)
-	for map_level in [1, 3]:
+	for map_level in [1, 5]:
 		for s in range(1, 7):
 			# Odd seeds play the default build, even seeds a random one with two uniques.
 			var free: bool = s % 2 == 0
@@ -26,7 +26,7 @@ func _init() -> void:
 				b.skills = []
 				for i in 3:
 					b.skills.append(pool.pop_at(dice.randi() % pool.size()))
-			while b.tree.size() < (3 if map_level == 1 else 12):
+			while b.tree.size() < (3 if map_level == 1 else 14):
 				var open: Array = Passives.nodes.keys().filter(func(id): return Passives.can_take(b.tree, h.sector, id))
 				b.tree.append(open[dice.randi() % open.size()])
 			if not Passives.valid(b.tree, h.sector):

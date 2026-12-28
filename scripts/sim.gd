@@ -187,10 +187,10 @@ func max_cooldown(id: String) -> float:
 	return cd
 
 func hp_scale() -> float:
-	return (1.0 + time / 150.0) * pow(1.35, level_map - 1)
+	return (1.0 + time / 110.0) * pow(1.42, level_map - 1)
 
 func dmg_scale() -> float:
-	return pow(1.2, level_map - 1)
+	return pow(1.22, level_map - 1)
 
 func step(dt: float, move: Vector2) -> void:
 	if state != "run":
@@ -755,7 +755,7 @@ func _start_boss() -> void:
 	boss_center = pos.limit_length(ARENA - BOSS_ARENA)
 	boss = Boss.new()
 	boss.pos = boss_center + Vector2(0, -260)
-	boss.max_hp = 3000.0 * pow(1.35, level_map - 1)
+	boss.max_hp = 6000.0 * pow(1.42, level_map - 1)
 	boss.hp = boss.max_hp
 	hp = minf(max_hp, hp + max_hp * 0.3)
 	_fx("wave", boss.pos, 300.0, 0.8)
