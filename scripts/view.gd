@@ -474,7 +474,7 @@ func _effect(f: Dictionary, chest: Vector2) -> void:
 			_stamp("glow", f.pos, grow * 1.2, Color(0.9, 0.85, 0.75, 0.5 * fade))
 			_stamp("ring", f.pos, grow, Color(0.95, 0.9, 0.8, fade))
 			for i in 7:
-				var a := TAU * i / 7.0 + f.pos.y
+				var a: float = TAU * i / 7.0 + f.pos.y
 				draw_line(f.pos + Vector2.from_angle(a) * grow * 0.25, f.pos + Vector2.from_angle(a + 0.12) * grow * 0.9, Color(0.05, 0.05, 0.07, 0.75 * fade), 5.0 * fade + 1.0)
 		"slam":
 			_stamp("disc", f.pos, f.r, Color(1, 0.4, 0.25, 0.5 * fade))
