@@ -32,7 +32,7 @@ static func play(sim, dt: float) -> void:
 	if sim.boss:
 		var d: Vector2 = sim.pos - sim.boss.pos
 		home = (sim.boss_center - sim.pos) / 400.0
-		var keep: float = 150.0 if sim.hero.arc > 0.0 else 270.0
+		var keep: float = 150.0 if sim.atk.arc > 0.0 else 270.0
 		home += d.normalized() * (keep - d.length()) / 50.0 + d.normalized().orthogonal() * 0.6
 		if sim.boss.mode == "wind":
 			var side: Vector2 = sim.boss.dir.orthogonal()
@@ -47,8 +47,10 @@ static func play(sim, dt: float) -> void:
 	var move := (away + home).limit_length(1.0)
 	if crowd > 9 or danger:
 		sim.facing = move.normalized() if move.length() > 0.1 else sim.facing
-		sim.use(sim.hero.skills[0])
+		sim.use(sim.skills[0])
 	if crowd > 4 or sim.boss:
-		sim.use(sim.hero.skills[1])
-		sim.use(sim.hero.skills[2])
+		if not sim.skills[0] in ["dash", "roll", "blink", "leap"]:
+			sim.use(sim.skills[0])
+		sim.use(sim.skills[1])
+		sim.use(sim.skills[2])
 	sim.step(dt, move)

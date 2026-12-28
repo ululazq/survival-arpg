@@ -32,8 +32,20 @@ func _run() -> void:
 		printerr("SCRIPT ERROR: HUD is %s, screen is %s" % [main.hud.size, want])
 	main.owned = ["glass", "coil", "oath", "still", "lantern"]
 	main.equipped = ["coil", "lantern"]
+	main.xp = 15000
+	main.hero = "sage"
+	for id in ["4a", "4c", "4h", "5b", "5n", "4g", "5a", "5c"]:
+		main.toggle_node(id)
+	main.hud.show_skills()
+	await _snap("1c-skills")
+	main.hud.slot = 2
+	main.hud.show_skills()
+	await _snap("1d-skills")
+	main.hud.show_tree()
+	await _snap("1e-tree")
 	main.hud.show_items()
 	await _snap("1b-items")
+	main.hero = "dancer"
 	main.start(1, 3)
 	var sim = main.sim
 	_until(func(): return sim.state == "levelup")
@@ -42,7 +54,7 @@ func _run() -> void:
 		await process_frame
 	await _snap("2-levelup")
 	main.hud.begin()
-	_until(func(): return sim.time > 140.0 and sim.cyclone_t > 1.0 and sim.state == "run")
+	_until(func(): return sim.time > 140.0 and sim.blades_t > 2.0 and sim.state == "run")
 	await _snap("3-horde")
 	_until(func(): return sim.boss != null and sim.telegraphs.any(func(g): return g.wait <= 0.0 and g.t < 0.4))
 	await _snap("4-boss")
@@ -50,10 +62,13 @@ func _run() -> void:
 	main.dropped = "breath"
 	main.hud.show_end()
 	await _snap("5-end")
-	for id in ["mage", "ranger", "berserker"]:
-		main.hero = id
+	# Freedom check: heroes with weapons and skills far from their own theme.
+	for combo in [["monk", "fists", ["roll", "ward", "chain"]], ["oath", "fire", ["blink", "chain", "meteor"]], ["reaver", "bow", ["leap", "nova", "storm"]], ["sage", "axe", ["dash", "blades", "quake"]]]:
+		main.hero = combo[0]
+		main.build().attack = combo[1]
+		main.build().skills = combo[2]
 		main.start(1, 5)
 		var other = main.sim
-		_until(func(): return other.time > 130.0 and other.state == "run" and other.attack_age < 0.12 and other.cooldown[other.hero.skills[2]] > 7.0)
-		await _snap("6-" + id)
+		_until(func(): return other.time > 100.0 and other.state == "run" and other.attack_age < 0.12 and other.cooldown[combo[2][1]] > 5.0)
+		await _snap("6-" + combo[0])
 	quit()

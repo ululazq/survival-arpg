@@ -1,26 +1,61 @@
 extends RefCounted
 ## Heroes, upgrades and unique items. The rules that use them are in sim.gd.
 
+## Freedom rule: a hero only brings a passive, base stats and a start on the tree.
+## Any hero can use any attack, any three skills and reach any tree node.
 const HEROES := {
-	"knight": {"name": "Warden", "text": "Sturdy swordsman. Every 5th hit sends out a shockwave.",
-		"hp": 120.0, "speed": 205.0, "dmg": 14.0, "rate": 0.55, "range": 130.0, "arc": 1.15,
-		"skills": ["dash", "cyclone", "star"], "ups": ["ghost", "drag", "twin"]},
-	"mage": {"name": "Ember Witch", "text": "Frail caster. Fireballs explode, every 5th is huge.",
-		"hp": 105.0, "speed": 208.0, "dmg": 17.0, "rate": 0.62, "range": 360.0, "arc": 0.0,
-		"skills": ["blink", "nova", "meteor"], "ups": ["wide", "shatter", "rain"]},
-	"ranger": {"name": "Nightshot", "text": "Quick archer. Every 5th shot becomes a fan of bolts.",
-		"hp": 95.0, "speed": 225.0, "dmg": 10.5, "rate": 0.43, "range": 390.0, "arc": 0.0,
-		"skills": ["roll", "storm", "snare"], "ups": ["pierce", "split", "barbs"]},
-	"berserker": {"name": "Ravager", "text": "Slow, brutal axe. Every swing hits all around.",
-		"hp": 140.0, "speed": 195.0, "dmg": 21.5, "rate": 0.95, "range": 125.0, "arc": 4.0,
-		"skills": ["leap", "rage", "quake"], "ups": ["crush", "fury", "after"]},
+	"reaver": {"name": "Bloodreaver", "sector": 0, "hp": 140.0, "speed": 200.0, "attack": "axe", "skills": ["leap", "rage", "quake"],
+		"text": "Up to 60% more damage and 30% attack speed as HP drops."},
+	"dancer": {"name": "Blade Dancer", "sector": 1, "hp": 115.0, "speed": 210.0, "attack": "sword", "skills": ["dash", "cyclone", "blades"],
+		"text": "Using a skill makes your next attack deal triple damage."},
+	"monk": {"name": "Iron Palm", "sector": 2, "hp": 125.0, "speed": 215.0, "attack": "fists", "skills": ["roll", "ward", "star"],
+		"text": "Attacks have a 15% chance to unleash a palm strike. Every 10th always does."},
+	"sniper": {"name": "Far Eye", "sector": 3, "hp": 100.0, "speed": 212.0, "attack": "bow", "skills": ["roll", "storm", "snare"],
+		"text": "Up to 60% more damage the farther the target is."},
+	"sage": {"name": "Cinder Sage", "sector": 4, "hp": 100.0, "speed": 205.0, "attack": "fire", "skills": ["blink", "nova", "meteor"],
+		"text": "Skills ignite, burning for 60% of the hit over 3 seconds."},
+	"oath": {"name": "Oathguard", "sector": 5, "hp": 145.0, "speed": 198.0, "attack": "sword", "skills": ["dash", "ward", "chain"],
+		"text": "Take 20% less damage. Being hit releases a shockwave."},
+}
+
+const BASE_DAMAGE := 14.0
+## arc > 0 is melee (half angle in radians), otherwise it fires projectiles.
+const ATTACKS := {
+	"sword": {"name": "Sword", "mult": 1.0, "rate": 0.55, "range": 130.0, "arc": 1.15, "tags": ["attack", "phys"],
+		"text": "Wide cuts. Every 5th hit sends out a shockwave."},
+	"axe": {"name": "Great Axe", "mult": 1.5, "rate": 0.95, "range": 125.0, "arc": 4.0, "tags": ["attack", "phys"],
+		"text": "Slow swings that hit all around. Every 5th sends out a shockwave."},
+	"fists": {"name": "Fists", "mult": 0.62, "rate": 0.29, "range": 108.0, "arc": 1.3, "tags": ["attack", "phys"],
+		"text": "Very fast and short. Best with effects that trigger on attack."},
+	"bow": {"name": "Crossbow", "mult": 0.75, "rate": 0.43, "range": 390.0, "arc": 0.0, "tags": ["attack", "phys", "proj"],
+		"text": "Quick bolts. Every 5th shot becomes a fan."},
+	"fire": {"name": "Fire Staff", "mult": 1.15, "rate": 0.64, "range": 360.0, "arc": 0.0, "tags": ["attack", "fire", "proj"],
+		"text": "Exploding fireballs. Every 5th is huge."},
 }
 
 const SKILLS := {
-	"dash": {"name": "Dash", "cd": 3.0}, "cyclone": {"name": "Cyclone", "cd": 9.0}, "star": {"name": "Starfall", "cd": 7.0},
-	"blink": {"name": "Blink", "cd": 4.0}, "nova": {"name": "Frost Nova", "cd": 10.0}, "meteor": {"name": "Meteor", "cd": 8.0},
-	"roll": {"name": "Roll", "cd": 2.5}, "storm": {"name": "Bolt Storm", "cd": 9.0}, "snare": {"name": "Snare", "cd": 8.0},
-	"leap": {"name": "Leap", "cd": 5.0}, "rage": {"name": "Rage", "cd": 12.0}, "quake": {"name": "Earthquake", "cd": 8.0},
+	"dash": {"name": "Dash", "cd": 3.0, "text": "Rush forward, untouchable for a moment."},
+	"roll": {"name": "Roll", "cd": 2.5, "text": "A short dodge that recharges quickly."},
+	"blink": {"name": "Blink", "cd": 4.0, "text": "Teleport forward through anything."},
+	"leap": {"name": "Leap", "cd": 5.0, "text": "Jump and crash down on enemies. Physical."},
+	"cyclone": {"name": "Cyclone", "cd": 9.0, "text": "Spin for 3 seconds while moving. Physical."},
+	"blades": {"name": "Phantom Blades", "cd": 11.0, "text": "Swords circle you for 6 seconds. Physical."},
+	"quake": {"name": "Earthquake", "cd": 8.0, "text": "Shatter the ground and stun. Physical."},
+	"storm": {"name": "Bolt Storm", "cd": 9.0, "text": "Spray bolts in every direction. Physical projectiles."},
+	"snare": {"name": "Snare", "cd": 8.0, "text": "Drag a crowd together and cut it. Physical."},
+	"meteor": {"name": "Meteor", "cd": 8.0, "text": "A heavy strike after a short delay. Fire."},
+	"nova": {"name": "Frost Nova", "cd": 10.0, "text": "Freeze everything near you. Cold."},
+	"star": {"name": "Starfall", "cd": 7.0, "text": "A star strikes the thickest crowd. Lightning."},
+	"chain": {"name": "Chain Lightning", "cd": 6.0, "text": "Jumps between 6 enemies. Lightning."},
+	"ward": {"name": "Wind Ward", "cd": 11.0, "text": "For 4 seconds take 60% less damage and push enemies back. Cold."},
+	"rage": {"name": "Rage", "cd": 12.0, "text": "Attack 70% faster and take 40% less damage for 4 seconds."},
+}
+
+## Extra upgrades offered during a run when the build contains the matching piece.
+const BUILD_UPS := {
+	"dash": ["ghost"], "cyclone": ["drag"], "star": ["twin"], "nova": ["shatter"], "meteor": ["rain"], "snare": ["barbs"],
+	"leap": ["crush"], "rage": ["fury"], "quake": ["after"], "chain": ["fork"], "blades": ["more"],
+	"bow": ["pierce", "split"], "fire": ["wide", "split"], "storm": ["pierce"],
 }
 
 const SHARED_UPS := ["blade", "hands", "reach", "echo", "blood", "vital", "boots", "focus", "magnet"]
@@ -41,10 +76,12 @@ const UPGRADES := {
 	"shatter": {"name": "Shatter", "text": "Frozen enemies take 60% more damage", "max": 1},
 	"rain": {"name": "Meteor Rain", "text": "Meteor brings 2 smaller ones", "max": 2},
 	"pierce": {"name": "Piercing Bolts", "text": "Bolts pass through 1 more enemy", "max": 3},
-	"split": {"name": "Split Shot", "text": "+1 bolt per shot", "max": 2},
+	"split": {"name": "Split Shot", "text": "+1 projectile per shot", "max": 2},
 	"barbs": {"name": "Barbed Snare", "text": "Snare explodes when it ends", "max": 1},
 	"crush": {"name": "Crushing Leap", "text": "Leap landing deals double damage", "max": 1},
 	"fury": {"name": "Endless Fury", "text": "Rage lasts 2 seconds longer", "max": 2},
+	"fork": {"name": "Forked Lightning", "text": "Chain Lightning hits 2 more enemies", "max": 2},
+	"more": {"name": "Extra Blade", "text": "+1 Phantom Blade", "max": 2},
 	"after": {"name": "Aftershock", "text": "Earthquake hits a second time", "max": 1},
 }
 
@@ -53,7 +90,7 @@ const UNIQUES := {
 	"tempo": {"name": "Widow's Tempo", "text": "Attack 40% faster, deal 20% less damage"},
 	"glass": {"name": "Glass Crown", "text": "+60% damage, max HP is halved"},
 	"lantern": {"name": "Grave Lantern", "text": "Slain enemies have a 20% chance to explode"},
-	"debt": {"name": "Pilgrim's Debt", "text": "First skill recharges twice as fast, the others 25% slower"},
+	"debt": {"name": "Pilgrim's Debt", "text": "The skill in slot 1 recharges twice as fast, the others 25% slower"},
 	"coil": {"name": "Stormcoil", "text": "Attacks have a 25% chance to strike 3 enemies with lightning"},
 	"breath": {"name": "Last Breath", "text": "Once per run, survive death with 40% HP and blast everything near"},
 	"oath": {"name": "Twin Oath", "text": "Special attacks happen twice"},

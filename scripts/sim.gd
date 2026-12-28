@@ -2,6 +2,7 @@ extends RefCounted
 ## Game rules only: no nodes, no drawing. Tests run this headless.
 
 const Data = preload("res://scripts/data.gd")
+const Tree = preload("res://scripts/tree.gd")
 
 const ARENA := 1500.0
 const BOSS_ARENA := 520.0
@@ -27,6 +28,8 @@ class Enemy:
 	var shoot := 2.0 # spitter: time to next shot, bomber: fuse once lit
 	var lit := false
 	var frozen := 0.0
+	var burn := 0.0 # damage per second
+	var burn_t := 0.0
 	var flash := 0.0
 
 class Boss:
@@ -38,6 +41,8 @@ class Boss:
 	var t := 1.5
 	var dir := Vector2.RIGHT
 	var pattern := 0
+	var burn := 0.0
+	var burn_t := 0.0
 	var flash := 0.0
 
 var rng := RandomNumberGenerator.new()
@@ -48,9 +53,13 @@ var kills := 0
 
 var pos := Vector2.ZERO
 var facing := Vector2.RIGHT
-var hero_id := "knight"
+var hero_id := "reaver"
 var hero: Dictionary
-var uniques: Array = []
+var attack_id := "axe"
+var atk: Dictionary
+var skills: Array = []
+var perks: Array = [] # equipped uniques and keystones
+var mods := {}        # summed bonuses from the passive tree
 var hp := 120.0
 var max_hp := 120.0
 var level := 1
@@ -70,6 +79,17 @@ var storm_t := 0.0
 var storm_tick := 0.0
 var rage_t := 0.0
 var still_t := 0.0
+var move_t := 0.0
+var ward_t := 0.0
+var ward_tick := 0.0
+var blades_t := 0.0
+var blades_tick := 0.0
+var empowered := false
+var palm := 0
+var heal_acc := 0.0
+var dash_kind := ""
+var burn_tick := 0.0
+var chaining := false
 var breath_used := false
 var cooldown := {}
 
@@ -86,13 +106,17 @@ var fx: Array = []         # visual only
 var spawn_acc := 0.0
 var grid := {}
 
-func _init(map_level := 1, rng_seed := 0, hero_name := "knight", equipped: Array = []) -> void:
+func _init(map_level := 1, rng_seed := 0, hero_name := "reaver", build := {}, equipped: Array = []) -> void:
 	hero_id = hero_name
 	hero = Data.HEROES[hero_id]
-	uniques = equipped.duplicate()
-	max_hp = hero.hp * (0.5 if has("glass") else 1.0)
+	attack_id = build.get("attack", hero.attack)
+	atk = Data.ATTACKS[attack_id]
+	skills = build.get("skills", hero.skills).duplicate()
+	mods = Tree.total(build.get("tree", []))
+	perks = equipped + Tree.keystones(build.get("tree", []))
+	max_hp = roundf(hero.hp * (1.0 + m("hp")) * (0.5 if has("glass") else 1.0))
 	hp = max_hp
-	for id in hero.skills:
+	for id in skills:
 		cooldown[id] = 0.0
 	level_map = map_level
 	if rng_seed == 0:
@@ -104,34 +128,62 @@ func up(id: String) -> int:
 	return ups.get(id, 0)
 
 func has(id: String) -> bool:
-	return id in uniques
+	return id in perks
 
-func damage() -> float:
-	var d: float = hero.dmg * (1.0 + 0.2 * up("blade"))
+func m(key: String) -> float:
+	return mods.get(key, 0.0)
+
+## Damage of one hit. Tags pick which tree bonuses apply: attack, skill, phys, fire, cold, light, proj.
+func power(mult: float, tags: Array) -> float:
+	var inc: float = 0.2 * up("blade") + m("dmg")
+	for t in tags:
+		inc += m(t)
+	if has("overcharge") and not "light" in tags:
+		inc += m("light")
+	var d := Data.BASE_DAMAGE * mult * (1.0 + inc)
 	if has("glass"):
 		d *= 1.6
 	if has("tempo"):
 		d *= 0.8
 	if has("still"):
 		d *= 1.8 if still_t > 0.25 else 0.85
+	if has("momentum"):
+		d *= 0.85 + 0.75 * minf(1.0, move_t / 2.0)
+	if has("spellbound"):
+		d *= 0.5 if "attack" in tags else 1.5
+	if has("unbroken"):
+		d *= 1.0 + max_hp / 400.0
+	if hero_id == "reaver":
+		d *= 1.0 + 0.6 * (1.0 - hp / max_hp)
 	return d
 
 func reach() -> float:
-	return hero.range * (1.0 + 0.15 * up("reach"))
+	return atk.range * (1.0 + 0.15 * up("reach") + m("range"))
+
+func area() -> float:
+	return 1.0 + m("area")
 
 func attack_time() -> float:
-	return hero.rate / (1.0 + 0.12 * up("hands")) / (1.7 if rage_t > 0.0 else 1.0) / (1.4 if has("tempo") else 1.0)
+	var speed := 1.0 + 0.12 * up("hands") + m("aspd")
+	if hero_id == "reaver":
+		speed += 0.3 * (1.0 - hp / max_hp)
+	return atk.rate / speed / (1.7 if rage_t > 0.0 else 1.0) / (1.4 if has("tempo") else 1.0)
+
+func crit_chance() -> float:
+	return 0.05 + m("crit")
 
 func wave_hits() -> int:
-	return 5 - up("echo")
+	return maxi(2, (3 if has("echoblade") else 5) - up("echo"))
 
 func xp_need() -> int:
 	return 5 + level * 4
 
 func max_cooldown(id: String) -> float:
-	var cd: float = Data.SKILLS[id].cd / (1.0 + 0.12 * up("focus"))
+	var cd: float = Data.SKILLS[id].cd / (1.0 + 0.12 * up("focus") + m("cdr"))
 	if has("debt"):
-		cd *= 0.5 if id == hero.skills[0] else 1.25
+		cd *= 0.5 if id == skills[0] else 1.25
+	if has("pact"):
+		cd *= 0.6
 	return cd
 
 func hp_scale() -> float:
@@ -173,18 +225,21 @@ func _player(dt: float, move: Vector2) -> void:
 		cooldown[k] = maxf(0.0, cooldown[k] - dt)
 	rage_t = maxf(0.0, rage_t - dt)
 	still_t += dt
+	move_t = maxf(0.0, move_t - dt * 2.0)
+	hp = minf(max_hp, hp + m("regen") * dt)
 	if move.length() > 0.1:
 		facing = move.normalized()
 		still_t = 0.0
+		move_t = minf(2.0, move_t + dt * 3.0)
 	if dash_t > 0.0:
 		dash_t -= dt
 		pos += dash_dir * 950.0 * dt
-		if dash_t <= 0.0 and up("ghost") > 0:
-			strikes.append(_strike(pos, 0.01, 130.0, 2.0, 160.0))
-		if dash_t <= 0.0 and hero_id == "berserker":
+		if dash_t <= 0.0 and dash_kind == "dash" and up("ghost") > 0:
+			strikes.append(_strike(pos, 0.01, 130.0, 2.0, 160.0, "fire"))
+		if dash_t <= 0.0 and dash_kind == "leap":
 			strikes.append(_strike(pos, 0.01, 145.0, 5.0 if up("crush") > 0 else 2.5, 200.0))
 	else:
-		pos += move.limit_length(1.0) * hero.speed * (1.0 + 0.08 * up("boots")) * dt
+		pos += move.limit_length(1.0) * hero.speed * (1.0 + 0.08 * up("boots") + m("speed")) * (0.85 if has("unbroken") else 1.0) * dt
 	if boss:
 		pos = boss_center + (pos - boss_center).limit_length(BOSS_ARENA - 18.0)
 	else:
@@ -193,8 +248,12 @@ func _player(dt: float, move: Vector2) -> void:
 func use(id: String) -> bool:
 	if state != "run" or cooldown.get(id, 1.0) > 0.0:
 		return false
+	var cost := max_hp * 0.07 if has("pact") else 0.0
+	if hp <= cost:
+		return false
 	match id:
 		"dash", "roll", "leap":
+			dash_kind = id
 			dash_dir = facing
 			dash_t = 0.26 if id == "leap" else 0.18
 			invuln = maxf(invuln, dash_t + 0.14)
@@ -210,12 +269,21 @@ func use(id: String) -> bool:
 		"storm":
 			storm_t = 2.5
 			storm_tick = 0.0
+		"blades":
+			blades_t = 6.0
+			blades_tick = 0.0
+		"ward":
+			ward_t = 4.0
+			ward_tick = 0.0
+		"chain":
+			if not _chain_lightning():
+				return false
 		"rage":
 			rage_t = 4.0 + 2.0 * up("fury")
 			_fx("wave", pos, 160.0, 0.4)
 		"nova":
-			var s := _strike(pos, 0.01, 220.0, 2.0, 0.0)
-			s.freeze = 3.0
+			var s := _strike(pos, 0.01, 220.0, 2.0, 0.0, "cold")
+			s.freeze = 3.0 + m("freeze")
 			strikes.append(s)
 		"quake":
 			for i in 1 + up("after"):
@@ -228,19 +296,45 @@ func use(id: String) -> bool:
 				return false
 			if id == "star":
 				for i in 1 + up("twin"):
-					strikes.append(_strike(target, 0.35 + 0.45 * i, 150.0, 4.0, 120.0))
+					strikes.append(_strike(target, 0.35 + 0.45 * i, 150.0, 4.0, 120.0, "light"))
 			elif id == "meteor":
-				strikes.append(_strike(target, 0.8, 190.0, 7.0, 160.0))
+				strikes.append(_strike(target, 0.8, 190.0, 7.0, 160.0, "fire"))
 				for i in 2 * up("rain"):
 					var off := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(90.0, 210.0)
-					strikes.append(_strike(target + off, 1.0 + 0.2 * i, 110.0, 3.0, 80.0))
+					strikes.append(_strike(target + off, 1.0 + 0.2 * i, 110.0, 3.0, 80.0, "fire"))
 			else:
-				zones.append({"pos": target, "t": 2.2, "r": 170.0, "tick": 0.0})
+				zones.append({"pos": target, "t": 2.2, "r": 170.0 * area(), "tick": 0.0})
+	hp -= cost
+	empowered = hero_id == "dancer"
 	cooldown[id] = max_cooldown(id)
 	return true
 
-func _strike(at: Vector2, wait: float, r: float, mult: float, push: float) -> Dictionary:
-	return {"pos": at, "t": wait, "life": wait, "r": r, "mult": mult, "push": push, "freeze": 0.0}
+func _chain_lightning() -> bool:
+	if boss:
+		if boss.pos.distance_to(pos) > 460.0:
+			return false
+		_fx("zap", boss.pos, 0.0, 0.25)
+		_hurt_boss(power(6.0 + up("fork"), ["skill", "light"]), true)
+		return true
+	var at := pos
+	var done := []
+	for i in 6 + 2 * up("fork"):
+		var best: Enemy = null
+		var d := 420.0 if i == 0 else 230.0
+		for e in _near(at, d):
+			if e.hp > 0.0 and not e in done and e.pos.distance_to(at) < d:
+				d = e.pos.distance_to(at)
+				best = e
+		if best == null:
+			break
+		done.append(best)
+		fx.append({"kind": "arc", "pos": best.pos, "from": at, "r": 0.0, "t": 0.0, "life": 0.25, "ang": 0.0})
+		at = best.pos
+		_hurt(best, power(3.2, ["skill", "light"]), Vector2.ZERO, true)
+	return not done.is_empty()
+
+func _strike(at: Vector2, wait: float, r: float, mult: float, push: float, element := "phys") -> Dictionary:
+	return {"pos": at, "t": wait, "life": wait, "r": r * area(), "tags": ["skill", element], "mult": mult, "push": push, "freeze": 0.0}
 
 func _best_cluster(dist: float):
 	if boss and boss.pos.distance_to(pos) < dist + boss.r:
@@ -281,49 +375,57 @@ func _attack(dt: float) -> void:
 	var rr := reach()
 	aim_dir = aim
 	attack_age = 0.0
-	if hero.arc > 0.0:
+	var mult: float = atk.mult * (3.0 if empowered else 1.0) * (0.8 if has("echoblade") else 1.0)
+	empowered = false
+	if atk.arc > 0.0:
 		for e in _near(pos, rr + 20.0):
 			var to: Vector2 = e.pos - pos
-			if to.length() < rr + KINDS[e.kind].r and absf(aim.angle_to(to)) < hero.arc:
-				_hurt(e, damage(), to.normalized() * 90.0)
+			if to.length() < rr + KINDS[e.kind].r and absf(aim.angle_to(to)) < atk.arc:
+				_hurt(e, power(mult, atk.tags), to.normalized() * 90.0)
 		if boss and boss.pos.distance_to(pos) < rr + boss.r:
-			_hurt_boss(damage())
-		_fx("spin" if hero.arc > PI else "slash", pos, rr, 0.18, aim.angle())
+			_hurt_boss(power(mult, atk.tags))
+		_fx("spin" if atk.arc > PI else "slash", pos, rr, 0.18, aim.angle())
 	else:
-		_volley(aim, 1 + up("split"), 0.13, 1.0, 1.0)
+		_volley(aim, 1 + up("split") + int(m("extra")), 0.13, mult, 1.0, attack_id == "fire", atk.tags)
 	combo += 1
 	if combo >= wave_hits():
 		combo = 0
 		for i in (2 if has("oath") else 1):
 			_special(aim, i)
+	if hero_id == "monk":
+		palm += 1
+		if palm >= 10 or rng.randf() < 0.15:
+			palm = 0
+			_area(target, 85.0 * area(), power(2.6, ["attack", "phys"]), 140.0)
+			_fx("burst", target, 85.0 * area(), 0.25)
 	if has("coil") and rng.randf() < 0.25:
 		var near := _near(pos, 300.0)
 		for i in mini(3, near.size()):
 			var e: Enemy = near[rng.randi_range(0, near.size() - 1)]
 			_fx("zap", e.pos, 0.0, 0.2)
-			_hurt(e, damage() * 1.5, Vector2.ZERO)
+			_hurt(e, power(1.5, ["light"]), Vector2.ZERO)
 		if boss:
 			_fx("zap", boss.pos, 0.0, 0.2)
-			_hurt_boss(damage() * 1.5)
+			_hurt_boss(power(1.5, ["light"]))
 
 func _special(aim: Vector2, nth: int) -> void:
-	match hero_id:
-		"mage":
-			_volley(aim.rotated(0.35 * nth), 1, 0.0, 2.5, 1.9)
-		"ranger":
-			_volley(aim.rotated(PI * nth), 7, 0.16, 1.0, 1.0)
+	match attack_id:
+		"fire":
+			_volley(aim.rotated(0.35 * nth), 1, 0.0, atk.mult * 2.5, 1.9, true, atk.tags)
+		"bow":
+			_volley(aim.rotated(PI * nth), 7, 0.16, atk.mult, 1.0, false, atk.tags)
 		_:
-			var r := reach() * (1.6 + 0.5 * nth)
-			_area(pos, r, damage() * 1.5, 220.0)
+			var r := reach() * (1.6 + 0.5 * nth) * area()
+			_area(pos, r, power(atk.mult * 1.5, atk.tags), 220.0)
 			_fx("wave", pos, r, 0.35)
 
-## Fires n projectiles in a fan. Mage bolts carry a blast radius, ranger bolts pierce.
-func _volley(aim: Vector2, n: int, spread: float, mult: float, size: float) -> void:
+## Fires n projectiles in a fan. Fire bolts explode, the others can pierce.
+func _volley(aim: Vector2, n: int, spread: float, mult: float, size: float, fiery: bool, tags: Array) -> void:
 	for i in n:
-		var v := aim.rotated((i - (n - 1) * 0.5) * spread) * (430.0 if hero_id == "mage" else 680.0)
-		bolts.append({"pos": pos + aim * 16.0, "v": v, "dmg": damage() * mult, "size": size,
-			"t": reach() * 1.25 / v.length(), "pierce": up("pierce"), "hit": [],
-			"blast": 74.0 * size * (1.0 + 0.3 * up("wide")) if hero_id == "mage" else 0.0})
+		var v := aim.rotated((i - (n - 1) * 0.5) * spread) * (430.0 if fiery else 680.0)
+		bolts.append({"pos": pos + aim * 16.0, "v": v, "dmg": power(mult, tags), "skill": "skill" in tags, "size": size,
+			"t": maxf(reach(), 330.0) * 1.25 / v.length(), "pierce": up("pierce"), "hit": [],
+			"blast": 74.0 * size * (area() + 0.3 * up("wide")) if fiery else 0.0})
 
 func _bolts(dt: float) -> void:
 	for b in bolts:
@@ -333,14 +435,14 @@ func _bolts(dt: float) -> void:
 		if boss and not boss in b.hit and b.pos.distance_to(boss.pos) < boss.r + 8.0:
 			stop = true
 			if b.blast <= 0.0:
-				_hurt_boss(b.dmg)
+				_hurt_boss(b.dmg, b.skill)
 		elif boss == null:
 			for e in _near(b.pos, 30.0):
 				if e.hp > 0.0 and not e in b.hit and e.pos.distance_to(b.pos) < KINDS[e.kind].r + 9.0 * b.size:
 					if b.blast > 0.0:
 						stop = true
 						break
-					_hurt(e, b.dmg, b.v.normalized() * 60.0)
+					_hurt(e, b.dmg, b.v.normalized() * 60.0, b.skill)
 					b.hit.append(e)
 					if b.hit.size() > b.pierce:
 						stop = true
@@ -359,44 +461,84 @@ func _skills(dt: float) -> void:
 		cyclone_tick -= dt
 		if cyclone_tick <= 0.0:
 			cyclone_tick += 0.25
-			_area(pos, reach(), damage() * 0.6, -110.0 if up("drag") > 0 else 30.0)
+			_area(pos, 135.0 * area(), power(0.6, ["skill", "phys"]), -110.0 if up("drag") > 0 else 30.0, 0.0, true)
+	if ward_t > 0.0:
+		ward_t -= dt
+		ward_tick -= dt
+		if ward_tick <= 0.0:
+			ward_tick += 0.4
+			_area(pos, 125.0 * area(), power(0.5, ["skill", "cold"]), 260.0, 0.0, true)
+	if blades_t > 0.0:
+		blades_t -= dt
+		blades_tick -= dt
+		if blades_tick <= 0.0:
+			blades_tick += 0.2
+			for p in blade_spots():
+				_area(p, 46.0 * area(), power(0.75, ["skill", "phys"]), 50.0, 0.0, true)
 	if storm_t > 0.0:
 		storm_t -= dt
 		storm_tick -= dt
 		if storm_tick <= 0.0:
 			storm_tick += 0.11
 			for i in 3:
-				_volley(Vector2.from_angle(storm_t * 5.0 + TAU * i / 3.0), 1, 0.0, 0.9, 1.0)
+				_volley(Vector2.from_angle(storm_t * 5.0 + TAU * i / 3.0), 1 + int(m("extra")), 0.2, 0.7, 1.0, false, ["skill", "phys", "proj"])
 	var due := strikes.filter(func(s): return s.t <= dt)
 	strikes = strikes.filter(func(s): return s.t > dt)
 	for s in strikes:
 		s.t -= dt
 	for s in due:
-		_area(s.pos, s.r, damage() * s.mult, s.push, s.freeze)
+		_area(s.pos, s.r, power(s.mult, s.tags), s.push, s.freeze, true)
 		_fx("frost" if s.freeze > 1.0 else "burst", s.pos, s.r, 0.4)
 	for z in zones:
 		z.t -= dt
 		z.tick -= dt
 		if z.tick <= 0.0:
 			z.tick += 0.3
-			_area(z.pos, z.r, damage() * 0.5, -150.0)
+			_area(z.pos, z.r, power(0.55, ["skill", "phys"]), -150.0, 0.0, true)
 		if z.t <= 0.0 and up("barbs") > 0:
 			strikes.append(_strike(z.pos, 0.01, z.r, 5.0, 150.0))
 	zones = zones.filter(func(z): return z.t > 0.0)
 
-func _area(c: Vector2, r: float, dmg: float, push: float, freeze := 0.0) -> void:
+func blade_spots() -> Array:
+	var out := []
+	var n := 3 + up("more")
+	for i in n:
+		out.append(pos + Vector2.from_angle(time * 5.0 + TAU * i / n) * 112.0 * area())
+	return out
+
+func _area(c: Vector2, r: float, dmg: float, push: float, freeze := 0.0, skill := false) -> void:
 	for e in _near(c, r + 20.0):
 		if e.pos.distance_to(c) < r + KINDS[e.kind].r:
-			_hurt(e, dmg, (e.pos - c).normalized() * push)
+			_hurt(e, dmg, (e.pos - c).normalized() * push, skill)
 			e.frozen = maxf(e.frozen, freeze)
 	if boss and boss.pos.distance_to(c) < r + boss.r:
-		_hurt_boss(dmg)
+		_hurt_boss(dmg, skill)
 
-func _hurt(e: Enemy, dmg: float, push: Vector2) -> void:
+## Bonuses that depend on the target or on luck, shared by monsters and the boss.
+func _final(dmg: float, at: Vector2) -> float:
+	if hero_id == "sniper":
+		dmg *= 1.0 + 0.6 * clampf((at.distance_to(pos) - 80.0) / 300.0, 0.0, 1.0)
+	if rng.randf() < crit_chance():
+		dmg *= 1.6 + m("critm")
+	return dmg
+
+func _hurt(e: Enemy, dmg: float, push: Vector2, skill := false, plain := false) -> void:
 	if e.hp <= 0.0:
 		return
 	if e.frozen > 0.0 and up("shatter") > 0:
 		dmg *= 1.6
+	if not plain:
+		dmg = _final(dmg, e.pos)
+		if skill and hero_id == "sage":
+			e.burn = maxf(e.burn if e.burn_t > 0.0 else 0.0, dmg * 0.2)
+			e.burn_t = 3.0
+		if has("overcharge") and not chaining:
+			for o in _near(e.pos, 130.0):
+				if o != e and o.hp > 0.0:
+					chaining = true
+					_hurt(o, dmg * 0.35, Vector2.ZERO, false, true)
+					chaining = false
+					break
 	e.hp -= dmg
 	e.push = push * (0.3 if e.kind == BRUTE else 1.0)
 	e.flash = 0.1
@@ -404,12 +546,21 @@ func _hurt(e: Enemy, dmg: float, push: Vector2) -> void:
 		kills += 1
 		if up("blood") > 0 and kills % 4 == 0:
 			hp = minf(max_hp, hp + up("blood"))
+		heal_acc += m("killheal")
+		if heal_acc >= 1.0:
+			hp = minf(max_hp, hp + floorf(heal_acc))
+			heal_acc -= floorf(heal_acc)
 		if has("lantern") and rng.randf() < 0.2:
-			strikes.append(_strike(e.pos, 0.12, 95.0, 2.0, 80.0))
+			strikes.append(_strike(e.pos, 0.12, 95.0, 2.0, 80.0, "fire"))
 		orbs.append({"pos": e.pos, "xp": KINDS[e.kind].xp, "pull": false})
 		_fx("pop", e.pos, KINDS[e.kind].r * 1.6, 0.25)
 
-func _hurt_boss(dmg: float) -> void:
+func _hurt_boss(dmg: float, skill := false, plain := false) -> void:
+	if not plain:
+		dmg = _final(dmg, boss.pos)
+		if skill and hero_id == "sage":
+			boss.burn = maxf(boss.burn if boss.burn_t > 0.0 else 0.0, dmg * 0.2)
+			boss.burn_t = 3.0
 	boss.hp -= dmg
 	boss.flash = 0.08
 	if boss.hp <= 0.0:
@@ -418,7 +569,10 @@ func _hurt_boss(dmg: float) -> void:
 func hurt_player(dmg: float) -> void:
 	if invuln > 0.0:
 		return
-	hp = maxf(0.0, hp - dmg * dmg_scale() * (0.6 if rage_t > 0.0 else 1.0))
+	hp = maxf(0.0, hp - dmg * dmg_scale() * (0.6 if rage_t > 0.0 else 1.0)
+		* (0.4 if ward_t > 0.0 else 1.0) * (0.8 if hero_id == "oath" else 1.0) * (1.0 - minf(0.6, m("armor"))))
+	if hero_id == "oath":
+		strikes.append(_strike(pos, 0.01, 140.0, 2.5, 220.0))
 	invuln = 0.4
 	if hp <= 0.0 and has("breath") and not breath_used:
 		breath_used = true
@@ -472,9 +626,21 @@ func _near(c: Vector2, r: float) -> Array:
 	return out
 
 func _enemies(dt: float) -> void:
+	burn_tick += dt
+	var burning := burn_tick >= 0.5
+	if burning:
+		burn_tick -= 0.5
+		if boss and boss.burn_t > 0.0:
+			boss.burn_t -= 0.5
+			_hurt_boss(boss.burn * 0.5, false, true)
 	for e in enemies:
 		if e.hp <= 0.0:
 			continue
+		if burning and e.burn_t > 0.0:
+			e.burn_t -= 0.5
+			_hurt(e, e.burn * 0.5, Vector2.ZERO, false, true)
+			if e.hp <= 0.0:
+				continue
 		e.flash -= dt
 		if e.frozen > 0.0:
 			e.frozen -= dt
@@ -555,7 +721,12 @@ func _orbs(dt: float) -> void:
 func _level_up() -> void:
 	xp -= xp_need()
 	level += 1
-	var pool: Array = (Data.SHARED_UPS + hero.ups).filter(func(id): return up(id) < Data.UPGRADES[id].max)
+	var pool: Array = Data.SHARED_UPS.duplicate()
+	for piece in [attack_id] + skills:
+		for id in Data.BUILD_UPS.get(piece, []):
+			if not id in pool:
+				pool.append(id)
+	pool = pool.filter(func(id): return up(id) < Data.UPGRADES[id].max)
 	choices.clear()
 	while choices.size() < 3 and not pool.is_empty():
 		choices.append(pool.pop_at(rng.randi_range(0, pool.size() - 1)))

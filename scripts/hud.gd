@@ -2,6 +2,7 @@ extends Control
 
 const Data = preload("res://scripts/data.gd")
 const View = preload("res://scripts/view.gd")
+const TreeView = preload("res://scripts/tree_view.gd")
 const SLOTS := [
 	{"key": KEY_SPACE, "at": Vector2(-120, -120), "r": 66.0},
 	{"key": KEY_J, "at": Vector2(-275, -95), "r": 56.0},
@@ -15,6 +16,7 @@ var stick_id := -1
 var stick_from := Vector2.ZERO
 var stick := Vector2.ZERO
 var map_level := 0
+var slot := 0
 var icons := {}
 
 func _ready() -> void:
@@ -49,7 +51,7 @@ func _input(ev: InputEvent) -> void:
 			return
 		for i in SLOTS.size():
 			if ev.position.distance_to(size + SLOTS[i].at) < SLOTS[i].r + 14.0:
-				main.sim.use(main.sim.hero.skills[i])
+				main.sim.use(main.sim.skills[i])
 				return
 		if stick_id == -1 and ev.position.x < size.x * 0.55:
 			stick_id = ev.index
@@ -63,7 +65,7 @@ func _input(ev: InputEvent) -> void:
 	elif ev is InputEventKey and ev.pressed and not ev.echo:
 		for i in SLOTS.size():
 			if ev.physical_keycode == SLOTS[i].key:
-				main.sim.use(main.sim.hero.skills[i])
+				main.sim.use(main.sim.skills[i])
 		if ev.physical_keycode == KEY_ESCAPE:
 			pause()
 
@@ -142,7 +144,8 @@ func _card(parent: Node, art: Texture2D, title: String, text: String, box: Vecto
 		pic.size_flags_vertical = SIZE_EXPAND_FILL
 		pic.mouse_filter = MOUSE_FILTER_IGNORE
 		col.add_child(pic)
-	_label(col, title, 24, Color("f2d9a0"))
+	if title != "":
+		_label(col, title, 24, Color("f2d9a0"))
 	var l := _label(col, text, 18, Color("c4c2bb"))
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return b
@@ -156,8 +159,8 @@ func _row(parent: Node) -> HBoxContainer:
 
 func _portrait(id: String) -> AtlasTexture:
 	var a := AtlasTexture.new()
-	a.atlas = load(View.SPRITES % id)
-	a.region = Rect2(20, 2 * 160 + 14, 120, 124) # idle frame, facing the player
+	a.atlas = load(View.SPRITES % ("%s_%s" % [id, main.builds[id].attack]))
+	a.region = Rect2(14, 2 * 128 + 8, 100, 104) # idle frame, facing the player
 	return a
 
 func show_title() -> void:
@@ -166,13 +169,17 @@ func show_title() -> void:
 	main.view.queue_redraw()
 	if map_level == 0:
 		map_level = main.unlocked
-	var box := _open("SURVIVAL ARPG", "Survive 3 minutes, then beat the Gravekeeper")
+	var box := _open("SURVIVAL ARPG", "Pick any hero. Build anything.")
 	var heroes := _row(box)
 	for id in Data.HEROES:
 		var h: Dictionary = Data.HEROES[id]
-		_card(heroes, _portrait(id), h.name, h.text, Vector2(250, 300), id == main.hero, func():
+		_card(heroes, _portrait(id), h.name, h.text, Vector2(190, 320), id == main.hero, func():
 			main.hero = id
 			show_title())
+	var tools := _row(box)
+	_button(tools, "Skills", show_skills, 220.0)
+	_button(tools, "Passives" + (" (%d)" % main.points_left() if main.points_left() > 0 else ""), show_tree, 260.0)
+	_button(tools, "Items %d/%d" % [main.owned.size(), Data.UNIQUES.size()], show_items, 220.0)
 	var row := _row(box)
 	var shown: Array = []
 	var change := func(by: int) -> void:
@@ -183,8 +190,79 @@ func show_title() -> void:
 	l.custom_minimum_size.x = 200
 	shown.append(l)
 	_button(row, "+", change.bind(1), 84.0)
-	_button(row, "Items %d/%d" % [main.owned.size(), Data.UNIQUES.size()], show_items, 200.0)
-	_button(row, "Start", func(): main.start(map_level), 260.0)
+	_button(row, "Start", func(): main.start(map_level), 300.0)
+
+func show_skills() -> void:
+	var b: Dictionary = main.build()
+	var box := _open("%s: attack and skills" % Data.HEROES[main.hero].name, "Tap a slot, then tap what goes in it. Any hero can use everything.")
+	var slots := _row(box)
+	var now: Array = [b.attack] + b.skills
+	for i in 4:
+		var d: Dictionary = Data.ATTACKS[now[i]] if i == 0 else Data.SKILLS[now[i]]
+		_card(slots, _icon(now[i]), d.name, "Attack" if i == 0 else "Skill %d" % i, Vector2(230, 150), i == slot, func():
+			slot = i
+			show_skills())
+	var info: Dictionary = Data.ATTACKS[now[0]] if slot == 0 else Data.SKILLS[now[slot]]
+	_label(box, info.text + ("" if slot == 0 else "  Recharge %.1f s." % info.cd), 22, Color("f2d9a0"))
+	var grid := GridContainer.new()
+	grid.columns = 5 if slot == 0 else 8
+	grid.size_flags_horizontal = SIZE_SHRINK_CENTER
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	box.add_child(grid)
+	var pool: Dictionary = Data.ATTACKS if slot == 0 else Data.SKILLS
+	for id in pool:
+		_card(grid, _icon(id), "", pool[id].name, Vector2(146, 116), id == now[slot], func():
+			main.equip(slot, id)
+			show_skills())
+	_button(_row(box), "Back", show_title, 260.0)
+
+func show_tree() -> void:
+	var box := _open("", "")
+	for c in box.get_children():
+		box.remove_child(c)
+		c.queue_free()
+	var row := _row(box)
+	var tree := TreeView.new()
+	tree.main = main
+	row.add_child(tree)
+	var side := VBoxContainer.new()
+	side.custom_minimum_size.x = 250
+	side.add_theme_constant_override("separation", 14)
+	row.add_child(side)
+	var points := _label(side, "", 26, Color("f2d9a0"))
+	var title := _label(side, "", 24, Color.WHITE)
+	var text := _label(side, "", 20, Color("c4c2bb"))
+	for l in [title, text]:
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text.custom_minimum_size.y = 170
+	var act := _button(side, "", func():
+		main.toggle_node(tree.picked)
+		tree.changed.emit()
+		tree.queue_redraw(), 250.0)
+	var refresh := func() -> void:
+		var id: String = tree.picked
+		var taken: Array = main.build().tree
+		points.text = "Points: %d" % main.points_left()
+		if id == "":
+			title.text = Data.HEROES[main.hero].name
+			text.text = "Tap a node to read it, tap again to take it. Refunds are free. You get points from every run."
+			act.visible = false
+			return
+		var n: Dictionary = tree.Tree.nodes[id]
+		var sector: int = Data.HEROES[main.hero].sector
+		title.text = n.name if n.name != "" else ("Start" if n.kind == "start" else "Passive")
+		text.text = n.text if n.kind != "start" else "Where a hero begins. The path does not pass through it."
+		act.visible = n.kind != "start"
+		act.text = "Refund" if id in taken else "Take"
+		act.disabled = not (tree.Tree.can_refund(taken, sector, id) if id in taken else main.points_left() > 0 and tree.Tree.can_take(taken, sector, id))
+	tree.changed.connect(refresh)
+	refresh.call()
+	_button(side, "Reset all", func():
+		main.build().tree.clear()
+		main.save()
+		show_tree(), 250.0)
+	_button(side, "Back", show_title, 250.0)
 
 func show_items() -> void:
 	var box := _open("Unique items", "Each boss kill drops one. Equip up to %d.  Equipped: %d" % [Data.MAX_EQUIPPED, main.equipped.size()])
@@ -204,7 +282,7 @@ func show_items() -> void:
 			c.modulate = Color(1, 1, 1, 0.55)
 	var row := _row(box)
 	_button(row, "Back", show_title, 260.0)
-	_label(box, "Models: KayKit by Kay Lousberg (CC0).  Icons: Lorc and Delapouite, game-icons.net (CC BY 3.0).", 16, Color("8f8d86"))
+	_label(box, "Models: KayKit by Kay Lousberg (CC0).  Icons: Lorc, Delapouite, Carl Olsen, Willdabeast, game-icons.net (CC BY 3.0).", 16, Color("8f8d86"))
 
 func show_choices() -> void:
 	var sim = main.sim
@@ -232,7 +310,9 @@ func show_end() -> void:
 	var sim = main.sim
 	var won: bool = sim.state == "won"
 	var box := _open("Gravekeeper defeated" if won else "You fell",
-		"Map level %d    Time %s    Kills %d    Level %d" % [sim.level_map, _clock(sim.time), sim.kills, sim.level])
+		"Map level %d    Time %s    Kills %d    Level %d    +%d XP" % [sim.level_map, _clock(sim.time), sim.kills, sim.level, main.gained])
+	if main.points_left() > 0:
+		_label(box, "Passive points to spend: %d" % main.points_left(), 24, Color("e8b54a"))
 	if won and main.dropped != "":
 		var u: Dictionary = Data.UNIQUES[main.dropped]
 		_card(_row(box), _icon(main.dropped), "New item: " + u.name, u.text, Vector2(460, 190), true, show_items)
@@ -286,7 +366,7 @@ func _draw() -> void:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.03, 0.03, 0.05, 0.75))
 		return
 	for i in SLOTS.size():
-		var id: String = sim.hero.skills[i]
+		var id: String = sim.skills[i]
 		var r: float = SLOTS[i].r
 		var c: Vector2 = size + SLOTS[i].at
 		var left: float = sim.cooldown[id]

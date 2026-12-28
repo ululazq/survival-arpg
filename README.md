@@ -5,8 +5,8 @@ Prototype of a horde survival game with ARPG heroes and boss duels, made with Go
 Survive 3 minutes, then fight the Gravekeeper. Beating him unlocks the next map level (1 to 10).
 
 - Left thumb: move. Attacks are automatic.
-- Right thumb: three skills that differ per hero. They aim themselves.
-- Heroes: Warden (sword), Ember Witch (fire and frost), Nightshot (crossbow), Ravager (axe).
+- Right thumb: the three skills you picked. They aim themselves.
+- Freedom: a hero is only a passive and a starting point. Any hero can use any of 5 attacks and 15 skills, and reach any node of one shared passive tree.
 - Each boss kill drops a unique item. Equip up to two.
 - On PC: WASD, Space, J, K, Esc.
 

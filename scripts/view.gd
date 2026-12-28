@@ -27,7 +27,7 @@ func _bake(shape: Callable, size := 64) -> ImageTexture:
 
 func show_sim(new_sim) -> void:
 	sim = new_sim
-	hero_tex = load(SPRITES % sim.hero_id)
+	hero_tex = load(SPRITES % ("%s_%s" % [sim.hero_id, sim.attack_id]))
 
 static func facing_row(v: Vector2) -> int:
 	return posmod(roundi(v.angle() / (TAU / 8.0)), 8)
@@ -132,6 +132,8 @@ func _enemy(e) -> void:
 		c = Color(2.2, 0.7, 0.4) if int(e.shoot * 16.0) % 2 == 0 else Color(1.4, 0.5, 0.3)
 	elif e.kind == sim.BOMBER:
 		c = Color(1.5, 0.62, 0.42)
+	elif e.burn_t > 0.0:
+		c = Color(1.35, 0.8, 0.6)
 	if e.flash > 0.0:
 		c = Color(1.7, 1.65, 1.6)
 	var to: Vector2 = sim.pos - e.pos
@@ -178,11 +180,19 @@ func _hero() -> void:
 		col = 12 + clampi(int(sim.attack_age / swing * 6.0), 0, 5)
 	elif sim.still_t > 0.05:
 		col = int(sim.time * 4.0) % 4
-	_sprite(hero_tex, 160, col, facing_row(look), sim.pos, 118.0, c)
+	_sprite(hero_tex, 128, col, facing_row(look), sim.pos, 118.0, c)
+	if sim.ward_t > 0.0:
+		_stamp("disc", sim.pos, 125.0 * sim.area(), Color(0.6, 0.9, 1.0, 0.12))
+		_stamp("ring", sim.pos, 125.0 * sim.area() * (0.9 + 0.1 * sin(sim.time * 9.0)), Color(0.75, 0.95, 1.0, 0.6))
+	if sim.blades_t > 0.0:
+		for p in sim.blade_spots():
+			var out: Vector2 = (p - sim.pos).normalized().orthogonal() * 30.0
+			draw_line(p - out, p + out, Color(0.75, 0.8, 1.0, 0.9), 7.0)
+			draw_line(p - out, p + out, Color.WHITE, 2.5)
 	if sim.cyclone_t > 0.0:
 		for i in 3:
 			var a: float = sim.time * 14.0 + TAU * i / 3.0
-			draw_arc(sim.pos, sim.reach() * 0.9, a, a + 1.3, 14, Color(1.0, 0.85, 0.5, 0.55), 7.0)
+			draw_arc(sim.pos, 135.0 * sim.area() * 0.9, a, a + 1.3, 14, Color(1.0, 0.85, 0.5, 0.55), 7.0)
 
 func _effect(f) -> void:
 	var k: float = f.t / f.life
@@ -200,6 +210,9 @@ func _effect(f) -> void:
 		"frost":
 			_stamp("disc", f.pos, f.r * (0.5 + 0.5 * k), Color(0.6, 0.9, 1.0, 0.45 * fade))
 			_stamp("ring", f.pos, f.r * (0.5 + 0.5 * k), Color(0.9, 1.0, 1.0, fade))
+		"arc":
+			var mid: Vector2 = (f.from + f.pos) * 0.5 + (f.pos - f.from).orthogonal() * 0.18
+			draw_polyline([f.from, mid, f.pos], Color(0.7, 0.85, 1.0, fade), 5.0)
 		"zap":
 			var top: Vector2 = f.pos + Vector2(18, -170)
 			var mid: Vector2 = f.pos + Vector2(-14, -80)

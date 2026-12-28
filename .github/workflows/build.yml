@@ -73,7 +73,7 @@ jobs:
           bash tools/get_assets.sh /tmp/models
           timeout 600 xvfb-run -a -s "-screen 0 640x480x24" godot --path . --rendering-driver opengl3 --audio-driver Dummy --disable-vsync --resolution 64x64 -s tools/render_sprites.gd -- /tmp/models 2>&1 | tee render.log
           ! grep -E "SCRIPT ERROR|Parse Error|RENDER FAILED" render.log
-          test "$(ls assets/sprites/*.png | wc -l)" = 8
+          test "$(ls assets/sprites/*.png | wc -l)" = 34
 
       - name: Import project
         run: godot --headless --path . --import 2>&1 | tee import.log
@@ -81,7 +81,7 @@ jobs:
       - name: Bot plays the game
         run: |
           pids=()
-          for h in knight mage ranger berserker; do
+          for h in reaver dancer monk sniper sage oath; do
             timeout 240 godot --headless --path . -s tests/smoke.gd -- $h > smoke-$h.log 2>&1 & pids+=($!)
           done
           bad=0; for p in "${pids[@]}"; do wait $p || bad=1; done

@@ -6,11 +6,22 @@ extends SceneTree
 const TILT := 50.0
 const AIM := 0.8
 
+# hero: [model, parts to hide]. Every hero is rendered with every weapon, since builds are free.
 const HEROES := {
-	"knight": {"file": "Knight", "keep": ["1H_Sword", "Badge_Shield"], "attack": "1H_Melee_Attack_Slice_Horizontal"},
-	"mage": {"file": "Mage", "keep": ["2H_Staff"], "attack": "Spellcast_Shoot"},
-	"ranger": {"file": "Rogue_Hooded", "keep": ["2H_Crossbow"], "attack": "2H_Ranged_Shoot"},
-	"berserker": {"file": "Barbarian", "keep": ["2H_Axe"], "attack": "2H_Melee_Attack_Spin"},
+	"reaver": ["Barbarian", []],
+	"dancer": ["Rogue", ["Rogue_Cape"]],
+	"monk": ["Barbarian", ["Barbarian_Hat", "Barbarian_Cape"]],
+	"sniper": ["Rogue_Hooded", []],
+	"sage": ["Mage", []],
+	"oath": ["Knight", []],
+}
+# attack: [model holding the weapon, weapon, attack animation]
+const WEAPONS := {
+	"sword": ["Knight", "1H_Sword", "1H_Melee_Attack_Slice_Horizontal"],
+	"axe": ["Barbarian", "2H_Axe", "2H_Melee_Attack_Spin"],
+	"fists": ["", "", "Unarmed_Melee_Attack_Punch_A"],
+	"bow": ["Rogue_Hooded", "2H_Crossbow", "2H_Ranged_Shoot"],
+	"fire": ["Mage", "2H_Staff", "Spellcast_Shoot"],
 }
 const GEAR := ["1H_Axe", "2H_Axe", "1H_Axe_Offhand", "Barbarian_Round_Shield", "Mug", "1H_Sword", "2H_Sword",
 	"1H_Sword_Offhand", "Badge_Shield", "Rectangle_Shield", "Round_Shield", "Spike_Shield", "Spellbook",
@@ -56,13 +67,14 @@ func _initialize() -> void:
 func _run() -> void:
 	_tilted(3.8)
 	for id in HEROES:
-		var h: Dictionary = HEROES[id]
-		var node := _model(h.file + ".glb")
-		for m in node.find_children("*", "MeshInstance3D", true, false):
-			if String(m.name) in GEAR:
-				m.visible = String(m.name) in h.keep
-		var img := await _sheet(node, 160, [["Idle", 4, 0.0, 1.0], ["Running_A", 8, 0.0, 1.0], [h.attack, 6, 0.1, 0.8]])
-		_save(img, id)
+		for w in WEAPONS:
+			var node := _model(HEROES[id][0] + ".glb")
+			for part in node.find_children("*", "MeshInstance3D", true, false):
+				if String(part.name) in GEAR or String(part.name) in HEROES[id][1]:
+					part.visible = false
+			if WEAPONS[w][0] != "":
+				_arm(node, WEAPONS[w][0] + ".glb", WEAPONS[w][1])
+			_save(await _sheet(node, 128, [["Idle", 4, 0.0, 1.0], ["Running_A", 8, 0.0, 1.0], [WEAPONS[w][2], 6, 0.1, 0.8]]), "%s_%s" % [id, w])
 	var atlas := Image.create(14 * 96, 32 * 96, false, Image.FORMAT_RGBA8)
 	for i in MONSTERS.size():
 		var m: Array = MONSTERS[i]

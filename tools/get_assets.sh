@@ -8,7 +8,7 @@ ske=$raw/KayKit-Character-Pack-Skeletons-1.0/15b62b9bad122f72926c10fb14d622c7381
 dun=KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0
 hal=KayKit-Game-Assets/KayKit-Halloween-Bits-1.0
 get() { curl -fsSL --retry 3 -o "$2" "$1"; }
-for n in Barbarian Knight Mage Rogue_Hooded; do get "$adv/$n.glb" "$n.glb"; done
+for n in Barbarian Knight Mage Rogue Rogue_Hooded; do get "$adv/$n.glb" "$n.glb"; done
 for n in Mage Minion Rogue Warrior; do get "$ske/Skeleton_$n.glb" "Skeleton_$n.glb"; done
 clone() { git init -q "$2"; git -C "$2" fetch -q --depth 1 "https://github.com/$1" "$3"; git -C "$2" checkout -q FETCH_HEAD; }
 clone $dun dungeon b0ca9bd96a8072ab36a3a5464f00ed1e06a16d07

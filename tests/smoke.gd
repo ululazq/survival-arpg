@@ -2,6 +2,7 @@ extends SceneTree
 ## Bot runs for one hero: godot --headless --path . -s tests/smoke.gd -- <hero>
 
 const Data = preload("res://scripts/data.gd")
+const Tree = preload("res://scripts/tree.gd")
 const Sim = preload("res://scripts/sim.gd")
 const Bot = preload("res://tests/bot.gd")
 
@@ -10,11 +11,27 @@ func _init() -> void:
 	var items: Array = Data.UNIQUES.keys()
 	var bosses := 0
 	var fails := 0
+	var dice := RandomNumberGenerator.new()
+	dice.seed = hash(hero)
 	for map_level in [1, 3]:
-		for s in range(1, 9):
-			# Odd seeds play bare, even seeds walk through every unique in pairs.
-			var gear: Array = [] if s % 2 == 1 else [items[s - 2], items[s - 1]]
-			var sim = Sim.new(map_level, s, hero, gear)
+		for s in range(1, 7):
+			# Odd seeds play the default build, even seeds a random one with two uniques.
+			var free: bool = s % 2 == 0
+			var gear: Array = [items[dice.randi() % 4], items[4 + dice.randi() % 4]] if free else []
+			var h: Dictionary = Data.HEROES[hero]
+			var b := {"attack": h.attack, "skills": h.skills.duplicate(), "tree": []}
+			if free:
+				b.attack = Data.ATTACKS.keys()[dice.randi() % 5]
+				var pool: Array = Data.SKILLS.keys()
+				b.skills = []
+				for i in 3:
+					b.skills.append(pool.pop_at(dice.randi() % pool.size()))
+			while b.tree.size() < (3 if map_level == 1 else 12):
+				var open: Array = Tree.nodes.keys().filter(func(id): return Tree.can_take(b.tree, h.sector, id))
+				b.tree.append(open[dice.randi() % open.size()])
+			if not Tree.valid(b.tree, h.sector):
+				printerr("SCRIPT ERROR: broken tree ", b.tree)
+			var sim = Sim.new(map_level, s, hero, b, gear)
 			var most := 0
 			var slow := 0
 			var steps := 0
@@ -26,8 +43,8 @@ func _init() -> void:
 				steps += 1
 			bosses += int(sim.boss != null)
 			fails += int(not sim.state in ["won", "dead"])
-			print("%-9s map %d %-18s %-4s t=%.0f hp=%.0f lv=%d kills=%d boss=%.0f%% peak=%d slowest=%.1fms" % [
-				hero, map_level, "+".join(gear), sim.state, sim.time, sim.hp, sim.level, sim.kills,
+			print("%-9s map %d %s %-4s t=%.0f hp=%.0f lv=%d kills=%d boss=%.0f%% peak=%d slowest=%.1fms" % [
+				hero, map_level, ("free " if free else "base ") + b.attack + " " + "+".join(b.skills) + " " + "+".join(gear) + " " + "".join(Tree.keystones(b.tree)), sim.state, sim.time, sim.hp, sim.level, sim.kills,
 				100.0 * sim.boss.hp / sim.boss.max_hp if sim.boss else -1.0, most, slow / 1000.0])
 	print("SMOKE " + hero + " reached_boss=%d unfinished=%d" % [bosses, fails])
 	quit(0 if bosses > 0 and fails == 0 else 1)
