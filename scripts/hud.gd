@@ -4,12 +4,15 @@ extends Control
 const Data = preload("res://scripts/data.gd")
 const Look = preload("res://scripts/look.gd")
 const TreeView = preload("res://scripts/tree_view.gd")
+const RunHud = preload("res://scripts/run_hud.gd")
+## Buttons during a run: movement, second skill.
 const SLOTS := [
-	{"key": KEY_SPACE, "at": Vector2(-120, -120), "r": 66.0},
-	{"key": KEY_J, "at": Vector2(-275, -95), "r": 56.0},
-	{"key": KEY_K, "at": Vector2(-105, -275), "r": 56.0},
+	{"key": KEY_SPACE, "at": Vector2(-135, -140), "r": 74.0},
+	{"key": KEY_J, "at": Vector2(-315, -115), "r": 60.0},
 ]
-const SLOT_NAMES := ["Attack", "Skill 1", "Skill 2", "Skill 3", "Passive 1", "Passive 2"]
+## Build slots, numbered as in main.gd.
+const SLOT_NAMES := ["Main", "Support", "Support", "Support", "Support", "Movement", "Second", "Passive", "Passive"]
+const NEEDS := {"proj": "a projectile skill", "area": "an area skill", "melee": "a melee skill", "minion": "a minion skill", "use": "a skill that is used in single casts"}
 const STICK := 85.0
 
 var main
@@ -23,17 +26,17 @@ var map_level := 0
 var slot := 0
 var icons := {}
 var portraits: Texture2D = load("res://assets/sprites/portraits.png")
-var ready_flash := [0.0, 0.0, 0.0]
+var run_hud: Control
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_IGNORE
+	run_hud = RunHud.new()
+	run_hud.hud = self
+	run_hud.main = main
+	add_child(run_hud)
 
-func _process(dt: float) -> void:
-	if main.sim:
-		for i in 3:
-			var left: float = main.sim.cooldown[main.sim.skills[i]]
-			ready_flash[i] = 0.35 if left > 0.0 else maxf(0.0, ready_flash[i] - dt)
+func _process(_dt: float) -> void:
 	queue_redraw()
 
 # --- input -------------------------------------------------------------------
@@ -43,6 +46,7 @@ func playing() -> bool:
 
 func begin() -> void:
 	_close()
+	run_hud.begin()
 
 func move_vector() -> Vector2:
 	var k := Vector2(
@@ -190,6 +194,29 @@ func _line(parent: Node, art: String, head: String, sub: String, box: Vector2, c
 		_label(t, sub, 19, Look.ASH).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return b
 
+## Button with an icon above a short name.
+func _tile(parent: Node, art: String, text: String, box: Vector2, chosen: bool, action: Callable, tint := Look.BONE) -> Button:
+	var b := _button(parent, "", action, box, false, chosen)
+	var c := _col(b, 2)
+	c.set_anchors_and_offsets_preset(PRESET_FULL_RECT, PRESET_MODE_MINSIZE, 7)
+	_picture(c, _icon(art), Vector2(38, 38), Look.CANDLE if chosen else tint).size_flags_vertical = SIZE_EXPAND_FILL
+	var l := _label(c, text, 18, Look.BONE if tint == Look.BONE else Look.ASH)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	return b
+
+## One slot of the build. A support that does nothing with the main skill is dimmed.
+func _slot_tile(parent: Node, i: int, box: Vector2, chosen: bool) -> Button:
+	var id := _equipped_in(i)
+	var b := _tile(parent, id, _pool(i)[id].name, box, chosen, func():
+		slot = i
+		show_skills(), Look.BONE if _fits(i, id) else Look.SEAM)
+	b.size_flags_horizontal = SIZE_EXPAND_FILL
+	return b
+
+func _fits(i: int, id: String) -> bool:
+	return i < 1 or i > 4 or Data.works(id, main.build().main, main.build().supports)
+
 func _heading(parent: Node, text: String, leave: Callable) -> HBoxContainer:
 	var r := _row(parent, 20)
 	_button(r, "Back", leave, Vector2(130, 66))
@@ -199,15 +226,27 @@ func _heading(parent: Node, text: String, leave: Callable) -> HBoxContainer:
 func _portrait(id: String) -> AtlasTexture:
 	var a := AtlasTexture.new()
 	a.atlas = portraits
-	a.region = Rect2(Data.ATTACKS.keys().find(main.builds[id].attack) * 256, Data.HEROES.keys().find(id) * 256, 256, 256)
+	# Heroes who use a spell as their main skill keep their own weapon in hand.
+	var held: String = main.builds[id].main if Data.ATTACKS.has(main.builds[id].main) else Data.HEROES[id].weapon
+	a.region = Rect2(Data.ATTACKS.keys().find(held) * 256, Data.HEROES.keys().find(id) * 256, 256, 256)
 	return a
 
 func _equipped_in(i: int) -> String:
 	var b: Dictionary = main.build()
-	return b.attack if i == 0 else (b.skills[i - 1] if i < 4 else b.passives[i - 4])
+	match i:
+		0: return b.main
+		5: return b.move
+		6: return b.second
+		7, 8: return b.passives[i - 7]
+	return b.supports[i - 1]
 
 func _pool(i: int) -> Dictionary:
-	return Data.ATTACKS if i == 0 else (Data.SKILLS if i < 4 else Data.PASSIVES)
+	match i:
+		0: return Data.mains()
+		5: return Data.moves()
+		6: return Data.seconds(main.build().main)
+		7, 8: return Data.PASSIVES
+	return Data.SUPPORTS
 
 # --- menus -------------------------------------------------------------------
 
@@ -238,22 +277,19 @@ func show_title() -> void:
 	var right := _col(sides, 9)
 	right.custom_minimum_size.x = 440
 	right.alignment = BoxContainer.ALIGNMENT_CENTER
-	for pair in [[0, 4], [1, 5], [2, 3]]:
-		var r := _row(right, 9)
-		for i in pair:
-			var id := _equipped_in(i)
-			var b := _line(r, id, _pool(i)[id].name, "", Vector2(0, 68), false, func():
-				slot = i
-				show_skills())
-			b.size_flags_horizontal = SIZE_EXPAND_FILL
+	var first: Dictionary = Data.main_info(main.build().main)
+	_line(right, main.build().main, first.name, "Main skill, works by itself", Vector2(440, 88), true, func():
+		slot = 0
+		show_skills())
+	for group in [[1, 2, 3, 4], [5, 6, 7, 8]]:
+		var r := _row(right, 8)
+		for i in group:
+			_slot_tile(r, i, Vector2(104, 100), false)
 	var more := _row(right, 9)
 	var points: int = main.points_left()
 	_button(more, "Tree, %d to spend" % points if points > 0 else "Tree", show_tree, Vector2(214, 68), false, points > 0, "open").size_flags_horizontal = SIZE_EXPAND_FILL
 	_button(more, "Items", show_items, Vector2(105, 68), false, false, "open")
 	_button(more, "Settings", show_settings, Vector2(105, 68), false, false, "open")
-	var gap := Control.new()
-	gap.custom_minimum_size.y = 14
-	right.add_child(gap)
 	var maps := _row(right, 9)
 	var shown: Array = []
 	var change := func(by: int) -> void:
@@ -271,41 +307,42 @@ func show_title() -> void:
 	_button(right, "Enter the graveyard", func(): main.start(map_level), Vector2(0, 88), true, false, "bell").grab_focus()
 
 func show_skills() -> void:
-	var page := _col(_open(show_title), 16)
-	_heading(page, "Skills of the %s" % Data.HEROES[main.hero].name, show_title)
-	var body := _row(page, 32)
-	body.size_flags_vertical = SIZE_EXPAND_FILL
-	var list := _col(body, 8)
-	list.custom_minimum_size.x = 290
-	for i in 6:
-		var id := _equipped_in(i)
-		_line(list, id, _pool(i)[id].name, SLOT_NAMES[i], Vector2(290, 84), i == slot, func():
-			slot = i
-			show_skills())
-	var side := _col(body, 14)
-	side.size_flags_horizontal = SIZE_EXPAND_FILL
+	var page := _col(_open(show_title), 12)
+	# The whole build stays in view on top, in the order it works: main skill, its supports, then the rest.
+	var top := _row(page, 8)
+	_button(top, "Back", show_title, Vector2(110, 104))
+	for i in 9:
+		var part := _slot_tile(top, i, Vector2(104, 104), i == slot)
+		part.tooltip_text = SLOT_NAMES[i]
+		if i in [0, 4, 6]:
+			var gap := Control.new()
+			gap.custom_minimum_size.x = 6
+			top.add_child(gap)
+	var pool := _pool(slot)
 	var now := _equipped_in(slot)
-	var info: Dictionary = _pool(slot)[now]
-	_label(side, info.name, 34, Look.CANDLE, Look.title)
-	var recharge := " Recharges in %s seconds." % String.num(info.cd, 1) if info.has("cd") else ""
-	_wrap(_label(side, info.text + recharge, 23), 780).custom_minimum_size.y = 62
+	var info: Dictionary = pool[now]
+	var heading := _row(page, 16)
+	_label(heading, info.name, 36, Look.CANDLE, Look.title)
+	var role := _label(heading, SLOT_NAMES[slot] + " skill" if slot in [0, 5, 6, 7, 8] else "Support for %s" % Data.main_info(main.build().main).name, 21, Look.ASH)
+	role.size_flags_vertical = SIZE_SHRINK_CENTER
+	var text: String = info.text
+	if info.has("cd"):
+		text += " Recharges in %s seconds." % String.num(info.cd, 1)
+	if not _fits(slot, now):
+		text += " Does nothing now: it needs %s." % NEEDS[info.need]
+	_wrap(_label(page, text, 23, Look.BONE if _fits(slot, now) else Color("ff9d85")), 1000).custom_minimum_size.y = 34
 	var grid := GridContainer.new()
-	grid.columns = 5 if slot == 0 or slot > 3 else 6
+	grid.columns = 9
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 8)
-	side.add_child(grid)
-	var pool := _pool(slot)
-	var wide := 154.0 if grid.columns == 5 else 128.0
-	for id in pool:
-		var b := _button(grid, "", func():
+	page.add_child(grid)
+	# Supports that fit the main skill come first.
+	var ids: Array = pool.keys().filter(func(id): return _fits(slot, id)) + pool.keys().filter(func(id): return not _fits(slot, id))
+	for id in ids:
+		var b := _tile(grid, id, pool[id].name, Vector2(122, 122), id == now, func():
 			main.equip(slot, id)
-			show_skills(), Vector2(wide, 128), false, id == now)
-		var c := _col(b, 2)
-		c.set_anchors_and_offsets_preset(PRESET_FULL_RECT, PRESET_MODE_MINSIZE, 8)
-		_picture(c, _icon(id), Vector2(50, 50), Look.CANDLE if id == now else Look.BONE).size_flags_vertical = SIZE_EXPAND_FILL
-		var name_label := _label(c, pool[id].name, 19)
-		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			show_skills(), Look.BONE if _fits(slot, id) else Look.SEAM)
+		b.size_flags_horizontal = SIZE_EXPAND_FILL
 		if id == now:
 			b.grab_focus()
 
@@ -364,21 +401,26 @@ func show_settings() -> void:
 		main.save()
 		show_settings(), Vector2(130, 66), false, main.calm)
 	_label(r, "No screen shake, flicker or damage numbers.", 23, Look.ASH)
-	_wrap(_label(page, "Models: KayKit by Kay Lousberg (CC0). Impact and RPG sounds: Kenney (CC0). Icons from game-icons.net by Lorc, Delapouite, Carl Olsen, Willdabeast and Skoll (CC BY 3.0). Fonts: Grenze and Grenze Gotisch (OFL). Made with Godot Engine.", 19, Look.ASH), 900)
+	_wrap(_label(page, "Models: KayKit by Kay Lousberg (CC0). Impact and RPG sounds: Kenney (CC0). Icons from game-icons.net by Lorc, Delapouite, Carl Olsen, Willdabeast, Sbed and Skoll (CC BY 3.0). Fonts: Grenze and Grenze Gotisch (OFL). Made with Godot Engine.", 19, Look.ASH), 900)
 
 func show_tree() -> void:
 	var row := _row(_open(show_title), 16)
 	var tree := TreeView.new()
 	tree.main = main
+	tree.hud = self
 	tree.size_flags_horizontal = SIZE_EXPAND_FILL
 	row.add_child(tree)
 	var side := _col(row, 12)
-	side.custom_minimum_size.x = 250
+	side.custom_minimum_size.x = 280
 	_button(side, "Back", show_title, Vector2(250, 66))
 	var points := _label(side, "", 28, Look.CANDLE, Look.strong)
 	var head := _wrap(_label(side, "", 34, Look.BONE, Look.title), 250)
 	var text := _wrap(_label(side, "", 22), 250)
 	text.size_flags_vertical = SIZE_EXPAND_FILL
+	var lens := _row(side, 8)
+	_button(lens, "-", func(): tree.set_zoom(tree.zoom / 1.25), Vector2(78, 88))
+	_button(lens, "+", func(): tree.set_zoom(tree.zoom * 1.25), Vector2(78, 88))
+	_button(lens, "All", tree.show_all, Vector2(78, 88))
 	var act := _button(side, "", func():
 		main.toggle_node(tree.picked)
 		tree.changed.emit()
@@ -390,7 +432,7 @@ func show_tree() -> void:
 		act.visible = id != "" and tree.Passives.nodes[id].kind != "start"
 		if id == "":
 			head.text = Data.HEROES[main.hero].name
-			text.text = "Tap a stone to read it. Tap it again to take it. Points come from every run, and refunds are free."
+			text.text = "Tap a stone to read it, tap it again to take it. Drag to move, pinch to zoom. Refunds are free."
 			return
 		var n: Dictionary = tree.Passives.nodes[id]
 		var sector: int = Data.HEROES[main.hero].sector
@@ -482,64 +524,9 @@ func pause() -> void:
 func _clock(t: float) -> String:
 	return "%d:%02d" % [int(t) / 60, int(t) % 60]
 
-# --- in-run display ----------------------------------------------------------
-
-func _text(at: Vector2, s: String, px: int, color := Look.BONE, width := 200.0, font: Font = Look.strong) -> void:
-	var from := at - Vector2(width * 0.5, 0)
-	draw_string_outline(font, from, s, HORIZONTAL_ALIGNMENT_CENTER, width, px, 6, Color(0.03, 0.03, 0.05, 0.9))
-	draw_string(font, from, s, HORIZONTAL_ALIGNMENT_CENTER, width, px, color)
-
-func _bar(r: Rect2, k: float, c: Color) -> void:
-	draw_rect(Rect2(r.position - Vector2(3, 3), r.size + Vector2(6, 9)), Look.EDGE)
-	draw_rect(r, Look.STONE)
-	draw_rect(Rect2(r.position, Vector2(r.size.x * clampf(k, 0, 1), r.size.y)), c)
-	draw_rect(Rect2(r.position, Vector2(r.size.x * clampf(k, 0, 1), 3)), c.lightened(0.25))
-
 func _draw() -> void:
-	var sim = main.sim
-	if sim == null:
+	if main.sim == null:
 		_backdrop()
-		return
-	main.view.draw_dark(self, size)
-	_bar(Rect2(28, 24, 300, 26), sim.hp / sim.max_hp, Look.BLOOD)
-	_text(Vector2(178, 45), "%d / %d" % [ceili(sim.hp), sim.max_hp], 22)
-	_bar(Rect2(28, 64, 300, 8), float(sim.xp) / sim.xp_need(), Color("6fb7cf"))
-	_text(Vector2(372, 76), "Lv %d" % sim.level, 24, Look.BONE, 80)
-	for i in 2:
-		var id: String = sim.passives[i]
-		var waiting: bool = id == "stone" and sim.stone_next > 0.0
-		draw_texture_rect(_icon(id), Rect2(28 + i * 42, 86, 34, 34), false, Color(1, 1, 1, 0.3) if waiting else Look.BONE)
-	if sim.boss:
-		_text(Vector2(size.x * 0.5, 42), "The Gravekeeper", 34, Look.BONE, 400, Look.title)
-		_bar(Rect2(size.x * 0.5 - 220, 56, 440, 18), sim.boss.hp / sim.boss.max_hp, Look.BLOOD)
-	else:
-		_text(Vector2(size.x * 0.5, 50), _clock(maxf(0, sim.BOSS_TIME - sim.time)), 40, Look.BONE, 200, Look.title)
-	_text(Vector2(size.x - 130, 46), "%d fps" % Engine.get_frames_per_second(), 18, Look.ASH, 90, Look.body)
-	draw_rect(Rect2(size.x - 62, 26, 9, 32), Look.BONE)
-	draw_rect(Rect2(size.x - 44, 26, 9, 32), Look.BONE)
-	if panel:
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0.04, 0.04, 0.06, 0.84))
-		return
-	for i in SLOTS.size():
-		var id: String = sim.skills[i]
-		var r: float = SLOTS[i].r
-		var c: Vector2 = size + SLOTS[i].at
-		var left: float = sim.cooldown[id]
-		var ready := left <= 0.0
-		draw_circle(c + Vector2(0, 5), r, Look.EDGE)
-		draw_circle(c, r, Color(0.137, 0.145, 0.176, 0.92))
-		var half := r * 0.6
-		draw_texture_rect(_icon(id), Rect2(c - Vector2(half, half), Vector2(half, half) * 2.0), false, Look.BONE if ready else Color(1, 1, 1, 0.16))
-		if ready:
-			draw_arc(c, r - 3, 0, TAU, 40, Look.CANDLE, 5.0)
-			if ready_flash[i] > 0.0:
-				draw_arc(c, r + 14.0 * (1.0 - ready_flash[i] / 0.35), 0, TAU, 40, Color(Look.CANDLE, ready_flash[i] / 0.35), 3.0)
-		else:
-			draw_arc(c, r - 3, -PI / 2, -PI / 2 + TAU * (1.0 - left / sim.max_cooldown(id)), 32, Look.ASH, 5.0)
-			_text(c + Vector2(0, 10), "%.1f" % left, 30, Look.BONE, r * 2)
-	if stick_id != -1:
-		draw_circle(stick_from, STICK, Color(Look.BONE, 0.1))
-		draw_circle(stick_from + stick * STICK, 34, Color(Look.BONE, 0.35))
 
 ## Graveyard ground behind the menus, with candlelight where the chosen hero stands.
 func _backdrop() -> void:

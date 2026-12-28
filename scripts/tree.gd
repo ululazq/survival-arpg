@@ -5,18 +5,24 @@ extends RefCounted
 ## Node ids are "<sector><slot>", for example "3n". Slot s is a hero start and is always owned.
 
 const LABELS := {
-	"dmg": "damage", "attack": "attack damage", "skill": "skill damage", "phys": "physical damage", "fire": "fire damage",
-	"cold": "cold damage", "light": "lightning damage", "aspd": "attack speed", "range": "attack range",
+	"dmg": "damage", "attack": "weapon damage", "skill": "spell damage", "phys": "physical damage", "fire": "fire damage",
+	"cold": "cold damage", "light": "lightning damage", "aspd": "main skill speed", "range": "main skill range",
 	"area": "area of effect", "hp": "max HP", "speed": "move speed", "cdr": "skill recharge speed", "crit": "critical chance",
 	"critm": "critical damage", "armor": "less damage taken", "minion": "minion damage", "minion_life": "minion duration",
+	"projspeed": "projectile speed", "trigger": "damage of triggered skills", "burn": "burning and poison damage", "ignite": "chance to burn on hit",
+	"shock": "chance to shock on hit", "frost": "chance to freeze on hit", "bossdmg": "damage to bosses", "dodge": "chance to dodge a hit",
+	"pickup": "pickup range", "movecd": "movement skill recharge speed", "close": "damage to enemies near you", "dur": "skill duration", "xp": "experience",
 }
+
+const ICONS := {"area": "wider", "crit": "crits", "critm": "critd", "minion": "skeletons", "minion_life": "m_life", "minions": "swarm", "extra": "multi",
+	"projspeed": "faster", "ignite": "ignite", "shock": "shock", "frost": "frost", "freeze": "nova", "leech": "leech", "pierce": "pierce", "bossdmg": "m_boss", "dodge": "roll"}
 
 const SECTORS := [
 	{"a": {"phys": 0.12}, "b": {"hp": 0.08}, "c": {"attack": 0.12}, "d": {"hp": 0.1}, "e": {"phys": 0.14},
 		"n": ["Blood Harvest", {"killheal": 0.3, "phys": 0.15}], "k": ["pact", "Crimson Pact", "Skills recharge 65% faster, but each use costs 7% of max HP."],
 		"g": {"attack": 0.08, "hp": 0.04}, "h": ["Reaver", {"attack": 0.2, "aspd": 0.06}]},
 	{"a": {"aspd": 0.06}, "b": {"attack": 0.12}, "c": {"crit": 0.04}, "d": {"crit": 0.05}, "e": {"aspd": 0.07},
-		"n": ["Duelist", {"critm": 0.5, "crit": 0.04}], "k": ["echoblade", "Echo Blade", "Special attacks come every 3rd hit, but normal attacks deal 20% less."],
+		"n": ["Duelist", {"critm": 0.5, "crit": 0.04}], "k": ["echoblade", "Echo Blade", "The strong use comes every 3rd time, but normal uses deal 20% less."],
 		"g": {"aspd": 0.04, "crit": 0.02}, "h": ["Precision", {"crit": 0.08, "speed": 0.04}]},
 	{"a": {"speed": 0.04}, "b": {"aspd": 0.07}, "c": {"dmg": 0.08}, "d": {"speed": 0.05}, "e": {"aspd": 0.08},
 		"n": ["Flow", {"aspd": 0.12, "speed": 0.06}], "k": ["momentum", "Momentum", "Moving builds up to 60% more damage. Standing still deals 15% less."],
@@ -25,11 +31,33 @@ const SECTORS := [
 		"n": ["Volley", {"extra": 1.0}], "k": ["overcharge", "Overcharge", "Lightning bonuses apply to all damage, and hits arc to one nearby enemy for 35%."],
 		"g": {"range": 0.05, "dmg": 0.05}, "h": ["Prism", {"fire": 0.18, "cold": 0.18, "light": 0.18}]},
 	{"a": {"skill": 0.12}, "b": {"cdr": 0.07}, "c": {"fire": 0.14}, "d": {"skill": 0.14}, "e": {"fire": 0.16},
-		"n": ["Arcane Mind", {"cdr": 0.12, "area": 0.1}], "k": ["spellbound", "Spellbound", "Skills deal 50% more damage, attacks deal 50% less."],
+		"n": ["Arcane Mind", {"cdr": 0.12, "area": 0.1}], "k": ["spellbound", "Spellbound", "Spells deal 50% more damage, weapons deal 50% less."],
 		"g": {"skill": 0.08, "cdr": 0.03}, "h": ["Frostbrand", {"cold": 0.25, "freeze": 1.0}]},
 	{"a": {"hp": 0.08}, "b": {"cold": 0.14}, "c": {"armor": 0.04}, "d": {"area": 0.08}, "e": {"armor": 0.05},
 		"n": ["Sanctuary", {"regen": 1.5, "hp": 0.06}], "k": ["unbroken", "Unbroken", "Deal 1% more damage for every 4 max HP, but move 15% slower."],
 		"g": {"hp": 0.05, "area": 0.04}, "h": ["Colossus", {"hp": 0.15, "area": 0.1}]},
+]
+
+## Outer stones of each sector: w is a wheel beside the trunk with wn in its middle, o leads past the first keystone to on and q.
+const OUTER := [
+	{"w": [{"attack": 0.1}, {"hp": 0.06}, {"phys": 0.12}, {"close": 0.12}], "wn": ["Executioner", {"close": 0.25, "phys": 0.15}],
+		"o": [{"hp": 0.08}, {"phys": 0.14}, {"close": 0.12}, {"leech": 0.1}], "on": ["Blood Drinker", {"leech": 0.3, "hp": 0.06}],
+		"q": ["frenzied", "Blood Rage", "Deal 45% more damage below half HP, 10% less above it."]},
+	{"w": [{"crit": 0.03}, {"bossdmg": 0.1}, {"aspd": 0.05}, {"critm": 0.15}], "wn": ["Giant Slayer", {"bossdmg": 0.25, "crit": 0.03}],
+		"o": [{"crit": 0.04}, {"critm": 0.2}, {"aspd": 0.06}, {"trigger": 0.15}], "on": ["Deep Cuts", {"critm": 0.4, "burn": 0.2}],
+		"q": ["assassin", "Assassin", "Critical hits deal 60% more damage, other hits deal 25% less."]},
+	{"w": [{"speed": 0.03}, {"pickup": 0.25}, {"movecd": 0.1}, {"dodge": 0.03}], "wn": ["Grave Robber", {"pickup": 0.5, "xp": 0.12}],
+		"o": [{"dodge": 0.03}, {"movecd": 0.12}, {"speed": 0.03}, {"aspd": 0.07}], "on": ["Smoke Step", {"dodge": 0.08, "movecd": 0.15}],
+		"q": ["evade", "Ghost Form", "Dodge 30% of all hits, but max HP is 25% lower."]},
+	{"w": [{"proj": 0.12}, {"projspeed": 0.12}, {"shock": 0.05}, {"light": 0.12}], "wn": ["Arc Quiver", {"pierce": 1.0, "projspeed": 0.15}],
+		"o": [{"projspeed": 0.15}, {"proj": 0.14}, {"shock": 0.06}, {"range": 0.1}], "on": ["Storm Caller", {"shock": 0.12, "light": 0.2}],
+		"q": ["farshot", "Far Shot", "Hits deal up to 60% more damage to distant enemies, 20% less to near ones."]},
+	{"w": [{"trigger": 0.15}, {"cdr": 0.05}, {"burn": 0.18}, {"ignite": 0.06}], "wn": ["Spark Mind", {"trigger": 0.3, "cdr": 0.06}],
+		"o": [{"burn": 0.18}, {"skill": 0.12}, {"ignite": 0.08}, {"trigger": 0.15}], "on": ["Pyre", {"ignite": 0.2, "burn": 0.3}],
+		"q": ["reaction", "Chain Reaction", "Triggers recharge twice as fast, but you cannot press your second skill."]},
+	{"w": [{"area": 0.06}, {"dur": 0.1}, {"frost": 0.03}, {"cold": 0.12}], "wn": ["Long Winter", {"frost": 0.06, "dur": 0.2}],
+		"o": [{"armor": 0.03}, {"hp": 0.08}, {"dur": 0.12}, {"frost": 0.03}], "on": ["Iron Vow", {"armor": 0.07, "regen": 1.5}],
+		"q": ["ironwill", "Iron Will", "Take 30% less damage, but you never land critical hits."]},
 ]
 
 const RING := [["", {"minion": 0.15}], ["Bone Legion", {"minions": 1.0}], ["", {"minion": 0.15}],
@@ -37,7 +65,10 @@ const RING := [["", {"minion": 0.15}], ["Bone Legion", {"minions": 1.0}], ["", {
 
 # slot: [distance from the centre, angle offset in degrees]
 const SLOTS := {"s": [130, 0], "a": [215, 0], "b": [292, -15], "c": [292, 15], "n": [365, 0], "d": [440, -11], "e": [440, 11],
-	"k": [515, 0], "g": [215, 30], "h": [375, 30], "m": [78, 30]}
+	"k": [515, 0], "g": [215, 30], "h": [375, 30], "m": [78, 30],
+	"w1": [447, 30], "w2": [510, 23.5], "w3": [573, 30], "w4": [510, 36.5], "wn": [510, 30],
+	"o1": [528, -14], "o2": [528, 14], "o3": [600, -7], "o4": [600, 7], "on": [665, 0], "q": [755, 0]}
+const SPREAD := 1.35
 
 static var nodes := _build()
 
@@ -46,9 +77,11 @@ static func _build() -> Dictionary:
 	for i in 6:
 		for slot in SLOTS:
 			var id := "%d%s" % [i, slot]
-			var at: Vector2 = Vector2.from_angle(deg_to_rad(-90 + 60 * i + SLOTS[slot][1])) * SLOTS[slot][0]
+			var at: Vector2 = Vector2.from_angle(deg_to_rad(-90 + 60 * i + SLOTS[slot][1])) * SLOTS[slot][0] * SPREAD
 			var node := {"pos": at, "links": [], "mods": {}, "name": "", "kind": "small"}
-			var d = SECTORS[i].get(slot)
+			var d = SECTORS[i].get(slot, OUTER[i].get(slot))
+			if slot[0] in ["w", "o"] and slot[1] != "n":
+				d = OUTER[i][slot[0]][int(slot[1]) - 1]
 			match slot:
 				"s":
 					node.kind = "start"
@@ -56,11 +89,11 @@ static func _build() -> Dictionary:
 					node.kind = "notable" if RING[i][0] != "" else "small"
 					node.name = RING[i][0]
 					node.mods = RING[i][1]
-				"n", "h":
+				"n", "h", "wn", "on":
 					node.kind = "notable"
 					node.name = d[0]
 					node.mods = d[1]
-				"k":
+				"k", "q":
 					node.kind = "keystone"
 					node.name = d[1]
 					node.key = d[0]
@@ -76,7 +109,9 @@ static func _build() -> Dictionary:
 		_link(out, "6s", "%dm" % i)
 		_link(out, "%dm" % i, "%dm" % j)
 		_link(out, "%dm" % i, "%dg" % i)
-		for pair in [["s", "a"], ["a", "b"], ["a", "c"], ["b", "n"], ["c", "n"], ["n", "d"], ["n", "e"], ["d", "k"], ["e", "k"], ["a", "g"], ["c", "h"]]:
+		for pair in [["s", "a"], ["a", "b"], ["a", "c"], ["b", "n"], ["c", "n"], ["n", "d"], ["n", "e"], ["d", "k"], ["e", "k"], ["a", "g"], ["c", "h"],
+			["h", "w1"], ["w1", "w2"], ["w1", "w4"], ["w2", "w3"], ["w4", "w3"], ["w3", "wn"],
+			["d", "o1"], ["e", "o2"], ["o1", "o3"], ["o2", "o4"], ["o3", "on"], ["o4", "on"], ["on", "q"]]:
 			_link(out, "%d%s" % [i, pair[0]], "%d%s" % [i, pair[1]])
 		_link(out, "%dg" % i, "%da" % j)
 		_link(out, "%dh" % i, "%db" % j)
@@ -92,13 +127,25 @@ static func describe(mods: Dictionary) -> String:
 		match k:
 			"killheal": lines.append("Heal 3 HP every 10 kills")
 			"regen": lines.append("Regenerate %.1f HP per second" % mods[k])
-			"extra": lines.append("+1 projectile for projectile attacks and Bolt Storm")
-			"minions": lines.append("Raise Dead brings 1 more skeleton")
+			"extra": lines.append("+1 projectile for projectile skills")
+			"minions": lines.append("1 more skeleton")
+			"leech": lines.append("Main skill hits heal %.1f HP" % mods[k])
+			"pierce": lines.append("Projectiles pass through 1 more enemy")
 			"freeze": lines.append("Frost Nova freezes 1 second longer")
 			"proj": lines.append("+%d%% projectile damage" % roundi(mods[k] * 100))
 			"armor": lines.append("%d%% less damage taken" % roundi(mods[k] * 100))
 			_: lines.append("+%d%% %s" % [roundi(mods[k] * 100), LABELS[k]])
 	return "\n".join(lines)
+
+## Icon file for a stone: keystones have their own, the rest show their first bonus.
+static func icon(id: String) -> String:
+	var n: Dictionary = nodes[id]
+	if n.kind == "keystone":
+		return "k_" + n.key
+	if n.mods.is_empty():
+		return ""
+	var key: String = n.mods.keys()[0]
+	return ICONS.get(key, "m_" + key)
 
 static func start_of(sector: int) -> String:
 	return "%ds" % sector

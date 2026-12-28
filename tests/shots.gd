@@ -99,10 +99,10 @@ func _run() -> void:
 	check("Enter presses the focused button", shows("No items yet"))
 	await key(KEY_ESCAPE)
 	check("Escape goes back", shows("Gravebinder") and not shows("No items yet"))
-	main.build().skills = ["chain", "blades", "nova"]
+	main.build().merge({"main": "chain", "supports": ["faster", "slower", "ricochet", "onhurt"], "second": "blades"}, true)
 	main.hud.show_title()
 	await fits("title with long names")
-	main.build().skills = ["skeletons", "golem", "blink"]
+	main.builds.binder = main._checked("binder", {})
 	main.hud.show_title()
 	await press("Items")
 	check("Items opens with an empty message", shows("No items yet"))
@@ -124,23 +124,38 @@ func _run() -> void:
 	main.xp = 15000
 	main.unlocked = 3
 	main.owned = data.UNIQUES.keys()
-	await press("Raise Dead")
-	await fits("skills")
+	await press("Main skill")
+	await fits("main skill")
 	await press("Meteor")
-	check("picking a skill equips it", main.build().skills[0] == "meteor")
-	await _snap("3-skills")
-	await press("Raise Dead")
-	await press("Passive 1")
+	check("picking a main skill equips it", main.build().main == "meteor")
+	await _snap("3-main")
+	await press("Fire Staff")
+	await press("Swarm")
+	await fits("supports")
+	check("an unfit support says so", shows("Does nothing now"))
+	await press("Slower Projectiles")
+	check("picking a support equips it", main.build().supports[0] == "slower")
+	for want in [[2, "Volley"], [3, "Kindle"], [4, "Cast on Critical"]]:
+		main.hud.slot = want[0]
+		main.hud.show_skills()
+		await press(want[1])
+	check("four supports are linked", main.build().supports == ["slower", "multi", "ignite", "oncrit"])
+	await _snap("3b-supports")
+	main.hud.slot = 5
+	main.hud.show_skills()
+	await press("Leap")
+	check("picking a movement skill equips it", main.build().move == "leap")
+	main.hud.slot = 6
+	main.hud.show_skills()
+	await fits("second skill")
+	await press("Starfall")
+	check("picking a second skill equips it", main.build().second == "star")
+	main.hud.slot = 7
+	main.hud.show_skills()
+	await fits("passives")
 	await press("Storm Crown")
 	check("picking a passive equips it", main.build().passives[0] == "crown")
-	await fits("passives")
-	await _snap("3b-passives")
-	await press("Passive 1")
-	await press("Open Grave")
-	await press("Attack")
-	await press("Fists")
-	check("picking an attack equips it", main.build().attack == "fists")
-	await press("Fire Staff")
+	main.builds.binder = main._checked("binder", {})
 	await press("Back")
 	await press("Tree")
 	await fits("tree")
@@ -153,6 +168,26 @@ func _run() -> void:
 	check("Refund returns a point", main.build().tree.size() == 5)
 	await press("Take")
 	await _snap("4-tree")
+	var z: float = tree.zoom
+	await press("+")
+	check("+ zooms in", tree.zoom > z)
+	var held: Vector2 = tree.middle
+	for step in [[true, Vector2(300, 300)], [false, Vector2(200, 260)]]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = step[0]
+		click.position = step[1]
+		if not step[0]:
+			var drag := InputEventMouseMotion.new()
+			drag.button_mask = MOUSE_BUTTON_MASK_LEFT
+			drag.relative = Vector2(-100, -40)
+			drag.position = step[1]
+			tree._gui_input(drag)
+		tree._gui_input(click)
+	check("dragging moves the tree", tree.middle != held and main.build().tree.size() == 6)
+	await press("All")
+	check("All shows the whole tree", is_equal_approx(tree.zoom, tree.ZOOM_MIN))
+	await _snap("4b-tree-all")
 	await press("Refund all")
 	check("Refund all clears the tree", main.build().tree.is_empty())
 	await press("Back")
@@ -175,10 +210,10 @@ func _run() -> void:
 	check("pause stops the game", not main.is_processing())
 	await press("Keep fighting")
 	check("resume continues", main.is_processing() and main.hud.panel == null)
-	var ready_id: String = main.sim.skills[2]
+	var ready_id: String = main.sim.skills[1]
 	var tap := InputEventScreenTouch.new()
 	tap.pressed = true
-	tap.position = main.hud.size + main.hud.SLOTS[2].at
+	tap.position = main.hud.size + main.hud.SLOTS[1].at
 	main.hud._input(tap)
 	check("touching a skill button casts it", main.sim.cooldown[ready_id] > 0.0)
 	var sim = main.sim
@@ -206,16 +241,20 @@ func _run() -> void:
 	await _snap("10-end")
 	await press("Change build")
 	check("result leads back to the build", main.sim == null and shows("Gravebinder"))
-	# Effects of builds far from each hero's own theme.
-	for combo in [["monk", "fists", ["roll", "ward", "chain"], ["echoing", "crown"], 0.05], ["oath", "sword", ["blink", "star", "meteor"], ["trail", "stone"], 0.35],
-		["reaver", "axe", ["leap", "nova", "cyclone"], ["thirst", "hunter"], 0.12], ["sage", "bow", ["totem", "blades", "quake"], ["wisp", "chill"], 0.3]]:
+	# Builds far from each hero's own theme.
+	for combo in [["monk", {"main": "chain", "supports": ["shock", "crits", "oncrit", "swift"], "move": "roll", "second": "ward"}],
+		["oath", {"main": "sword", "supports": ["spirit", "multi", "ricochet", "faster"], "move": "blink", "second": "meteor"}],
+		["reaver", {"main": "cyclone", "supports": ["wider", "leech", "rhythm", "heavy"], "move": "leap", "second": "nova"}],
+		["sage", {"main": "fire", "supports": ["slower", "multi", "fork", "ignite"], "move": "blink", "second": "blades"}],
+		["dancer", {"main": "star", "supports": ["echo", "wider", "shock", "onkill"], "move": "dash", "second": "quake"}]]:
 		main.hero = combo[0]
-		main.builds[combo[0]] = {"attack": combo[1], "skills": combo[2], "passives": combo[3], "tree": []}
+		main.builds[combo[0]] = main._checked(combo[0], combo[1])
 		main.start(1, 5)
 		var other = main.sim
-		var watch: String = combo[2][1] if combo[0] in ["reaver", "sage"] else combo[2][2]
-		var shown_after: float = combo[4]
-		_until(func(): return other.time > 95.0 and other.state == "run" and other.enemies.size() > 25 and is_equal_approx(other.cooldown[watch], 0.0) == false and other.max_cooldown(watch) - other.cooldown[watch] < shown_after + 0.02 and other.max_cooldown(watch) - other.cooldown[watch] >= shown_after - 0.02)
+		_until(func(): return other.time > 95.0 and other.state == "run" and other.enemies.size() > 25 and other.attack_age < 0.1 and (other.trigger_t > 0.0 or combo[0] in ["oath", "sage"]))
+		for i in 5:
+			main.view.advance(1.0 / 60.0)
+			other.step(1.0 / 60.0, Vector2.ZERO)
 		await _snap("11-" + combo[0])
 	print("CLICK total buttons pressed: ", pressed)
 	quit()

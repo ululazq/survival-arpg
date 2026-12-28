@@ -300,6 +300,9 @@ func _enemy(e) -> void:
 		col = MON_ATTACK + int(t * 10.0) % 6
 	var sheet: int = 0 if e.kind == sim.BOMBER else e.kind
 	_sprite(monster_tex, 96, col, sheet * 8 + facing_row(to), e.pos, 140.0 if e.kind == sim.BRUTE else 96.0, c, 0.135, squash)
+	if e.shock_t > 0.0 and int(clock * 9.0 + e.pos.x) % 3 == 0:
+		var from: Vector2 = e.pos + Vector2(randf_range(-14, 14), -44)
+		draw_line(from, e.pos + Vector2(randf_range(-14, 14), -14), Color(0.75, 0.87, 1.0, 0.9), 2.5)
 	if e.frozen > 0.0:
 		_stamp("shard", e.pos + Vector2(0, -24), 26.0, Color(0.8, 0.95, 1.0, 0.5))
 
@@ -414,10 +417,17 @@ func _air_effects() -> void:
 		if b.blast > 0.0:
 			_stamp("glow", b.pos, 30.0 * b.size, Color(1.0, 0.45, 0.15, 0.7))
 			_stamp("disc", b.pos, 7.0 * b.size, Color("ffe9b8"))
+		elif b.main and sim.atk.arc > 0.0:
+			# Spirit Blade: a flying cut.
+			var turn: float = b.v.angle()
+			_crescent(b.pos - b.v.normalized() * 24.0, 30.0 * b.size, turn - 1.1, turn + 0.2, 13.0 * b.size, Color(0.75, 0.9, 1.0, 0.9))
+			_crescent(b.pos - b.v.normalized() * 24.0, 30.0 * b.size, turn + 1.1, turn - 0.2, 13.0 * b.size, Color(0.75, 0.9, 1.0, 0.9))
 		else:
-			var back: Vector2 = b.pos - b.v.normalized() * 30.0
-			draw_line(back, b.pos, Color(0.85, 0.95, 0.8, 0.35), 8.0)
-			draw_line(back.lerp(b.pos, 0.4), b.pos, Color("f4fbe6"), 3.0)
+			# The tail grows with speed, so fast and slow projectiles look different.
+			var back: Vector2 = b.pos - b.v * 0.05
+			draw_line(back, b.pos, Color(0.85, 0.95, 0.8, 0.35), 8.0 * b.size)
+			draw_line(back.lerp(b.pos, 0.4), b.pos, Color("f4fbe6"), 3.5 * b.size)
+			_stamp("shard", b.pos, 8.0 * b.size, Color("f4fbe6"))
 	if sim.ward_t > 0.0:
 		var r: float = 125.0 * sim.area()
 		_stamp("glow", sim.pos, r * 1.2, Color(0.5, 0.8, 1.0, 0.22))
@@ -434,7 +444,7 @@ func _air_effects() -> void:
 	if sim.cyclone_t > 0.0:
 		for i in 3:
 			var a: float = clock * 15.0 + TAU * i / 3.0
-			_crescent(chest, 128.0 * sim.area() - i * 18.0, a, a + 2.2, 26.0, Color(1.0, 0.9, 0.7, 0.75))
+			_crescent(chest, 128.0 * sim.area(sim.main_id == "cyclone") - i * 18.0, a, a + 2.2, 26.0, Color(1.0, 0.9, 0.7, 0.75))
 	if sim.has("wisp") and sim.state != "dead":
 		var w: Vector2 = sim.wisp_spot()
 		_stamp("glow", w, 24.0, Color(0.5, 0.95, 0.9, 0.8))
@@ -507,6 +517,11 @@ func _effect(f: Dictionary, chest: Vector2) -> void:
 			_stamp("glow", f.pos, 44.0, Color(0.6, 0.75, 1.0, fade))
 		"arc":
 			_bolt_line(f.from + Vector2(0, -20), f.pos + Vector2(0, -20), fade)
+		"cast":
+			# A trigger fired: a candle-coloured rune ring snaps shut on the hero.
+			_stamp("ring", sim.pos + Vector2(0, -20), f.r * (1.5 - k), Color(1.0, 0.75, 0.35, fade))
+			for i in 4:
+				_stamp("shard", sim.pos + Vector2(0, -20) + Vector2.from_angle(TAU * i / 4.0 + k * 2.0) * f.r * (1.5 - k), 9.0, Color(1.0, 0.85, 0.5, fade))
 		"dash":
 			_flat("ring", f.pos, 20.0 + 40.0 * k, Color(1, 0.85, 0.6, 0.6 * fade))
 		"block":

@@ -8,7 +8,7 @@ const Hud = preload("res://scripts/hud.gd")
 const Audio = preload("res://scripts/audio.gd")
 const SAVE := "user://save.cfg"
 const MAX_LEVEL := 10
-const MAX_POINTS := 30
+const MAX_POINTS := 45
 
 var sim
 var view
@@ -16,7 +16,7 @@ var hud
 var audio
 var unlocked := 1
 var hero := "monk"
-var builds := {} # hero id -> {attack, skills, passives, tree}
+var builds := {} # hero id -> {main, supports, move, second, passives, tree}
 var xp := 0      # shared by all heroes, gives points for the tree
 var gained := 0
 var owned: Array = []
@@ -24,6 +24,8 @@ var equipped: Array = []
 var dropped := "" # unique won in the last run
 var calm := false # "Less motion" setting
 var autoplay := true # tests turn this off and step the sim themselves
+var hold := 0.0 # the world stops for a blink on heavy blows
+var since_hold := 9.0
 var ending := 0.0 # seconds left to watch the last blow before the result screen
 
 func _ready() -> void:
@@ -41,7 +43,7 @@ func _ready() -> void:
 		owned = cfg.get_value("items", "owned", []).filter(func(id): return Data.UNIQUES.has(id))
 		equipped = cfg.get_value("items", "equipped", []).filter(func(id): return id in owned)
 		audio.sound_level = cfg.get_value("settings", "sound", 0.8)
-		audio.music_level = cfg.get_value("settings", "music", 0.5)
+		audio.music_level = cfg.get_value("settings", "music", 0.6)
 		calm = cfg.get_value("settings", "calm", false)
 	for id in Data.HEROES:
 		builds[id] = _checked(id, builds.get(id, {}))
@@ -56,17 +58,25 @@ func _ready() -> void:
 	hud.show_title()
 
 ## Repairs a saved build, so later updates may rename or remove skills and nodes safely.
+## Builds from before v0.5 had an attack and three skills: they become main, movement and second skill.
 func _checked(id: String, b: Dictionary) -> Dictionary:
-	var h: Dictionary = Data.HEROES[id]
-	var out := {"attack": b.get("attack", h.attack), "skills": b.get("skills", h.skills).duplicate(),
-		"passives": b.get("passives", h.passives).duplicate(), "tree": b.get("tree", []).duplicate()}
-	if not Data.ATTACKS.has(out.attack):
-		out.attack = h.attack
-	for part in [["skills", Data.SKILLS, 3], ["passives", Data.PASSIVES, 2]]:
-		var list: Array = out[part[0]]
-		if list.size() != part[2] or list.any(func(k): return not part[1].has(k) or list.count(k) > 1):
-			out[part[0]] = h[part[0]].duplicate()
-	if out.tree.any(func(n): return not Passives.nodes.has(n)) or out.tree.size() > points() or not Passives.valid(out.tree, h.sector):
+	var h: Dictionary = Data.HEROES[id].build
+	var old: Array = b.get("skills", [])
+	var out: Dictionary = h.duplicate(true)
+	out.main = b.get("main", b.get("attack", h.main))
+	if not Data.mains().has(out.main):
+		out.main = h.main
+	for part in [["move", Data.moves()], ["second", Data.seconds(out.main)]]:
+		var known: Array = old.filter(func(k): return part[1].has(k))
+		var pick: String = b.get(part[0], known[0] if not known.is_empty() else h[part[0]])
+		out[part[0]] = pick if part[1].has(pick) else (h[part[0]] if part[1].has(h[part[0]]) else part[1].keys()[0])
+	for part in [["supports", Data.SUPPORTS, 4], ["passives", Data.PASSIVES, 2]]:
+		var list: Array = b.get(part[0], [])
+		if list.size() == part[2] and not list.any(func(k): return not part[1].has(k) or list.count(k) > 1):
+			out[part[0]] = list.duplicate()
+	out.tree = b.get("tree", []).duplicate()
+	var sector: int = Data.HEROES[id].sector
+	if out.tree.any(func(n): return not Passives.nodes.has(n)) or out.tree.size() > points() or not Passives.valid(out.tree, sector):
 		out.tree = []
 	return out
 
@@ -105,19 +115,26 @@ func toggle_node(id: String) -> void:
 		audio.play("equip")
 	save()
 
-## Slot 0 is the attack, 1 to 3 are skills, 4 and 5 are passive skills.
+## Slots: 0 main skill, 1 to 4 supports, 5 movement, 6 second skill, 7 and 8 passive skills.
 ## Picking something that already sits in a sister slot swaps the two.
 func equip(slot: int, id: String) -> void:
 	var b := build()
-	if slot == 0:
-		b.attack = id
-	else:
-		var list: Array = b.skills if slot < 4 else b.passives
-		var at := slot - 1 if slot < 4 else slot - 4
-		var other := list.find(id)
-		if other >= 0:
-			list[other] = list[at]
-		list[at] = id
+	match slot:
+		0:
+			if b.second == id:
+				b.second = b.main if Data.seconds(id).has(b.main) else Data.seconds(id).keys()[0]
+			b.main = id
+		5:
+			b.move = id
+		6:
+			b.second = id
+		_:
+			var list: Array = b.supports if slot < 5 else b.passives
+			var at := slot - 1 if slot < 5 else slot - 7
+			var other := list.find(id)
+			if other >= 0:
+				list[other] = list[at]
+			list[at] = id
 	audio.play("equip")
 	save()
 
@@ -148,13 +165,15 @@ func start(map_level: int, rng_seed := 0) -> void:
 	save()
 	view.show_sim(sim)
 	hud.begin()
-	audio.music("music_night")
+	audio.music("music_fight")
 
 func _process(dt: float) -> void:
 	if sim == null:
 		return
 	for id in sim.sounds:
 		audio.play(id)
+	if "hurt" in sim.sounds and not calm:
+		Input.vibrate_handheld(35)
 	sim.sounds.clear()
 	if not autoplay:
 		return
@@ -163,8 +182,15 @@ func _process(dt: float) -> void:
 		if ending <= 0.0:
 			hud.show_end()
 		return
+	since_hold += dt
+	if hold > 0.0:
+		hold -= dt
+		return
 	var before: String = sim.state
 	sim.step(minf(dt, 0.05), hud.move_vector())
+	if sim.jolt >= 5.5 and not calm and since_hold > 0.4:
+		hold = 0.045
+		since_hold = 0.0
 	if sim.boss and audio.tune != "music_boss":
 		audio.music("music_boss")
 	if sim.state != before:
