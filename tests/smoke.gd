@@ -380,6 +380,7 @@ func _use_everything() -> void:
 			return fit[i % fit.size()])
 		var sim = Sim.new(1, i + 1, "monk", b, gear, ["graveyard", "forge", "throne"][i % 3])
 		var done := {"move": 0, "second": 0}
+		var chances := done.duplicate()
 		for n in 60 * 26:
 			if sim.state == "levelup":
 				sim.pick(n % sim.choices.size())
@@ -389,14 +390,17 @@ func _use_everything() -> void:
 			for k in done:
 				var id: String = b[k]
 				var before: float = sim.cooldown[id]
+				var goal: bool = sim._best_cluster(380.0) != null
 				sim.use(id)
 				done[k] += int(sim.cooldown[id] > before)
+				# Some skills wait for something to aim at, and during a trial there may be nothing.
+				chances[k] += int(before <= 0.0 and goal)
 			sim.sounds.clear()
 			sim.step(1.0 / 60.0, Vector2.from_angle(n / 150.0) if n % 200 < 150 else Vector2.ZERO)
 		for id in [main, b.move, b.second] + b.supports + b.passives + gear:
 			used[id] = true
 		for k in done:
-			if done[k] == 0 and sim.state == "run" and not (k == "second" and "reaction" in sim.perks):
+			if done[k] == 0 and chances[k] > 0 and sim.state == "run" and not (k == "second" and "reaction" in sim.perks):
 				printerr("SCRIPT ERROR: never cast: ", b[k])
 	var all: Array = mains + moves + Data.SKILLS.keys().filter(func(id): return not id in moves) + supports + passives + Data.UNIQUES.keys()
 	var left := all.filter(func(id): return not used.has(id))
