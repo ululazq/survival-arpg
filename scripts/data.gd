@@ -51,12 +51,12 @@ const SPELLS := {
 	"nova": {"rate": 0.95, "mult": 1.7, "range": 210.0, "kinds": ["area", "use"], "tags": ["skill", "cold"], "text": "Ice bursts around you and holds enemies for a moment. Cold."},
 	"quake": {"rate": 1.05, "mult": 1.9, "range": 210.0, "kinds": ["area", "use"], "tags": ["skill", "phys"], "text": "The ground around you breaks again and again. Physical."},
 	"chain": {"rate": 0.65, "mult": 1.35, "range": 400.0, "kinds": ["use"], "tags": ["skill", "light"], "text": "Lightning jumps between 5 enemies. Lightning."},
-	"storm": {"rate": 0.62, "mult": 0.7, "range": 330.0, "kinds": ["proj", "use"], "tags": ["skill", "phys", "proj"], "text": "Bolts fly out in 6 directions. Physical projectiles."},
+	"storm": {"rate": 0.62, "mult": 0.8, "range": 330.0, "kinds": ["proj", "use"], "tags": ["skill", "phys", "proj"], "text": "Bolts fly out in 6 directions. Physical projectiles."},
 	"cyclone": {"rate": 0.3, "mult": 0.5, "range": 230.0, "kinds": ["area"], "tags": ["skill", "phys"], "text": "You spin whenever enemies are near. Physical."},
 	"blades": {"rate": 0.4, "mult": 0.55, "range": 260.0, "kinds": ["area"], "tags": ["skill", "phys"], "text": "Swords circle you whenever enemies are near. Physical."},
 	"snare": {"rate": 1.5, "mult": 0.42, "range": 380.0, "kinds": ["area", "use"], "tags": ["skill", "phys"], "text": "Drags crowds together and cuts them, over and over. Physical."},
-	"skeletons": {"rate": 1.4, "mult": 0.6, "range": 520.0, "kinds": ["minion"], "tags": ["minion", "phys"], "text": "Keeps up to 5 skeletons fighting for you. Minion."},
-	"totem": {"rate": 2.5, "mult": 1.0, "range": 480.0, "kinds": ["minion", "proj", "area"], "tags": ["minion", "fire"], "text": "Keeps a totem throwing fireballs near you. Minion, fire projectiles."},
+	"skeletons": {"rate": 1.4, "mult": 0.7, "range": 520.0, "kinds": ["minion"], "tags": ["minion", "phys"], "text": "Keeps up to 5 skeletons fighting for you. Minion."},
+	"totem": {"rate": 2.5, "mult": 1.3, "range": 480.0, "kinds": ["minion", "proj", "area"], "tags": ["minion", "fire"], "text": "Keeps a totem throwing fireballs near you. Minion, fire projectiles."},
 }
 
 ## Supports change the main skill only. "need" is the kind of main skill they work with, "" fits all.

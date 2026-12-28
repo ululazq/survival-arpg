@@ -270,11 +270,11 @@ func max_cooldown(id: String) -> float:
 	return cd
 
 func hp_scale() -> float:
-	return 1.25 * (1.0 + time / 110.0) * pow(1.42, level_map - 1)
+	return 1.1 * (1.0 + time / 95.0) * pow(1.35, level_map - 1)
 
 func dmg_scale() -> float:
-	# Long duels must end: after 100 seconds the boss hits 3% harder every second.
-	var rush := maxf(0.0, boss.age - 100.0) * 0.03 if boss else 0.0
+	# Long duels must end: after 100 seconds the boss hits 4% harder every second.
+	var rush := maxf(0.0, boss.age - 100.0) * 0.04 if boss else 0.0
 	return pow(1.22, level_map - 1) * (1.0 + rush)
 
 func step(dt: float, move: Vector2) -> void:
@@ -1277,7 +1277,7 @@ func _start_boss() -> void:
 	jolt = 8.0
 	boss = Boss.new()
 	boss.pos = boss_center + Vector2(0, -260)
-	boss.max_hp = 9500.0 * pow(1.3, level_map - 1)
+	boss.max_hp = 9500.0 * pow(1.26, level_map - 1)
 	boss.hp = boss.max_hp
 	hp = minf(max_hp, hp + max_hp * 0.3)
 	_fx("wave", boss.pos, 300.0, 0.8)
