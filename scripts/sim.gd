@@ -41,6 +41,7 @@ class Boss:
 	var t := 1.5
 	var dir := Vector2.RIGHT
 	var pattern := 0
+	var age := 0.0
 	var burn := 0.0
 	var burn_t := 0.0
 	var flash := 0.0
@@ -190,7 +191,9 @@ func hp_scale() -> float:
 	return (1.0 + time / 110.0) * pow(1.42, level_map - 1)
 
 func dmg_scale() -> float:
-	return pow(1.22, level_map - 1)
+	# Long duels must end: after 100 seconds the boss hits 3% harder every second.
+	var rush := maxf(0.0, boss.age - 100.0) * 0.03 if boss else 0.0
+	return pow(1.22, level_map - 1) * (1.0 + rush)
 
 func step(dt: float, move: Vector2) -> void:
 	if state != "run":
@@ -755,18 +758,19 @@ func _start_boss() -> void:
 	boss_center = pos.limit_length(ARENA - BOSS_ARENA)
 	boss = Boss.new()
 	boss.pos = boss_center + Vector2(0, -260)
-	boss.max_hp = 6000.0 * pow(1.42, level_map - 1)
+	boss.max_hp = 6000.0 * pow(1.3, level_map - 1)
 	boss.hp = boss.max_hp
 	hp = minf(max_hp, hp + max_hp * 0.3)
 	_fx("wave", boss.pos, 300.0, 0.8)
 
 func enraged() -> bool:
-	return boss != null and boss.hp < boss.max_hp * 0.4
+	return boss != null and (boss.hp < boss.max_hp * 0.4 or boss.age > 100.0)
 
 func _boss(dt: float) -> void:
 	if boss == null or state != "run":
 		return
 	boss.flash -= dt
+	boss.age += dt
 	boss.t -= dt
 	var to := pos - boss.pos
 	match boss.mode:
