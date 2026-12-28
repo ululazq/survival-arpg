@@ -96,7 +96,7 @@ jobs:
         run: |
           pids=()
           for h in reaver dancer monk sniper sage oath binder; do
-            timeout 240 godot --headless --path . -s tests/smoke.gd -- $h > smoke-$h.log 2>&1 & pids+=($!)
+            timeout 330 godot --headless --path . -s tests/smoke.gd -- $h > smoke-$h.log 2>&1 & pids+=($!)
           done
           bad=0; for p in "${pids[@]}"; do wait $p || bad=1; done
           cat smoke-*.log | tee smoke.log

@@ -1045,7 +1045,8 @@ func _number(at: Vector2, dmg: float, big: bool) -> void:
 	fx.append({"kind": "num", "pos": at + Vector2(rng.randf_range(-10, 10), -40), "r": 0.0, "t": 0.0, "life": 0.6, "ang": 0.0, "text": str(roundi(dmg)), "big": big})
 
 func _hurt_boss(dmg: float, plain := false) -> void:
-	dmg *= 1.0 + m("bossdmg")
+	# His rage after 100 seconds also leaves him open, so even a weak build ends the duel.
+	dmg *= (1.0 + m("bossdmg")) * (1.0 + 0.025 * maxf(0.0, boss.age - 100.0))
 	if not plain:
 		dmg = _final(dmg, boss)
 		_on_hit(boss, dmg)
