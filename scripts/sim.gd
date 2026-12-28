@@ -1702,7 +1702,7 @@ func _skills(dt: float) -> void:
 		veins = s.look == "rend"
 		_area(s.pos, s.r, s.flat if s.flat > 0.0 else dmg, s.push, s.freeze)
 		veins = false
-		_fx({"spike": "spikes", "gore": "blood"}.get(s.look, blast_look()), s.pos, s.r, 0.45)
+		_fx({"spike": "spikes", "gore": "gore"}.get(s.look, blast_look()), s.pos, s.r, 0.45)
 		sfx({"fire": "boom", "cold": "ice", "light": "star" if s.life > 0.2 else "zap", "poison": "blast"}.get(el, "quake" if s.look != "gore" else "blast"))
 		jolt = maxf(jolt, minf(9.0, s.mult * 1.4))
 	for z in zones:

@@ -143,15 +143,18 @@ func _check_trials() -> void:
 					var hp: float = sim.boss.hp
 					var from: float = sim.time
 					n = 0
+					var kept := hp
 					while not sim.trial.is_empty() and n < 60 * 60:
+						# In the step that ends the trial he may be hit again already, so look before each step.
+						kept = minf(kept, sim.boss.hp)
 						sim.hp = sim.max_hp
 						sim._hurt_boss(50.0, true)
 						if sim.trial.t > 0.0 and Trials.hint(sim) == "":
 							printerr("SCRIPT ERROR: a trial without words: ", kind)
 						Bot.play(sim, 1.0 / 60.0)
 						n += 1
-					if not sim.trial.is_empty() or sim.boss == null or sim.boss.hp < hp or sim.boss.mode != "stun":
-						printerr("SCRIPT ERROR: trial %s on %s does not end as it should" % [kind, place])
+					if not sim.trial.is_empty() or sim.boss == null or kept < hp or sim.boss.mode != "stun":
+						printerr("SCRIPT ERROR: trial %s on %s does not end as it should: left %s, hp %.0f of %.0f, %s" % [kind, place, sim.trial, kept, hp, sim.boss.mode if sim.boss else "gone"])
 						break
 					clean += int(sim.boss.t > 4.0)
 					longest = maxf(longest, sim.time - from)
@@ -212,12 +215,12 @@ func _check_elements() -> void:
 	if not is_equal_approx(sim.power(1.0, ["attack", "phys"]), 14.0 * 2.0 * 1.15):
 		printerr("SCRIPT ERROR: a rite should keep the bonuses of the old element")
 	sim.by_main = false
-	# A bleeding, poisoned enemy dies: the others are hurt by the blast and poisoned.
+	# A bleeding, poisoned enemy dies: three others carry on what he had, and a blast follows.
 	var first = sim.enemies[0]
 	El.bleed(sim, first, 10.0)
 	El.poison(sim, first, 100.0)
 	sim._hurt(first, 2e6, Vector2.ZERO, true)
-	if sim.enemies.filter(func(e): return e.venom >= 50.0 and e.bleed_t > 0.0).size() != 3 or not sim.strikes.any(func(s): return s.look == "gore"):
+	if sim.enemies.filter(func(e): return e.venom >= 50.0 and e.bleed_t > 0.0).size() != 4 or not sim.strikes.any(func(s): return s.look == "gore"):
 		printerr("SCRIPT ERROR: wounds do not go on when an enemy dies")
 	# Poison adds up and drains completely.
 	var e = sim.enemies[5]
@@ -370,7 +373,7 @@ func _use_everything() -> void:
 	for i in 60:
 		var main: String = mains[i % mains.size()]
 		var seconds: Array = Data.seconds(main).keys()
-		var b := {"weapon": Data.WEAPONS.keys()[i % 5], "main": main, "move": moves[i % moves.size()], "second": seconds[(i * 7 + i / 5) % seconds.size()], "tree": [],
+		var b := {"weapon": Data.WEAPONS.keys()[i % 5], "main": main, "move": moves[i % moves.size()], "second": seconds[i % seconds.size()], "tree": [],
 			"supports": range(4).map(func(k): return supports[(i * 4 + k) % supports.size()]), "passives": range(2).map(func(k): return passives[(i * 2 + k) % passives.size()])}
 		var gear: Array = Data.GEAR.keys().map(func(p):
 			var fit: Array = Data.UNIQUES.keys().filter(func(id): return Data.UNIQUES[id].slot == p)

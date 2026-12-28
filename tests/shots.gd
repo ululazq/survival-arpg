@@ -399,7 +399,7 @@ func _run() -> void:
 		main.builds[combo[0]] = main._checked(combo[0], combo[1])
 		main.start(1, 5)
 		var other = main.sim
-		_until(func(): return other.boss != null or other.time > 45.0 and other.state == "run" and other.enemies.size() > 14 and other.attack_age < 0.1 and (other.trigger_t > 0.0 or combo[0] in ["oath", "sage"]))
+		_until(func(): return other.boss != null or other.time > 45.0 and other.state == "run" and other.enemies.size() > 14 and other.attack_age < 0.1 and (other.trigger_t > 0.0 or not other.supports.any(func(k): return data.SUPPORTS[k].has("trigger"))))
 		for i in 5:
 			main.view.advance(1.0 / 60.0)
 			other.step(1.0 / 60.0, Vector2.ZERO)

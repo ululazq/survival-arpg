@@ -735,6 +735,11 @@ func _started(f: Dictionary) -> void:
 			burst(p + Vector3(0, 0.8, 0), 22, Color(0.9, 0.1, 0.07), r * 1.8, 0.6, 0.13, SPLINTER, 0.6, 9.0)
 			flare(p + Vector3(0, 1.0, 0), r * 1.6, Color(1.0, 0.2, 0.15), 0.35)
 			stain(p, r * 0.7, Color(0.7, 0.08, 0.06), 2.0)
+		"gore":
+			# Splashes only: a red ring on the ground would mean danger.
+			burst(p + Vector3(0, 0.9, 0), 18, Color(0.85, 0.08, 0.06), r * 2.6, 0.55, 0.14, SPLINTER, 0.4, 9.0)
+			chip(p + Vector3(0, 0.6, 0), 5, BONEDUST, 6.0, 0.13, 0.6)
+			stain(p, r * 0.5, Color(0.5, 0.05, 0.05), 1.6)
 		"wave":
 			burst(p, 8, Color(0.6, 0.55, 0.5, 0.35), r * 2.0, 0.5, 0.5, SMOKE, 0.0)
 		"die":
