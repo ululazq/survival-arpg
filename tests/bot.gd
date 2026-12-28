@@ -39,7 +39,7 @@ static func play(sim, dt: float) -> void:
 			var gap: float = TAU / sim.boss.beams
 			var behind: float = fposmod((d.angle() - sim.boss.beam_a) * sim.boss.turn, gap)
 			home = d.normalized() * (120.0 - d.length()) / 60.0
-			away += d.normalized().orthogonal() * sim.boss.turn * (3.0 if behind < gap * 0.6 else -1.5)
+			away -= d.normalized().orthogonal() * sim.boss.turn * (3.0 if behind < gap * 0.6 else -1.5)
 		if sim.boss.mode == "wind":
 			var side: Vector2 = sim.boss.dir.orthogonal()
 			away += side * signf(side.dot(d) + 0.01) * 6.0

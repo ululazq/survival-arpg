@@ -77,7 +77,6 @@ func _check_old_builds() -> void:
 	b = m._checked("sage", {"attack": "gone", "skills": ["meteor", "nova", "star"], "main": "meteor", "second": "meteor"})
 	if b.main != "meteor" or b.second == "meteor" or not b.move in Data.MOVES:
 		printerr("SCRIPT ERROR: broken build not repaired ", b)
-	m.free()
 	for id in Data.SUPPORTS:
 		if not Data.mains().keys().any(func(k): return Data.works(id, k, [])):
 			printerr("SCRIPT ERROR: support fits nothing: ", id)
@@ -90,6 +89,7 @@ func _check_old_builds() -> void:
 	b = m._checked("oath", {"main": "axe", "supports": ["spirit", "heavy", "frost", "onhurt"], "move": "dash", "second": "ward", "passives": ["stone", "crown"], "tree": []})
 	if b.weapon != "axe" or b.main != "cleave" or b.supports[0] != "spirit":
 		printerr("SCRIPT ERROR: v0.6 build not converted ", b)
+	m.free()
 	for id in Passives.nodes:
 		if Passives.nodes[id].kind != "start" and not ResourceLoader.exists("res://assets/icons/%s.svg" % Passives.icon(id)):
 			printerr("SCRIPT ERROR: no icon for node ", id)

@@ -97,22 +97,14 @@ jobs:
           done | tee check.log
           if grep -E "SCRIPT ERROR|Parse Error|Compile Error" import.log check.log; then exit 1; fi
 
-      - name: Bots and screenshots
+      - name: Screenshots
         run: |
-          set -o pipefail
-          (timeout 420 xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-driver opengl3 --audio-driver Dummy --resolution 1280x720 -s tests/shots.gd > shots.log 2>&1; echo $? > shots.code) &
-          pids=()
-          for h in reaver dancer monk sniper sage oath binder; do
-            timeout 400 godot --headless --path . -s tests/smoke.gd -- $h graveyard > smoke-$h.log 2>&1 & pids+=($!)
-          done
-          bad=0; for p in "${pids[@]}"; do wait $p || bad=1; done
-          wait
-          cat smoke-*.log | tee smoke.log
+          code=0
+          timeout 420 xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-driver opengl3 --audio-driver Dummy --resolution 1280x720 -s tests/shots.gd > shots.log 2>&1 || code=$?
           cat shots.log
-          if grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error" import.log smoke.log shots.log; then exit 1; fi
-          test $bad = 0
-          test "$(cat shots.code)" = 0
-          ls shots/10-end.png
+          if grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error|CLICK FAIL" import.log shots.log; then exit 1; fi
+          test $code = 0
+          ls shots/13-abbot-beams.png
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -146,25 +138,20 @@ jobs:
           "$tools/aapt2" dump badging build/survival-arpg.apk | grep -E "^package|dkVersion|native-code|launchable"
           ls -lh build
 
-      - name: Publish release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tag=build-$GITHUB_RUN_NUMBER
-          gh release create "$tag" --prerelease --target "$GITHUB_SHA" \
-            --title "Prototype build $GITHUB_RUN_NUMBER" \
-            --notes "Installs over build 4 and later. Remove builds 1 to 3 first."
-          # Uploads to GitHub sometimes hang, so cap each try.
-          for try in 1 2 3; do
-            timeout 60 gh release upload "$tag" build/survival-arpg.apk --clobber && exit 0
-            sleep 3
-          done
-          exit 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: build/survival-arpg.apk
+          compression-level: 0
 
-  # The second map is tested on its own machine, so both maps finish sooner.
-  abbey:
+  # Each map is tested on its own machine, so everything finishes sooner.
+  bots:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        map: [graveyard, abbey]
     steps:
       - uses: actions/checkout@v4
 
@@ -201,13 +188,39 @@ jobs:
       - name: Import project
         run: godot --headless --path . --import > import.log 2>&1 || true
 
-      - name: Abbey bots
+      - name: Bots
         run: |
           pids=()
           for h in reaver dancer monk sniper sage oath binder; do
-            timeout 400 godot --headless --path . -s tests/smoke.gd -- $h abbey > smoke-$h.log 2>&1 & pids+=($!)
+            timeout 400 godot --headless --path . -s tests/smoke.gd -- $h ${{ matrix.map }} > smoke-$h.log 2>&1 & pids+=($!)
           done
           bad=0; for p in "${pids[@]}"; do wait $p || bad=1; done
           cat smoke-*.log
           if grep -E "SCRIPT ERROR|Parse Error" smoke-*.log; then exit 1; fi
           test $bad = 0
+
+  publish:
+    needs: [build, bots]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk
+          path: build
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag=build-$GITHUB_RUN_NUMBER
+          gh release create "$tag" --prerelease --target "$GITHUB_SHA" \
+            --title "Prototype build $GITHUB_RUN_NUMBER" \
+            --notes "Installs over build 4 and later. Remove builds 1 to 3 first."
+          # Uploads to GitHub sometimes hang, so cap each try.
+          for try in 1 2 3; do
+            timeout 60 gh release upload "$tag" build/survival-arpg.apk --clobber && exit 0
+            sleep 3
+          done
+          exit 1
