@@ -371,8 +371,8 @@ func show_title(id: String, weapon: String) -> void:
 	_forget()
 	_hero(id, weapon)
 	hero_node.position = Vector3.ZERO
-	for id in boss_nodes:
-		boss_nodes[id].visible = false
+	for who in boss_nodes:
+		boss_nodes[who].visible = false
 
 func show_sim(new_sim) -> void:
 	sim = new_sim
