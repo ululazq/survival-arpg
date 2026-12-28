@@ -103,7 +103,7 @@ jobs:
           (timeout 420 xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-driver opengl3 --audio-driver Dummy --resolution 1280x720 -s tests/shots.gd > shots.log 2>&1; echo $? > shots.code) &
           pids=()
           for h in reaver dancer monk sniper sage oath binder; do
-            timeout 400 godot --headless --path . -s tests/smoke.gd -- $h > smoke-$h.log 2>&1 & pids+=($!)
+            timeout 400 godot --headless --path . -s tests/smoke.gd -- $h graveyard > smoke-$h.log 2>&1 & pids+=($!)
           done
           bad=0; for p in "${pids[@]}"; do wait $p || bad=1; done
           wait
@@ -160,3 +160,54 @@ jobs:
             sleep 3
           done
           exit 1
+
+  # The second map is tested on its own machine, so both maps finish sooner.
+  abbey:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: ~/godot
+          key: godot-${{ env.GODOT }}-android-1
+
+      - name: Download Godot
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          base=https://github.com/godotengine/godot/releases/download/$GODOT-stable
+          mkdir -p ~/godot/templates
+          curl -fsSL -o /tmp/g.zip $base/Godot_v$GODOT-stable_linux.x86_64.zip
+          curl -fsSL -o /tmp/t.tpz $base/Godot_v$GODOT-stable_export_templates.tpz
+          unzip -q /tmp/g.zip -d ~/godot
+          mv ~/godot/Godot_v* ~/godot/godot
+          unzip -qj /tmp/t.tpz 'templates/android_*.apk' 'templates/version.txt' -d ~/godot/templates
+
+      - name: Set up Godot
+        run: |
+          echo "$HOME/godot" >> "$GITHUB_PATH"
+          mkdir -p ~/.local/share/godot/export_templates ~/.config/godot
+          ln -s ~/godot/templates ~/.local/share/godot/export_templates/$GODOT.stable
+          cat > ~/.config/godot/editor_settings-$GODOT.tres <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          EOF
+
+      - name: Import project
+        run: godot --headless --path . --import > import.log 2>&1 || true
+
+      - name: Abbey bots
+        run: |
+          pids=()
+          for h in reaver dancer monk sniper sage oath binder; do
+            timeout 400 godot --headless --path . -s tests/smoke.gd -- $h abbey > smoke-$h.log 2>&1 & pids+=($!)
+          done
+          bad=0; for p in "${pids[@]}"; do wait $p || bad=1; done
+          cat smoke-*.log
+          ! grep -E "SCRIPT ERROR|Parse Error" smoke-*.log
+          test $bad = 0

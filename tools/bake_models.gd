@@ -30,7 +30,7 @@ func _run() -> void:
 	for i in Models.MONSTERS.size():
 		_monster(i)
 	for id in Models.PROPS:
-		var node := _model("props/%s.gltf" % id)
+		var node := _model("floors/%s.gltf.glb" % id.trim_prefix("hall_") if id.begins_with("hall_") else "props/%s.gltf" % id)
 		_store(_flatten(node), "prop_" + id)
 		node.free()
 	_noise()
@@ -175,7 +175,9 @@ func _monster(kind: int) -> void:
 	var index := PackedInt32Array()
 	var parts := []
 	for p in node.find_children("*", "MeshInstance3D", true, false):
-		if not String(p.name) in Models.GEAR:
+		var keep: Array = info[4] if info.size() > 4 else []
+		var hide: Array = info[5] if info.size() > 5 else []
+		if (not String(p.name) in Models.GEAR or String(p.name) in keep) and not String(p.name) in hide:
 			parts.append([p.mesh, p])
 	if info[1] != "":
 		parts.append([_weapon(info[1]), null])
@@ -232,6 +234,9 @@ func _monster(kind: int) -> void:
 	var pixels := PackedFloat32Array()
 	pixels.resize(used.size() * Models.FRAMES * 2 * 4)
 	for clip in [[info[2], Models.WALK, true], [info[3], Models.ATTACK, false], ["Death_A", Models.DEATH, false], ["Spawn_Ground_Skeletons", Models.RISE, false], ["Idle_Combat", Models.IDLE, true]]:
+		# Only skeletons have these two.
+		if not player.has_animation(clip[0]):
+			clip[0] = {"Spawn_Ground_Skeletons": "Lie_StandUp", "Idle_Combat": "Idle"}.get(clip[0], clip[0])
 		if not player.has_animation(clip[0]):
 			_fail("no animation %s in %s" % [clip[0], info[0]])
 			continue

@@ -14,14 +14,25 @@ const MAX_SKELETONS := 14
 ## Damage factors of supports.
 const MORE := {"swift": 0.9, "heavy": 1.4, "multi": 0.75, "faster": 1.2, "slower": 1.35, "focused": 1.4}
 
-enum { HUSK, RUNNER, SPITTER, BRUTE, BOMBER }
+enum { HUSK, RUNNER, SPITTER, BRUTE, BOMBER, WARDEN, ACOLYTE, CALLER, ZEALOT }
 const KINDS := [
 	{"hp": 20.0, "speed": 78.0, "r": 17.0, "dmg": 9.0, "xp": 1},
 	{"hp": 12.0, "speed": 138.0, "r": 13.0, "dmg": 6.0, "xp": 1},
 	{"hp": 18.0, "speed": 70.0, "r": 16.0, "dmg": 8.0, "xp": 2},
 	{"hp": 95.0, "speed": 58.0, "r": 24.0, "dmg": 17.0, "xp": 6},
 	{"hp": 16.0, "speed": 118.0, "r": 16.0, "dmg": 20.0, "xp": 2},
+	{"hp": 42.0, "speed": 62.0, "r": 20.0, "dmg": 12.0, "xp": 4},
+	{"hp": 24.0, "speed": 78.0, "r": 16.0, "dmg": 6.0, "xp": 4},
+	{"hp": 32.0, "speed": 62.0, "r": 17.0, "dmg": 8.0, "xp": 6},
+	{"hp": 26.0, "speed": 80.0, "r": 17.0, "dmg": 13.0, "xp": 3},
 ]
+## Who walks on each map: [kind, seconds before the first one, highest roll that picks it]. The rest are husks.
+const HORDE := {
+	"graveyard": [[SPITTER, 60.0, 0.14], [RUNNER, 25.0, 0.38], [BOMBER, 70.0, 0.46], [BRUTE, 90.0, 0.52]],
+	"abbey": [[ACOLYTE, 40.0, 0.06], [CALLER, 75.0, 0.095], [ZEALOT, 20.0, 0.29], [WARDEN, 30.0, 0.40], [SPITTER, 60.0, 0.47], [BRUTE, 100.0, 0.51]],
+}
+const HEAL_R := 170.0
+const ELITES := ["swift", "volatile", "stout"]
 
 class Enemy:
 	var kind := 0
@@ -31,6 +42,12 @@ class Enemy:
 	var max_hp := 1.0
 	var shoot := 2.0 # spitter: time to next shot, bomber: fuse once lit
 	var lit := false
+	var look := 0.0       # warden: where the shield points
+	var aim := Vector2.ZERO # zealot: direction of the rush
+	var wind := 0.0       # zealot: seconds until the rush
+	var rush := 0.0       # zealot: seconds of rush left
+	var elite := ""
+	var voice := 0.0      # singer of the Abbot's choir: seconds left to live
 	var frozen := 0.0
 	var burn := 0.0 # damage per second
 	var burn_t := 0.0
@@ -59,6 +76,9 @@ class Boss:
 	var mode := "idle"
 	var t := 1.5
 	var dir := Vector2.RIGHT
+	var beams := 0     # Abbot: rotating beams of light
+	var beam_a := 0.0
+	var turn := 1.0
 	var pattern := 0
 	var age := 0.0
 	var burn := 0.0
@@ -68,6 +88,7 @@ class Boss:
 
 var rng := RandomNumberGenerator.new()
 var level_map := 1
+var map_id := "graveyard"
 var state := "run" # run, levelup, won, dead
 var time := 0.0
 var kills := 0
@@ -127,6 +148,7 @@ var cyclone_k := 1.0
 var blades_k := 1.0
 var flick_n := 0       # blows left of the second skill Flicker Strike
 var flick_t := 0.0
+var again_t := 0.0     # Second Voice: time to the repeated cast
 var bolt_look := ""    # "axe" and "orb" fly in their own way
 var leech := 6.0
 var heal_acc := 0.0
@@ -163,7 +185,8 @@ var fx: Array = []         # visual only
 var spawn_acc := 0.0
 var grid := {}
 
-func _init(map_level := 1, rng_seed := 0, hero_name := "reaver", build := {}, equipped: Array = []) -> void:
+func _init(map_level := 1, rng_seed := 0, hero_name := "reaver", build := {}, equipped: Array = [], map := "graveyard") -> void:
+	map_id = map
 	hero_id = hero_name
 	hero = Data.HEROES[hero_id]
 	var b: Dictionary = hero.build.duplicate(true)
@@ -238,7 +261,7 @@ func power(mult: float, tags: Array) -> float:
 	return d
 
 func reach(base: float = atk.range) -> float:
-	return base * (1.0 + 0.15 * up("reach") + m("range"))
+	return base * (0.7 if has("blindfold") else 1.0) * (1.0 + 0.15 * up("reach") + m("range"))
 
 func area(mine := by_main) -> float:
 	var a := 1.0 + m("area")
@@ -265,7 +288,7 @@ func sfx(id: String) -> void:
 		sounds.append(id)
 
 func crit_chance() -> float:
-	return 0.0 if has("ironwill") else 0.05 + m("crit") + (0.2 if by_main and sup("crits") else 0.0)
+	return 0.0 if has("ironwill") else 0.05 + m("crit") + (0.3 if has("blindfold") else 0.0) + (0.2 if by_main and sup("crits") else 0.0)
 
 func wave_hits() -> int:
 	return maxi(2, (3 if has("echoblade") else 5) - up("echo"))
@@ -279,6 +302,8 @@ func max_cooldown(id: String) -> float:
 		cd *= 0.5 if id == move_id else 1.25
 	if has("pact"):
 		cd *= 0.6
+	if has("choir") and id == second_id:
+		cd *= 1.6
 	if id == move_id:
 		cd /= 1.0 + m("movecd")
 	return cd
@@ -325,7 +350,7 @@ func step(dt: float, move: Vector2) -> void:
 func _player(dt: float, move: Vector2) -> void:
 	invuln = maxf(0.0, invuln - dt)
 	for k in cooldown:
-		cooldown[k] = maxf(0.0, cooldown[k] - dt)
+		cooldown[k] = maxf(0.0, cooldown[k] - dt * (3.0 if has("wick") and hp < max_hp * 0.35 else 1.0))
 	rage_t = maxf(0.0, rage_t - dt)
 	still_t += dt
 	move_t = maxf(0.0, move_t - dt * 2.0)
@@ -361,6 +386,8 @@ func use(id: String) -> bool:
 	cooldown[id] = max_cooldown(id)
 	if id == move_id:
 		_trigger("onmove")
+	elif has("choir"):
+		again_t = 0.4
 	return true
 
 ## Marks the second skill for a free cast. It happens at the end of the step, never inside a hit.
@@ -772,10 +799,12 @@ func _basic(dt: float) -> void:
 	basic_t = weapon.rate / _haste()
 	basic_age = 0.0
 	basic_dir = (target - pos).normalized()
+	by_main = has("hand")
 	if weapon.arc > 0.0:
 		_swing(basic_dir, weapon)
 	else:
 		_volley(basic_dir, 1, 0.13, weapon.mult, 0.8, weapon_id == "fire", weapon.tags)
+	by_main = false
 	sfx(BASIC_SOUND[weapon_id])
 
 const BASIC_SOUND := {"sword": "swing1", "axe": "axe", "fists": "punch", "bow": "bow", "fire": "fire"}
@@ -957,9 +986,8 @@ func _bolts(dt: float) -> void:
 				c.merge({"hit": [], "v": Vector2.from_angle(b.t * 9.0 + b.pos.x) * 520.0, "dmg": b.dmg * 0.55, "size": 0.9, "t": 0.36, "life": 0.36, "pierce": 1, "fork": false, "jumps": 0, "back": false, "look": "ice"}, true)
 				born.append(c)
 		var met = null
-		if boss:
-			if not boss in b.hit and b.pos.distance_to(boss.pos) < boss.r + 8.0 * b.size:
-				met = boss
+		if boss and not boss in b.hit and b.pos.distance_to(boss.pos) < boss.r + 8.0 * b.size:
+			met = boss
 		else:
 			for e in _near(b.pos, 30.0):
 				if e.hp > 0.0 and not e in b.hit and e.pos.distance_to(b.pos) < KINDS[e.kind].r + 9.0 * b.size:
@@ -971,7 +999,7 @@ func _bolts(dt: float) -> void:
 				_area(b.pos, b.blast, b.dmg, 70.0)
 				sfx("boom" if b.size > 1.5 else "blast")
 				_fx("fire", b.pos, b.blast, 0.3)
-			elif boss:
+			elif met is Boss:
 				_hurt_boss(b.dmg)
 			else:
 				_hurt(met, b.dmg, b.v.normalized() * 60.0)
@@ -1022,6 +1050,10 @@ func _next_target(b: Dictionary):
 
 func _skills(dt: float) -> void:
 	attack_age += dt
+	if again_t > 0.0:
+		again_t -= dt
+		if again_t <= 0.0:
+			_cast(second_id)
 	if flick_n > 0:
 		flick_t -= dt
 		if flick_t <= 0.0:
@@ -1154,6 +1186,12 @@ func _hurt(e: Enemy, dmg: float, push: Vector2, plain := false) -> void:
 	if e.frozen > 0.0 and up("shatter") > 0:
 		dmg *= 1.6
 	if not plain:
+		# A warden's shield stops most of what comes from where it points.
+		if e.kind == WARDEN and e.frozen <= 0.0 and absf(angle_difference(e.look, (pos - e.pos).angle())) < 1.0:
+			dmg *= 0.3
+			if rng.randf() < 0.3:
+				_fx("guard", e.pos + Vector2.from_angle(e.look) * 20.0, 22.0, 0.2, e.look)
+				sfx("block")
 		dmg = _final(dmg, e)
 		_on_hit(e, dmg)
 		if crit or dmg >= 60.0:
@@ -1185,9 +1223,20 @@ func _hurt(e: Enemy, dmg: float, push: Vector2, plain := false) -> void:
 		if heal_acc >= 1.0:
 			hp = minf(max_hp, hp + floorf(heal_acc))
 			heal_acc -= floorf(heal_acc)
+		if has("censer") and e.burn_t > 0.0:
+			var left := 3
+			for o in _near(e.pos, 150.0):
+				if left > 0 and o != e and o.hp > 0.0 and o.pos.distance_to(e.pos) < 150.0:
+					o.burn = maxf(o.burn if o.burn_t > 0.0 else 0.0, e.burn)
+					o.burn_t = 3.0
+					left -= 1
+		if e.elite != "":
+			hp = minf(max_hp, hp + max_hp * 0.08)
+			if e.elite == "volatile":
+				telegraphs.append({"pos": e.pos, "follow": false, "r": 125.0, "wait": 0.0, "t": 0.9, "life": 0.9, "dmg": 18.0})
 		if has("lantern") and rng.randf() < 0.2:
 			strikes.append(_strike(e.pos, 0.12, 95.0, 2.0, 80.0, "fire"))
-		orbs.append({"pos": e.pos, "xp": KINDS[e.kind].xp + (1 if rng.randf() < m("xp") * KINDS[e.kind].xp else 0), "pull": false})
+		orbs.append({"pos": e.pos, "xp": (0 if e.voice > 0.0 else KINDS[e.kind].xp * (8 if e.elite != "" else 1)) + (1 if rng.randf() < m("xp") * KINDS[e.kind].xp else 0), "pull": false})
 		streak += 1
 		streak_t = 3.0
 		if has("grave") and rng.randf() < 0.12 and minions.size() < 10:
@@ -1205,7 +1254,7 @@ func _number(at: Vector2, dmg: float, big: bool) -> void:
 
 func _hurt_boss(dmg: float, plain := false) -> void:
 	# His rage after 100 seconds also leaves him open, so even a weak build ends the duel.
-	dmg *= (1.0 + m("bossdmg")) * (1.0 + 0.025 * maxf(0.0, boss.age - 100.0))
+	dmg *= (1.0 + m("bossdmg")) * (0.4 if choir() > 0 else 1.0) * (1.0 + 0.025 * maxf(0.0, boss.age - 100.0))
 	if not plain:
 		dmg = _final(dmg, boss)
 		_on_hit(boss, dmg)
@@ -1254,24 +1303,34 @@ func _spawn(dt: float) -> void:
 		spawn_acc -= 1.0
 		if enemies.size() >= MAX_ENEMIES:
 			continue
-		var e := Enemy.new()
+		var kind := HUSK
 		var roll := rng.randf()
-		if time > 60.0 and roll < 0.14:
-			e.kind = SPITTER
-		elif time > 25.0 and roll < 0.38:
-			e.kind = RUNNER
-		elif time > 70.0 and roll < 0.46:
-			e.kind = BOMBER
-		elif time > 90.0 and roll < 0.52:
-			e.kind = BRUTE
-		e.pos = pos + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(760.0, 860.0)
-		if e.pos.length() > ARENA:
-			e.pos = pos - (e.pos - pos)
-		e.pos = e.pos.limit_length(ARENA)
-		e.hp = KINDS[e.kind].hp * hp_scale()
-		e.max_hp = e.hp
-		e.shoot = rng.randf_range(1.0, 2.6)
-		enemies.append(e)
+		for row in HORDE[map_id]:
+			if time > row[1] and roll < row[2]:
+				kind = row[0]
+				break
+		var at := pos + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(760.0, 860.0)
+		if at.length() > ARENA:
+			at = pos - (at - pos)
+		var e := _enemy(kind, at.limit_length(ARENA))
+		if time > 50.0 and rng.randf() < 0.012 and kind != BOMBER:
+			e.elite = ELITES[rng.randi() % ELITES.size()]
+			e.hp *= 12.0 if e.elite == "stout" else 6.0
+			e.max_hp = e.hp
+
+func _enemy(kind: int, at: Vector2) -> Enemy:
+	var e := Enemy.new()
+	e.kind = kind
+	e.pos = at
+	e.look = (pos - at).angle()
+	e.hp = KINDS[kind].hp * hp_scale()
+	e.max_hp = e.hp
+	e.shoot = rng.randf_range(1.0, 2.6)
+	enemies.append(e)
+	return e
+
+func choir() -> int:
+	return enemies.filter(func(e): return e.voice > 0.0 and e.hp > 0.0).size() if boss else 0
 
 func _build_grid() -> void:
 	grid.clear()
@@ -1301,6 +1360,7 @@ func _enemies(dt: float) -> void:
 		if boss and boss.burn_t > 0.0:
 			boss.burn_t -= 0.5
 			_hurt_boss(boss.burn * 0.5, true)
+	var called := []
 	var lures := minions.filter(func(g): return g.kind == "golem")
 	for e in enemies:
 		if e.hp <= 0.0:
@@ -1314,6 +1374,12 @@ func _enemies(dt: float) -> void:
 		e.age += dt
 		e.hit_t += dt
 		e.shock_t -= dt
+		if e.voice > 0.0:
+			e.voice -= dt
+			if e.voice <= 0.0:
+				e.hp = 0.0
+				_die(e)
+				continue
 		if e.frozen > 0.0:
 			e.frozen -= dt
 			continue
@@ -1350,6 +1416,45 @@ func _enemies(dt: float) -> void:
 			elif d < 75.0:
 				e.lit = true
 				e.shoot = 0.75
+		elif e.kind == WARDEN:
+			e.look = rotate_toward(e.look, to.angle(), 1.2 * dt)
+		elif e.kind == ACOLYTE:
+			e.shoot -= dt
+			if e.shoot <= 0.0:
+				e.shoot = 0.6
+				var hurt := _near(e.pos, HEAL_R).filter(func(o): return o != e and o.hp > 0.0 and o.hp < o.max_hp * 0.95 and o.pos.distance_to(e.pos) < HEAL_R)
+				if not hurt.is_empty():
+					e.shoot = 3.0
+					_fx("heal", e.pos, HEAL_R, 0.6)
+					for o in hurt:
+						o.hp = minf(o.max_hp, o.hp + o.max_hp * 0.3)
+			dir = _shy(dir, d, 240.0, 310.0)
+		elif e.kind == CALLER:
+			e.shoot -= dt
+			if e.shoot <= 0.0 and d < 620.0:
+				e.shoot = 6.0
+				_fx("call", e.pos, 70.0, 0.7)
+				sfx("raise")
+				for i in 3:
+					if enemies.size() + called.size() < MAX_ENEMIES:
+						called.append(e.pos + Vector2.from_angle(TAU * i / 3.0 + e.age) * 55.0)
+			dir = _shy(dir, d, 300.0, 380.0)
+		elif e.kind == ZEALOT:
+			e.shoot -= dt
+			if e.wind > 0.0:
+				e.wind -= dt
+				dir = Vector2.ZERO
+				if e.wind <= 0.0:
+					e.rush = 0.5
+			elif e.rush > 0.0:
+				e.rush -= dt
+				dir = e.aim * 7.0
+			elif d < 230.0 and e.shoot <= 0.0:
+				e.shoot = 4.0
+				e.wind = 0.6
+				e.aim = to / maxf(d, 0.01)
+		if e.elite == "swift":
+			dir *= 1.6
 		var v: Vector2 = dir * k.speed * (0.65 if d < 200.0 and has("chill") else 1.0)
 		var cell = grid.get(Vector2i((e.pos / CELL).floor()))
 		if cell != null:
@@ -1365,6 +1470,12 @@ func _enemies(dt: float) -> void:
 		if d < k.r + 16.0 and e.kind != BOMBER:
 			hurt_player(k.dmg)
 	enemies = enemies.filter(func(e): return e.hp > 0.0)
+	for at in called:
+		_enemy(HUSK, at)
+
+## Keeps a caster between two distances from the hero.
+func _shy(dir: Vector2, d: float, near: float, far: float) -> Vector2:
+	return -dir * 0.8 if d < near else (Vector2.ZERO if d < far else dir)
 
 func _shoot(from: Vector2, v: Vector2, dmg: float) -> void:
 	shots.append({"pos": from, "v": v, "dmg": dmg, "t": 5.0})
@@ -1438,6 +1549,8 @@ func _start_boss() -> void:
 	sfx("bell")
 	jolt = 8.0
 	boss = Boss.new()
+	if map_id == "abbey":
+		boss.r = 38.0
 	boss.pos = boss_center + Vector2(0, -260)
 	boss.max_hp = 9500.0 * pow(1.26, level_map - 1)
 	boss.hp = boss.max_hp
@@ -1454,6 +1567,9 @@ func _boss(dt: float) -> void:
 	boss.shock_t -= dt
 	boss.age += dt
 	boss.t -= dt
+	if map_id == "abbey":
+		_abbot(dt)
+		return
 	var to := pos - boss.pos
 	match boss.mode:
 		"idle":
@@ -1479,6 +1595,74 @@ func _boss(dt: float) -> void:
 	if boss.pos.distance_to(pos) < boss.r + 14.0:
 		hurt_player(26.0 if boss.mode == "charge" else 14.0)
 
+## The Ashen Abbot keeps his distance, sings with a choir that shields him, and sweeps beams of light.
+func _abbot(dt: float) -> void:
+	var to := pos - boss.pos
+	if boss.mode == "beams":
+		boss.beam_a += boss.turn * (0.85 if enraged() else 0.65) * dt
+		# The beams only glow at first, then they burn.
+		if boss.t < 3.4:
+			for i in boss.beams:
+				var ray := Vector2.from_angle(boss.beam_a + TAU * i / boss.beams)
+				if to.dot(ray) > 0.0 and absf(to.cross(ray)) < 24.0:
+					hurt_player(17.0)
+		if boss.t <= 0.0:
+			boss.mode = "idle"
+			boss.t = 1.0
+	else:
+		boss.dir = to.normalized()
+		var step := _shy(boss.dir, to.length(), 190.0, 290.0) + boss.dir.orthogonal() * 0.5
+		boss.pos += step * 72.0 * dt
+		boss.pos = boss_center + (boss.pos - boss_center).limit_length(BOSS_ARENA - 60.0)
+		if boss.t <= 0.0:
+			_abbot_pattern()
+	if boss.pos.distance_to(pos) < boss.r + 14.0:
+		hurt_player(14.0)
+
+func _abbot_pattern() -> void:
+	var angry := enraged()
+	var p := boss.pattern % 4
+	boss.pattern += 1
+	boss.t = 1.6 if angry else 2.3
+	match p:
+		0:
+			# Rows of fire cross under the hero.
+			var a := rng.randf() * PI
+			for row in (3 if angry else 2):
+				var way := Vector2.from_angle(a + PI * row / (3.0 if angry else 2.0))
+				for i in range(-4, 5):
+					telegraphs.append({"pos": pos + way * 112.0 * i, "follow": false, "r": 58.0, "wait": 0.55 * row, "t": 0.95, "life": 0.95, "dmg": 20.0})
+			boss.t += 1.0
+			sfx("cast")
+		1:
+			for i in (6 if angry else 4):
+				var e := _enemy(HUSK, boss.pos + Vector2.from_angle(TAU * i / (6.0 if angry else 4.0)) * 95.0)
+				e.voice = 11.0
+				e.hp *= 0.8
+				e.max_hp = e.hp
+			_fx("call", boss.pos, 130.0, 0.8)
+			sfx("raise")
+		2:
+			boss.mode = "beams"
+			boss.beams = 3 if angry else 2
+			boss.turn = 1.0 if rng.randf() < 0.5 else -1.0
+			boss.beam_a = _beam_start()
+			boss.t = 4.4
+			sfx("ward")
+		3:
+			_fx("burst", boss.pos, 70.0, 0.4)
+			boss.pos = boss_center - (pos - boss_center).limit_length(300.0)
+			_fx("burst", boss.pos, 90.0, 0.4)
+			sfx("blink")
+			var n := 18 if angry else 13
+			for wave in 2:
+				for i in n:
+					_shoot(boss.pos, Vector2.from_angle(TAU * (i + 0.5 * wave) / n) * (150.0 + 65.0 * wave), 11.0)
+
+## First angle of the beams: the hero stands in the middle between two of them.
+func _beam_start() -> float:
+	return (pos - boss.pos).angle() + PI / boss.beams
+
 func _boss_pattern() -> void:
 	var angry := enraged()
 	var p := boss.pattern % 3
@@ -1503,7 +1687,8 @@ func _telegraphs(dt: float) -> void:
 	for g in telegraphs:
 		if g.wait > 0.0:
 			g.wait -= dt
-			g.pos = pos
+			if g.follow:
+				g.pos = pos
 			continue
 		g.t -= dt
 		if g.t <= 0.0:

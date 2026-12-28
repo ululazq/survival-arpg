@@ -17,8 +17,12 @@ const TEAL := Color(0.35, 1.0, 0.78)
 enum { DISC, RING, LIGHT, SPLINTER, CRACKS, BEAM, SMOKE, RUNE, FLAME }
 const MAX_MOTES := 360
 ## Walk speed of the baked cycle for each kind, in cycles per second.
-const PACE := [1.0, 1.7, 1.0, 0.85]
-const SIZE := [0.82, 0.8, 0.86, 1.2]
+const PACE := [1.0, 1.7, 1.0, 0.85, 0.9, 1.0, 1.0, 1.5]
+const SIZE := [0.82, 0.8, 0.86, 1.2, 0.92, 0.8, 0.86, 0.86]
+## The living of the abbey are burnt and faded, so they never look like a hero.
+const TINT := [Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE, Color(0.62, 0.6, 0.72), Color(0.6, 0.85, 0.6), Color(0.85, 0.42, 0.7), Color(1.05, 0.5, 0.4)]
+const ELITE := Color(0.8, 0.45, 1.0)
+const HOLY := Color(1.0, 0.86, 0.5)
 
 var main
 var sim
@@ -29,6 +33,7 @@ var hero_node: Actor
 var hero_key := ""
 var boss_node: Actor
 var boss_anim := ""
+var boss_model := ""
 var ground: MeshInstance3D
 var lamps_for: Array = [] # materials that need the lamps
 var crowd: Array = []
@@ -194,6 +199,42 @@ static func at(p: Vector2, h := 0.0) -> Vector3:
 func _calm() -> bool:
 	return calm_now or (main != null and main.calm)
 
+## The abbey: two rows of pillars down the nave, broken walls and benches, and a wall all around.
+func _lay_out_abbey() -> void:
+	props.clear()
+	lanterns.clear()
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 23
+	var limit := 1500.0
+	for x in range(-9, 10):
+		for y in range(-9, 10):
+			var c := Vector2(x, y) * 160.0
+			if c.length() > limit - 80.0 or c.length() < 90.0:
+				continue
+			var roll := dice.randf()
+			if x % 3 == 0 and y % 2 == 0:
+				# Pillars keep a strict grid, so the ruin still reads as a building.
+				props.append([["hall_pillar", "hall_pillar", "hall_pillar_decorated", "hall_rubble_half"][dice.randi() % 4], at(c), 0.0, 1.0])
+				continue
+			c += Vector2(dice.randf_range(-40, 40), dice.randf_range(-40, 40))
+			if roll < 0.05:
+				var id: String = ["plaque_candles", "shrine_candles", "shrine", "lantern_standing"][dice.randi() % 4]
+				props.append([id, at(c), dice.randf_range(-0.2, 0.2), 1.0])
+				lanterns.append([at(c, 0.9), dice.randf() * TAU])
+			elif roll < 0.15:
+				props.append(["bench", at(c), dice.randf_range(-0.25, 0.25), 1.1])
+			elif roll < 0.18:
+				props.append([["hall_wall_broken", "hall_wall_archedwindow_open"][dice.randi() % 2], at(c), PI / 2 * (dice.randi() % 2), 0.8])
+			elif roll < 0.22:
+				props.append([["hall_table_long_broken", "hall_rubble_large", "coffin", "candle_triple", "bone_A", "ribcage"][dice.randi() % 6], at(c), dice.randf() * TAU, 0.8])
+	var n := 76
+	for i in n:
+		var a := TAU * i / n
+		var p := Vector2.from_angle(a) * (limit + 40.0)
+		props.append([["hall_wall", "hall_wall_archedwindow_open", "hall_wall_broken"][i % 3], at(p), -a + PI / 2, 1.0])
+		if i % 4 == 0:
+			lanterns.append([at(p * 0.97, 1.6), i * 1.0])
+
 ## The graveyard: graves in loose rows, dead trees, lights, and a fence with a wood behind it.
 func _lay_out() -> void:
 	props.clear()
@@ -260,6 +301,8 @@ func _hero(id: String, weapon: String) -> void:
 func show_title(id: String, weapon: String) -> void:
 	if sim != null or props.is_empty() or hero_key == "":
 		_lay_out_title()
+		ground.material_override.set_shader_parameter("dirt_from", 0.55)
+		ground.material_override.set_shader_parameter("tone", Vector3(0.8, 0.86, 1.08))
 	sim = null
 	_forget()
 	_hero(id, weapon)
@@ -270,14 +313,25 @@ func show_title(id: String, weapon: String) -> void:
 func show_sim(new_sim) -> void:
 	sim = new_sim
 	_forget()
-	_lay_out()
+	var abbey: bool = sim.map_id == "abbey"
+	if abbey:
+		_lay_out_abbey()
+	else:
+		_lay_out()
+	ground.material_override.set_shader_parameter("dirt_from", 0.68 if abbey else 0.55)
+	ground.material_override.set_shader_parameter("tone", Vector3(1.0, 0.88, 0.86) if abbey else Vector3(0.8, 0.86, 1.08))
 	_hero(sim.hero_id, sim.weapon_id)
 	focus = at(sim.pos)
-	if boss_node == null:
+	var model := "Skeleton_Mage" if abbey else "Skeleton_Warrior"
+	if boss_model != model:
+		if boss_node:
+			remove_child(boss_node)
+			boss_node.free()
 		boss_node = Actor.new()
 		add_child(boss_node)
-		boss_node.setup("Skeleton_Warrior", [], "axe", 0.018)
-		boss_node.scale = Vector3.ONE * 2.1
+		boss_node.setup(model, [], "fire" if abbey else "axe", 0.018)
+		boss_node.scale = Vector3.ONE * (1.9 if abbey else 2.1)
+		boss_model = model
 	boss_node.visible = false
 	boss_node.down = 0.0
 	boss_anim = ""
@@ -486,8 +540,12 @@ func _step_boss(dt: float) -> void:
 		now = "wind"
 	elif b.mode == "charge":
 		now = "charge"
+	elif b.mode == "beams":
+		now = "sing"
+	elif sim.map_id == "abbey" and b.pattern % 4 == 2 and b.t > 1.4:
+		now = "burst"
 	elif sim.telegraphs.any(func(g): return g.wait <= 0.0 and g.t < 0.5):
-		now = "slam"
+		now = "slam" if sim.map_id != "abbey" else "burst"
 	elif sim.shots.size() > 8 and b.t > 1.0:
 		now = "burst"
 	if now != boss_anim:
@@ -496,11 +554,13 @@ func _step_boss(dt: float) -> void:
 			"rise": a.act(a.clip("Skeletons_Awaken_Floor", 0.0, 1.0), 1.5)
 			"wind": a.act(a.clip("Taunt"), 0.8)
 			"slam": a.act(a.clip("2H_Melee_Attack_Chop", 0.2, 0.75), 0.6)
+			"sing": a.act(a.clip("Spellcast_Long"), 4.2)
 			"burst": a.act(a.clip("Spellcast_Raise", 0.2, 0.7), 0.7)
 	elif now == "slam" and fmod(clock, 0.45) < dt:
 		a.act(a.clip("2H_Melee_Attack_Chop", 0.3, 0.7), 0.45)
 	a.step(dt, true, now == "charge", false, 0.8)
-	a.paint(Color(1.5, 0.7, 0.6) if sim.enraged() else Color(1.0, 0.92, 1.12), 0.35 if b.flash > 0.0 else 0.0)
+	var calm_tint := Color(1.1, 0.82, 0.62) if sim.map_id == "abbey" else Color(1.0, 0.92, 1.12)
+	a.paint(Color(1.5, 0.7, 0.6) if sim.enraged() else calm_tint, 0.35 if b.flash > 0.0 else 0.0)
 
 # --- sparks ------------------------------------------------------------------
 
@@ -591,6 +651,13 @@ func _started(f: Dictionary) -> void:
 			burst(at(f.from, 1.0), 5, Color(0.55, 0.5, 0.9, 0.55), 1.6, 0.4, 0.5, SMOKE, 0.4)
 			burst(p + Vector3(0, 0.9, 0), 6, STEEL, 6.0, 0.3, 0.1, SPLINTER, 1.0, 6.0)
 			flare(p + Vector3(0, 1.0, 0), 4.0, Color(0.6, 0.65, 1.0), 0.16)
+		"guard":
+			burst(p + Vector3(0, 0.9, 0), 4, Color(1.0, 0.85, 0.5), 5.0, 0.25, 0.08, SPLINTER, 1.0, 6.0)
+		"heal":
+			burst(p + Vector3(0, 0.6, 0), 8, Color(0.45, 1.0, 0.5), 2.5, 0.8, 0.16, LIGHT, 1.0, -2.0)
+		"call":
+			burst(p, 8, Color(0.8, 0.35, 0.7, 0.6), 2.5, 0.8, 0.5, SMOKE, 0.5, -1.0)
+			flare(p + Vector3(0, 1.0, 0), 5.0, Color(0.8, 0.35, 0.8), 0.4)
 		"dash":
 			burst(p, 5, Color(0.55, 0.53, 0.58, 0.4), 2.0, 0.5, 0.45, SMOKE, 0.0)
 
@@ -663,7 +730,10 @@ func _draw_all() -> void:
 			# Graves sink away while the hero stands right behind them.
 			var sink := 0.0
 			if sim and not "tree" in p[0]:
-				sink = clampf(1.6 - p[1].distance_to(hero_node.position + Vector3(0, 0, 1.1)), 0.0, 1.0) * 1.7
+				if "hall" in p[0]:
+					sink = clampf(3.4 - p[1].distance_to(hero_node.position + Vector3(0, 0, 2.0)), 0.0, 1.0) * 3.3
+				else:
+					sink = clampf(1.6 - p[1].distance_to(hero_node.position + Vector3(0, 0, 1.1)), 0.0, 1.0) * 1.7
 			prop_batches[p[0]].add(Basis(Vector3.UP, p[2]).scaled(Vector3.ONE * p[3]), p[1] - Vector3(0, sink, 0), Color.WHITE, Color(0, 0, 0, 0))
 	if sim:
 		_draw_floor()
@@ -778,6 +848,19 @@ func _draw_floor() -> void:
 				_bill(FLAME, p + Vector3(0, 0.55, 0), 0.8 + 0.12 * sin(clock * 9.0 + i * 2.0), FIRE, 0.8, 0.12, 0.0, fposmod(i * 0.37 - clock * 0.7, 1.0))
 		if sim.state != "won":
 			_flat(RING, at(sim.boss.pos), 2.3, Color(1.0, 0.25, 0.15, 0.8) if sim.enraged() else Color(0.65, 0.4, 0.95, 0.65), 0.4, 0.04)
+	if sim.boss and sim.boss.mode == "beams" and sim.state != "won":
+		var live: bool = sim.boss.t < 3.4
+		for i in sim.boss.beams:
+			var a: float = sim.boss.beam_a + TAU * i / sim.boss.beams
+			var dir := Vector3(cos(a), 0, sin(a))
+			var long: float = sim.BOSS_ARENA * 1.6 / U
+			var c := Color(1.0, 0.32, 0.16, 0.95 if live else 0.35)
+			marks_below.add(Basis(dir * long * 0.5, Vector3(dir.z, 0, -dir.x) * (0.95 if live else 0.4), Vector3.UP), at(sim.boss.pos) + dir * long * 0.5 + Vector3(0, 0.06, 0), c, Color(BEAM, 0.7, 0, 0))
+			if live:
+				_line(at(sim.boss.pos, 1.3), at(sim.boss.pos, 0.5) + dir * long, 0.55, Color(1.0, 0.55, 0.2, 0.8))
+				_line(at(sim.boss.pos, 1.3), at(sim.boss.pos, 0.5) + dir * long, 0.2, Color(1.0, 0.95, 0.8))
+	if sim.boss and sim.state != "won" and sim.map_id == "abbey" and sim.choir() > 0:
+		_dome(at(sim.boss.pos), 2.4, Color(HOLY, 0.7))
 	for g in sim.telegraphs:
 		if g.wait <= 0.0 and sim.state != "won":
 			var r: float = g.r / U
@@ -813,8 +896,11 @@ func _draw_crowd() -> void:
 		if not _seen(e.pos):
 			continue
 		var to: Vector2 = sim.pos - e.pos
+		if e.kind == sim.WARDEN:
+			to = Vector2.from_angle(e.look) * to.length()
 		e.yaw = lerp_angle(e.yaw, atan2(to.x, to.y), 0.2) if e.age > 0.05 else atan2(to.x, to.y)
-		var c := Color.WHITE
+		var sheet: int = Models.SHEET[e.kind]
+		var c: Color = TINT[sheet]
 		var flash := 0.0
 		if e.frozen > 0.0:
 			c = Color(0.45, 0.85, 1.5)
@@ -827,7 +913,6 @@ func _draw_crowd() -> void:
 			c = Color(0.7, 1.2, 0.5) if sim.has("venom") else Color(1.4, 0.75, 0.5)
 		if e.flash > 0.0:
 			flash = 0.42
-		var sheet: int = 0 if e.kind == sim.BOMBER else e.kind
 		var clip: Array = Models.WALK
 		var loop := true
 		var seed: float = (e.get_instance_id() % 97) / 97.0
@@ -838,12 +923,43 @@ func _draw_crowd() -> void:
 			clip = Models.ATTACK
 			phase = (2.8 - e.shoot) / 0.5
 			loop = false
+		elif e.kind == sim.ACOLYTE and e.shoot > 2.5:
+			clip = Models.ATTACK
+			phase = (3.0 - e.shoot) / 0.5
+			loop = false
+		elif e.kind == sim.CALLER and e.shoot > 5.3:
+			clip = Models.ATTACK
+			phase = (6.0 - e.shoot) / 0.7
+			loop = false
+		elif e.wind > 0.0:
+			clip = Models.ATTACK
+			phase = 0.3 * (1.0 - e.wind / 0.6)
+			loop = false
 		elif to.length() < 62.0 and e.kind != sim.BOMBER:
 			clip = Models.ATTACK
 			phase = fposmod(clock * 1.5 + seed, 1.0)
 			loop = false
 		var size: float = SIZE[sheet] * minf(1.0, 0.2 + e.age * 2.5)
 		var p := at(e.pos)
+		if e.elite != "":
+			size *= 1.4
+			_flat(RUNE, p, 1.5, Color(ELITE, 0.9), 0.9, clock * 0.9)
+			_flat(LIGHT, p, 2.4, Color(ELITE, 0.5), 1.0)
+			# How much life an elite has left.
+			var k: float = clampf(e.hp / e.max_hp, 0.0, 1.0)
+			_line(p + Vector3(-0.8, 2.9, 0), p + Vector3(0.8, 2.9, 0), 0.13, Color(0.05, 0.04, 0.07, 0.9), 0.0)
+			_line(p + Vector3(-0.75, 2.9, 0), p + Vector3(-0.75 + 1.5 * k, 2.9, 0), 0.08, Color(0.85, 0.55, 1.0), 0.0)
+		if e.voice > 0.0:
+			c = Color(1.5, 1.2, 0.7)
+			_flat(RING, p, 0.8, Color(HOLY, 0.9), 0.8, 0.07)
+			_line(p + Vector3(0, 1.0, 0), at(sim.boss.pos, 1.8), 0.08, Color(HOLY, 0.4))
+		if e.kind == sim.ACOLYTE:
+			_flat(RING, p, sim.HEAL_R / U, Color(0.4, 0.9, 0.45, 0.22), 0.6, 0.02)
+		if e.kind == sim.WARDEN and e.frozen <= 0.0:
+			_arc(p + Vector3(0, 0.5, 0), 1.05, e.look + 1.0, 2.0, 0.22, Color(0.75, 0.82, 1.0, 0.65))
+		if e.wind > 0.0:
+			var way := Vector3(e.aim.x, 0, e.aim.y)
+			marks_below.add(Basis(way * 4.4, Vector3(way.z, 0, -way.x) * 0.5, Vector3.UP), p + way * 4.4 + Vector3(0, 0.05, 0), Color(1.0, 0.25, 0.15, 0.4), Color(DISC, 0, 0, 0))
 		_monster(sheet, p, e.yaw, size, c, clip, phase, loop, flash, 0.86 if e.flash > 0.0 else 1.0)
 		if e.lit:
 			_flat(DISC, p, sim.BOMB_R / U, Color(0.95, 0.2, 0.12, 0.25))
@@ -858,9 +974,9 @@ func _draw_crowd() -> void:
 		if f.kind == "die" and _seen(f.pos):
 			# Slain monsters are thrown back before they fall apart.
 			var k: float = f.t / f.life
-			var sheet: int = 0 if f.who == sim.BOMBER else f.who
+			var sheet: int = Models.SHEET[f.who]
 			var slide: Vector2 = f.push * 0.3 * (1.0 - (1.0 - k) * (1.0 - k))
-			_monster(sheet, at(f.pos + slide, sin(minf(1.0, k * 1.9) * PI) * minf(1.1, f.push.length() / 130.0)), PI / 2 - f.ang, SIZE[sheet], Color(1, 1, 1, clampf(3.0 - 3.0 * k, 0.0, 0.98)), Models.DEATH, k * 1.5, false, 0.6 if k < 0.1 else 0.0)
+			_monster(sheet, at(f.pos + slide, sin(minf(1.0, k * 1.9) * PI) * minf(1.1, f.push.length() / 130.0)), PI / 2 - f.ang, SIZE[sheet], Color(TINT[sheet], clampf(3.0 - 3.0 * k, 0.0, 0.98)), Models.DEATH, k * 1.5, false, 0.6 if k < 0.1 else 0.0)
 	var keep := {}
 	for g in sim.minions:
 		var id: int = g.get_instance_id()
@@ -1083,6 +1199,11 @@ func _draw_effect(f: Dictionary, here: Vector3, chest: Vector3) -> void:
 			_flat(RING, p, 0.7 + 1.4 * k, Color(1.0, 0.82, 0.55, 0.7 * fade), 0.5, 0.06)
 			if sim.dash_t > 0.0:
 				_line(at(f.pos, 0.9), chest, 0.45, Color(1.0, 0.75, 0.4, 0.55))
+		"heal":
+			_flat(RING, p, grow, Color(0.45, 1.0, 0.5, fade), 0.8, 0.05)
+			_flat(LIGHT, p, grow, Color(0.3, 0.9, 0.4, 0.4 * fade), 1.0)
+		"call":
+			_flat(RUNE, p, r, Color(0.9, 0.4, 0.85, fade), 0.8, clock * 2.0)
 		"block":
 			_dome(here + Vector3(0, 0.6, 0), r * (1.0 + 0.7 * k) + 0.4, Color(0.95, 0.88, 0.7, 1.4 * fade))
 		"hurt":

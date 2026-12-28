@@ -122,7 +122,7 @@ func _run() -> void:
 	main.hud.go_back()
 	check("back button leaves settings", shows("Gravebinder"))
 	main.xp = 15000
-	main.unlocked = 3
+	main.unlocked = {"graveyard": 3, "abbey": 2}
 	main.owned = data.UNIQUES.keys()
 	await press("Main skill")
 	await fits("main skill")
@@ -205,12 +205,22 @@ func _run() -> void:
 	await press("Grave Lantern")
 	check("items can be worn", main.equipped == ["bonecrown", "lantern"])
 	await _snap("5-items")
+	await press("The Ashen Abbey")
+	await fits("abbey items")
+	check("items are kept by map", shows("Ashen Censer") and not shows("Bone Crown"))
 	await press("Back")
+	await press("Change map")
+	await fits("maps")
+	await press("-")
+	var low: int = main.hud.map_level
 	await press("+")
-	check("+ raises the map level", main.hud.map_level == main.unlocked or main.hud.map_level == 2)
+	check("- and + change the map level", main.hud.map_level == low + 1)
 	for i in main.hud.map_level - 1:
 		await press("-")
-	check("- lowers the map level", main.hud.map_level == 1)
+	check("- goes down to level 1", main.hud.map_level == 1)
+	await _snap("5b-maps")
+	await press("Back")
+	check("the title shows the map level", main.hud.panel.find_children("*", "Button", true, false).any(func(b): return b.text.contains("Graveyard, level 1")))
 	await press("Enter the graveyard")
 	check("the run starts", main.sim != null and main.hud.panel == null)
 	main.hud.pause()
@@ -239,15 +249,19 @@ func _run() -> void:
 	_until(func(): return sim.state == "won")
 	var xp: int = main.xp
 	main.owned = ["bonecrown", "lantern"]
+	main.unlocked = {"graveyard": 1, "abbey": 0}
 	main.state_changed()
 	check("a win gives XP and an item", main.xp > xp and main.owned.size() == 3)
+	check("the first win opens the abbey", main.unlocked == {"graveyard": 2, "abbey": 1} and main.opened == "abbey")
 	for i in 25:
 		main.view.advance(1.0 / 60.0)
 	await _snap("9-bossdeath")
 	main.hud.show_end()
 	await fits("result")
 	await _snap("10-end")
-	await press("Change build")
+	await press("The Ashen Abbey is open")
+	await fits("maps after a win")
+	await press("Back")
 	check("result leads back to the build", main.sim == null and shows("Gravebinder"))
 	# Builds far from each hero's own theme.
 	for combo in [["monk", {"main": "palm", "supports": ["shock", "crits", "oncrit", "swift"], "move": "roll", "second": "ward"}],
@@ -266,6 +280,25 @@ func _run() -> void:
 			main.view.advance(1.0 / 60.0)
 			other.step(1.0 / 60.0, Vector2.ZERO)
 		await _snap("11-" + combo[0])
+	# The abbey: its crowd, an elite, and each part of the Abbot's fight.
+	main.hero = "oath"
+	main.map_id = "abbey"
+	main.start(1, 7)
+	var hall = main.sim
+	_until(func(): return hall.time > 100.0 and hall.state == "run" and hall.enemies.filter(func(e): return hall._near(hall.pos, 420.0).has(e)).map(func(e): return e.kind).filter(func(k): return k > hall.BOMBER).size() > 5)
+	var near: Array = hall._near(hall.pos, 420.0).filter(func(e): return e.kind == hall.WARDEN or e.kind == hall.ZEALOT)
+	if not near.is_empty():
+		near[0].elite = "swift"
+	main.view.advance(1.0 / 60.0)
+	await _snap("13-abbey")
+	_until(func(): return hall.boss != null and hall.state == "run" and hall.telegraphs.size() > 8 and hall.telegraphs[0].t < 0.4)
+	await _snap("13-abbot-fire")
+	_until(func(): return hall.choir() > 2 and hall.enemies[0].age > 0.6 or hall.state == "won")
+	await _snap("13-abbot-choir")
+	_until(func(): return (hall.boss.mode == "beams" and hall.boss.t < 3.0) or hall.state == "won")
+	check("the Abbot uses his beams", hall.boss.mode == "beams")
+	await _snap("13-abbot-beams")
+	main.map_id = "graveyard"
 	# Every big effect side by side, frozen in the middle, to judge how it looks.
 	main.hero = "oath"
 	for page in 2:

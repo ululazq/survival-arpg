@@ -2,7 +2,7 @@ extends RefCounted
 ## Which 3D models and animations the game uses. Read by tools/bake_models.gd and by view.gd.
 
 const DIR := "res://assets/models/"
-const HERO_FILES := ["Barbarian", "Rogue", "Rogue_Hooded", "Mage", "Knight", "Skeleton_Warrior"]
+const HERO_FILES := ["Barbarian", "Rogue", "Rogue_Hooded", "Mage", "Knight", "Skeleton_Warrior", "Skeleton_Mage"]
 ## hero: [model, parts to hide]. Any hero can hold any weapon, since builds are free.
 const HEROES := {
 	"reaver": ["Barbarian", []],
@@ -26,13 +26,19 @@ const WEAPONS := {
 const GEAR := ["1H_Axe", "2H_Axe", "1H_Axe_Offhand", "Barbarian_Round_Shield", "Mug", "1H_Sword", "2H_Sword",
 	"1H_Sword_Offhand", "Badge_Shield", "Rectangle_Shield", "Round_Shield", "Spike_Shield", "Spellbook",
 	"Spellbook_open", "1H_Wand", "2H_Staff", "Knife", "Knife_Offhand", "1H_Crossbow", "2H_Crossbow", "Throwable"]
-## Horde monsters, in the order of the kinds in sim.gd: model, weapon, walk, attack.
+## Horde monsters: model, weapon, walk, attack, gear to keep, parts to hide.
 const MONSTERS := [
 	["Skeleton_Minion", "", "Walking_D_Skeletons", "Unarmed_Melee_Attack_Punch_A"],
 	["Skeleton_Rogue", "knife", "Running_C", "1H_Melee_Attack_Stab"],
 	["Skeleton_Mage", "fire", "Walking_A", "Spellcast_Shoot"],
 	["Skeleton_Warrior", "hatchet", "Walking_A", "1H_Melee_Attack_Chop"],
+	["Knight", "sword", "Walking_A", "1H_Melee_Attack_Chop", ["Rectangle_Shield"], ["Knight_Cape"]],
+	["Rogue_Hooded", "", "Walking_A", "Spellcast_Raise"],
+	["Mage", "fire", "Walking_C", "Spellcast_Raise", [], ["Mage_Hat"]],
+	["Barbarian", "hatchet", "Running_A", "1H_Melee_Attack_Chop", [], ["Barbarian_Cape"]],
 ]
+## Model of each kind in sim.gd. Bombers share the husk's.
+const SHEET := [0, 1, 2, 3, 0, 4, 5, 6, 7]
 ## Frames kept of each monster animation, one after another in the baked texture: [first, count].
 const WALK := [0, 24]
 const ATTACK := [24, 18]
@@ -46,4 +52,6 @@ const SHADOW_TRIS := 500
 
 const PROPS := ["gravestone", "gravemarker_A", "gravemarker_B", "grave_A", "grave_A_destroyed", "grave_B", "post_skull", "coffin", "bone_A", "skull",
 	"ribcage", "shrine_candles", "post_lantern", "lantern_standing", "candle_triple", "fence", "fence_broken", "fence_pillar",
-	"tree_dead_small", "tree_dead_medium", "tree_dead_large", "tree_pine_orange_medium", "tree_pine_orange_large", "crypt", "pillar", "plaque_candles"]
+	"tree_dead_small", "tree_dead_medium", "tree_dead_large", "tree_pine_orange_medium", "tree_pine_orange_large", "crypt", "pillar", "plaque_candles",
+	"hall_pillar", "hall_pillar_decorated", "hall_wall", "hall_wall_broken", "hall_wall_archedwindow_open", "hall_rubble_large", "hall_rubble_half",
+	"hall_table_long_broken", "hall_banner_red", "bench", "shrine"]

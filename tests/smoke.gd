@@ -1,5 +1,5 @@
 extends SceneTree
-## Bot runs for one hero: godot --headless --path . -s tests/smoke.gd -- <hero>
+## Bot runs for one hero: godot --headless --path . -s tests/smoke.gd -- <hero> <map>
 
 const Data = preload("res://scripts/data.gd")
 const Passives = preload("res://scripts/tree.gd")
@@ -20,6 +20,7 @@ func _some(list: Array, n: int) -> Array:
 
 func _init() -> void:
 	var hero: String = OS.get_cmdline_user_args()[0]
+	var place: String = OS.get_cmdline_user_args()[1]
 	var items: Array = Data.UNIQUES.keys()
 	var bosses := 0
 	var fails := 0
@@ -28,7 +29,7 @@ func _init() -> void:
 		for s in range(1, 9):
 			# Odd seeds play the default build, even seeds a random one with two uniques.
 			var free: bool = s % 2 == 0
-			var gear: Array = [items[dice.randi() % 4], items[4 + dice.randi() % 5]] if free else []
+			var gear: Array = _some(items.duplicate(), 2) if free else []
 			var h: Dictionary = Data.HEROES[hero]
 			var b: Dictionary = h.build.duplicate(true)
 			b.tree = []
@@ -45,7 +46,7 @@ func _init() -> void:
 				b.tree.append(open[dice.randi() % open.size()])
 			if not Passives.valid(b.tree, h.sector):
 				printerr("SCRIPT ERROR: broken tree ", b.tree)
-			var sim = Sim.new(map_level, s, hero, b, gear)
+			var sim = Sim.new(map_level, s, hero, b, gear, place)
 			var most := 0
 			var slow := 0
 			var steps := 0
@@ -62,7 +63,7 @@ func _init() -> void:
 				100.0 * sim.boss.hp / sim.boss.max_hp if sim.boss else -1.0, most, slow / 1000.0])
 	if Main.points_for(499) != 0 or Main.points_for(500) != 1 or Main.points_for(1100) != 2 or Main.reward(100, true, 1) != 900:
 		printerr("SCRIPT ERROR: XP or point maths changed")
-	if hero == "reaver":
+	if hero == "reaver" and place == "graveyard":
 		_check_old_builds()
 	print("SMOKE " + hero + " reached_boss=%d unfinished=%d" % [bosses, fails])
 	quit(0 if bosses > 0 and fails == 0 else 1)
@@ -82,6 +83,13 @@ func _check_old_builds() -> void:
 			printerr("SCRIPT ERROR: support fits nothing: ", id)
 	if not Data.works("faster", "cleave", ["spirit"]) or Data.works("faster", "cleave", []):
 		printerr("SCRIPT ERROR: Spirit Blade should open projectile supports")
+	# Every item must be found on exactly one map.
+	for id in Data.UNIQUES:
+		if Data.MAPS.values().filter(func(p): return id in p.drops).size() != 1:
+			printerr("SCRIPT ERROR: item without one home: ", id)
+	b = m._checked("oath", {"main": "axe", "supports": ["spirit", "heavy", "frost", "onhurt"], "move": "dash", "second": "ward", "passives": ["stone", "crown"], "tree": []})
+	if b.weapon != "axe" or b.main != "cleave" or b.supports[0] != "spirit":
+		printerr("SCRIPT ERROR: v0.6 build not converted ", b)
 	for id in Passives.nodes:
 		if Passives.nodes[id].kind != "start" and not ResourceLoader.exists("res://assets/icons/%s.svg" % Passives.icon(id)):
 			printerr("SCRIPT ERROR: no icon for node ", id)

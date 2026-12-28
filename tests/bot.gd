@@ -34,6 +34,12 @@ static func play(sim, dt: float) -> void:
 		home = (sim.boss_center - sim.pos) / 400.0
 		var keep: float = 150.0 if sim.atk.arc > 0.0 or sim.atk.range < 300.0 else 270.0
 		home += d.normalized() * (keep - d.length()) / 50.0 + d.normalized().orthogonal() * 0.6
+		if sim.boss.mode == "beams":
+			# Walk around the Abbot ahead of the beam that follows.
+			var gap: float = TAU / sim.boss.beams
+			var behind: float = fposmod((d.angle() - sim.boss.beam_a) * sim.boss.turn, gap)
+			home = d.normalized() * (120.0 - d.length()) / 60.0
+			away += d.normalized().orthogonal() * sim.boss.turn * (3.0 if behind < gap * 0.6 else -1.5)
 		if sim.boss.mode == "wind":
 			var side: Vector2 = sim.boss.dir.orthogonal()
 			away += side * signf(side.dot(d) + 0.01) * 6.0

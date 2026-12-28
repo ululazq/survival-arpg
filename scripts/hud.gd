@@ -24,6 +24,7 @@ var stick_from := Vector2.ZERO
 var stick := Vector2.ZERO
 const TAP := 88.0 # 44 dp on a phone whose short side is 360 dp
 var map_level := 0
+var item_map := "graveyard"
 var slot := 0
 var icons := {}
 var portraits: Texture2D = load("res://assets/sprites/portraits.png")
@@ -287,7 +288,7 @@ func show_title() -> void:
 	main.view.show_title(main.hero, _held(main.hero))
 	main.audio.music("music_night")
 	if map_level == 0:
-		map_level = main.unlocked
+		map_level = main.unlocked[main.map_id]
 	var sides := _row(_open(), 36)
 	var h: Dictionary = Data.HEROES[main.hero]
 
@@ -337,21 +338,57 @@ func show_title() -> void:
 	_button(more, "Tree, %d to spend" % points if points > 0 else "Tree", show_tree, Vector2(214, 68), false, points > 0, "open").size_flags_horizontal = SIZE_EXPAND_FILL
 	_button(more, "Items", show_items, Vector2(105, 68), false, false, "open")
 	_button(more, "Settings", show_settings, Vector2(105, 68), false, false, "open")
-	var maps := _row(right, 9)
-	var shown: Array = []
-	var change := func(by: int) -> void:
-		map_level = clampi(map_level + by, 1, main.unlocked)
-		shown[0].text = "Map level %d" % map_level
-		shown[1].disabled = map_level <= 1
-		shown[2].disabled = map_level >= main.unlocked
-	var less := _button(maps, "-", change.bind(-1), Vector2(80, 68))
-	var l := _label(maps, "", 28, Look.BONE, Look.strong)
-	l.size_flags_horizontal = SIZE_EXPAND_FILL
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var plus := _button(maps, "+", change.bind(1), Vector2(80, 68))
-	shown.append_array([l, less, plus])
-	change.call(0)
-	_button(right, "Enter the graveyard", func(): main.start(map_level), Vector2(0, 88), true, false, "bell").grab_focus()
+	var place: Dictionary = Data.MAPS[main.map_id]
+	_button(right, "%s, level %d. Change map" % [place.name, map_level], show_maps, Vector2(0, 88), false, false, "open")
+	_button(right, place.enter, func(): main.start(map_level), Vector2(0, 88), true, false, "bell").grab_focus()
+
+## One stone per map: who waits there, what he can still drop, and the level to play.
+func show_maps() -> void:
+	var page := _col(_open(show_title), 18)
+	_heading(page, "Choose a map", show_title)
+	var row := _row(page, 16)
+	for id in Data.MAPS:
+		var place: Dictionary = Data.MAPS[id]
+		var top: int = main.unlocked[id]
+		var here: bool = id == main.map_id
+		var stone := PanelContainer.new()
+		stone.add_theme_stylebox_override("panel", Look.slab(Look.STONE if top > 0 else Color("191b21"), Look.CANDLE if here else Look.EDGE, 5, 2 if here else 1))
+		stone.get_theme_stylebox("panel").set_content_margin_all(22)
+		stone.size_flags_horizontal = SIZE_EXPAND_FILL
+		row.add_child(stone)
+		var c := _col(stone, 10)
+		_label(c, place.name, 44, Look.BONE if top > 0 else Look.ASH, Look.title)
+		if top == 0:
+			_wrap(_label(c, "Closed. Defeat the boss of another map to open the way here.", 24, Look.ASH), 480)
+			continue
+		_label(c, place.boss, 28, Look.BONE, Look.strong)
+		_wrap(_label(c, place.text, 23, Look.ASH), 480).size_flags_vertical = SIZE_EXPAND_FILL
+		var found: int = place.drops.filter(func(k): return k in main.owned).size()
+		_label(c, "Items found: %d of %d" % [found, place.drops.size()], 23)
+		var picked := [clampi(map_level if here else top, 1, top)]
+		var shown: Array = []
+		var change := func(by: int) -> void:
+			picked[0] = clampi(picked[0] + by, 1, top)
+			shown[0].text = "Level %d" % picked[0]
+			shown[1].disabled = picked[0] <= 1
+			shown[2].disabled = picked[0] >= top
+			if main.map_id == id:
+				map_level = picked[0]
+		var levels := _row(c, 9)
+		var less := _button(levels, "-", change.bind(-1), Vector2(88, 88))
+		var l := _label(levels, "", 28, Look.BONE, Look.strong)
+		l.size_flags_horizontal = SIZE_EXPAND_FILL
+		l.size_flags_vertical = SIZE_SHRINK_CENTER
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		var plus := _button(levels, "+", change.bind(1), Vector2(88, 88))
+		shown.append_array([l, less, plus])
+		change.call(0)
+		var go := _button(c, place.enter, func():
+			main.map_id = id
+			map_level = picked[0]
+			main.start(map_level), Vector2(0, 88), here, false, "bell")
+		if here:
+			go.grab_focus()
 
 func show_skills() -> void:
 	var page := _col(_open(show_title), 12)
@@ -398,25 +435,34 @@ func show_skills() -> void:
 
 func show_items() -> void:
 	var page := _col(_open(show_title), 18)
-	_heading(page, "Items, %d of %d worn" % [main.equipped.size(), Data.MAX_EQUIPPED], show_title)
+	var head := _heading(page, "Items, %d of %d worn" % [main.equipped.size(), Data.MAX_EQUIPPED], show_title)
 	if main.owned.is_empty():
-		_wrap(_label(page, "No items yet. The Gravekeeper drops one each time you defeat him.", 28), 700)
+		_wrap(_label(page, "No items yet. Every boss drops one of his own each time you defeat him.", 28), 700)
+		return
+	# Items are kept by the map they come from, so it is clear whom to fight for the rest.
+	for id in Data.MAPS:
+		_button(head, Data.MAPS[id].name, func():
+			item_map = id
+			show_items(), Vector2(220, 88), false, id == item_map, "open")
+	var drops: Array = Data.MAPS[item_map].drops
+	var mine: Array = drops.filter(func(id): return id in main.owned)
+	if mine.is_empty():
+		_wrap(_label(page, "Nothing from here yet. %s carries %d items." % [Data.MAPS[item_map].boss, drops.size()], 26), 900)
 		return
 	var grid := GridContainer.new()
 	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 12)
 	page.add_child(grid)
-	for id in main.owned:
+	for id in mine:
 		var u: Dictionary = Data.UNIQUES[id]
 		var worn: bool = id in main.equipped
 		var b := _line(grid, id, u.name, u.text, Vector2(385, 132), worn, func():
 			main.toggle(id)
 			show_items())
 		b.disabled = not worn and main.equipped.size() >= Data.MAX_EQUIPPED
-	var missing: int = Data.UNIQUES.size() - main.owned.size()
-	if missing > 0:
-		_label(page, "%d more to find." % missing, 22, Look.ASH)
+	if drops.size() > mine.size():
+		_label(page, "%s still carries %d more." % [Data.MAPS[item_map].boss, drops.size() - mine.size()], 22, Look.ASH)
 
 func show_settings() -> void:
 	var page := _col(_open(show_title), 22)
@@ -535,8 +581,10 @@ func show_end() -> void:
 	var c := CenterContainer.new()
 	_open(show_title).add_child(c)
 	var box := _col(c, 14)
-	_label(box, "The Gravekeeper is dead" if won else "You fell", 60, Look.BONE, Look.title)
-	_label(box, "Map level %d, %s, %d kills, %d XP" % [sim.level_map, _clock(sim.time), sim.kills, main.gained], 25, Look.ASH)
+	var place: Dictionary = Data.MAPS[sim.map_id]
+	_label(box, place.boss + " is dead" if won else "You fell", 60, Look.BONE, Look.title)
+	_label(box, "%s, level %d, %s, %d kills, %d XP" % [place.name, sim.level_map, _clock(sim.time), sim.kills, main.gained], 25, Look.ASH)
+	item_map = sim.map_id
 	if won and main.dropped != "":
 		var u: Dictionary = Data.UNIQUES[main.dropped]
 		_label(box, "He dropped an item. Tap it to open your items.", 23)
@@ -546,7 +594,10 @@ func show_end() -> void:
 		_button(row, "Go to level %d" % (sim.level_map + 1), func():
 			map_level = sim.level_map + 1
 			main.start(map_level), Vector2(250, 84), true, false, "bell").grab_focus()
-		_button(row, "Play level %d again" % sim.level_map, func(): main.start(sim.level_map), Vector2(250, 84))
+		if main.opened != "":
+			_button(row, "%s is open" % Data.MAPS[main.opened].name, show_maps, Vector2(290, 84), false, true, "open")
+		else:
+			_button(row, "Play level %d again" % sim.level_map, func(): main.start(sim.level_map), Vector2(250, 84))
 	else:
 		_button(row, "Try level %d again" % sim.level_map, func(): main.start(sim.level_map), Vector2(250, 84), true, false, "bell").grab_focus()
 	var points: int = main.points_left()

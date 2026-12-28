@@ -220,6 +220,16 @@ const UPGRADES := {
 	"after": {"name": "Aftershock", "text": "Earthquake hits a second time", "max": 1},
 }
 
+## Each map has its own monsters, boss and items. "opens" is the map a first win here unlocks.
+const MAPS := {
+	"graveyard": {"name": "The Graveyard", "boss": "The Gravekeeper", "enter": "Enter the graveyard", "opens": "abbey",
+		"text": "Fast skeletons, walking bombs and a keeper who charges through everything.",
+		"drops": ["tempo", "glass", "lantern", "debt", "coil", "breath", "oath", "bonecrown", "still"]},
+	"abbey": {"name": "The Ashen Abbey", "boss": "The Ashen Abbot", "enter": "Enter the abbey", "opens": "",
+		"text": "Shields that must be flanked, healers and callers that hide behind the crowd. The Abbot is hard to hurt while his choir stands.",
+		"drops": ["censer", "blindfold", "choir", "hand", "wick"]},
+}
+
 const MAX_EQUIPPED := 2
 const UNIQUES := {
 	"tempo": {"name": "Widow's Tempo", "text": "Main skill and basic attack 40% faster, deal 20% less damage"},
@@ -230,5 +240,10 @@ const UNIQUES := {
 	"breath": {"name": "Last Breath", "text": "Once per run, survive death with 40% HP and blast everything near"},
 	"oath": {"name": "Twin Oath", "text": "The strong 5th use of your main skill happens twice"},
 	"bonecrown": {"name": "Bone Crown", "text": "3 more skeletons, but attacks deal 40% less"},
+	"censer": {"name": "Ashen Censer", "text": "Enemies that die burning or poisoned pass it on to 3 others near them"},
+	"blindfold": {"name": "Abbot's Blindfold", "text": "+30% critical chance, but main skill and basic attack reach 30% less far"},
+	"choir": {"name": "Second Voice", "text": "Your second skill is cast twice, but recharges 60% slower"},
+	"hand": {"name": "Novice's Hand", "text": "The supports of your main skill also work on your basic attack"},
+	"wick": {"name": "Last Candle", "text": "Below 35% HP your skills recharge three times as fast"},
 	"still": {"name": "Still Heart", "text": "+80% damage while standing still, 15% less while moving"},
 }

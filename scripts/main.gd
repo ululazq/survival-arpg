@@ -14,7 +14,9 @@ var sim
 var view
 var hud
 var audio
-var unlocked := 1
+var unlocked := {"graveyard": 1, "abbey": 0} # highest open level of each map, 0 while closed
+var map_id := "graveyard"
+var opened := "" # map opened by the last win
 var hero := "monk"
 var builds := {} # hero id -> {weapon, main, supports, move, second, passives, tree}
 var xp := 0      # shared by all heroes, gives points for the tree
@@ -34,7 +36,15 @@ func _ready() -> void:
 	add_child(audio)
 	var cfg := ConfigFile.new()
 	if cfg.load(SAVE) == OK:
-		unlocked = clampi(cfg.get_value("progress", "unlocked", 1), 1, MAX_LEVEL)
+		var known = cfg.get_value("progress", "unlocked", 1)
+		# Before v0.7 there was one map and this was a number.
+		if not known is Dictionary:
+			known = {"graveyard": known, "abbey": 1 if known > 1 else 0}
+		for id in Data.MAPS:
+			unlocked[id] = clampi(known.get(id, 0), 1 if id == "graveyard" else 0, MAX_LEVEL)
+		map_id = cfg.get_value("progress", "map", map_id)
+		if unlocked.get(map_id, 0) == 0:
+			map_id = "graveyard"
 		hero = cfg.get_value("progress", "hero", hero)
 		if not Data.HEROES.has(hero):
 			hero = "monk"
@@ -157,6 +167,7 @@ func toggle(id: String) -> void:
 func save() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("progress", "unlocked", unlocked)
+	cfg.set_value("progress", "map", map_id)
 	cfg.set_value("progress", "hero", hero)
 	cfg.set_value("progress", "xp", xp)
 	cfg.set_value("progress", "builds", builds)
@@ -168,7 +179,7 @@ func save() -> void:
 	cfg.save(SAVE)
 
 func start(map_level: int, rng_seed := 0) -> void:
-	sim = Sim.new(map_level, rng_seed, hero, build(), equipped)
+	sim = Sim.new(map_level, rng_seed, hero, build(), equipped, map_id)
 	ending = 0.0
 	save()
 	view.show_sim(sim)
@@ -214,10 +225,15 @@ func state_changed() -> void:
 	gained = reward(sim.kills, won, sim.level_map)
 	xp += gained
 	dropped = ""
+	opened = ""
 	if won:
-		if sim.level_map == unlocked and unlocked < MAX_LEVEL:
-			unlocked += 1
-		var left: Array = Data.UNIQUES.keys().filter(func(id): return not id in owned)
+		if sim.level_map == unlocked[sim.map_id] and sim.level_map < MAX_LEVEL:
+			unlocked[sim.map_id] += 1
+		var next: String = Data.MAPS[sim.map_id].opens
+		if next != "" and unlocked[next] == 0:
+			unlocked[next] = 1
+			opened = next
+		var left: Array = Data.MAPS[sim.map_id].drops.filter(func(id): return not id in owned)
 		if not left.is_empty():
 			dropped = left.pick_random()
 			owned.append(dropped)

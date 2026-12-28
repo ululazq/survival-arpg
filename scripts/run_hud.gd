@@ -202,7 +202,7 @@ func _boss(sim) -> void:
 	# The notch marks where he becomes enraged.
 	draw_rect(Rect2(r.position.x + w * 0.4 - 1.5, r.position.y - 4, 3, r.size.y + 8), Look.BONE)
 	draw_rect(Rect2(size.x * 0.5 - 124, 6, 248, 37), Color(Look.NIGHT, 0.82))
-	_text(Vector2(size.x * 0.5, 36), "The Gravekeeper", 32, Look.BONE, 400, Look.title)
+	_text(Vector2(size.x * 0.5, 36), Data.MAPS[sim.map_id].boss, 32, Look.BONE, 400, Look.title)
 
 func _corner(sim) -> void:
 	# Dark enough to keep the text readable with a white explosion behind it.
@@ -227,7 +227,7 @@ func _banner(sim) -> void:
 		var a := clampf(minf(age * 4.0, (2.4 - age) * 2.0), 0.0, 1.0)
 		var y := size.y * 0.3
 		draw_rect(Rect2(0, y - 62, size.x, 96), Color(Look.NIGHT, 0.78 * a))
-		_text(Vector2(size.x * 0.5, y), "The Gravekeeper rises", 64, Color(Look.BONE, a), 900, Look.title)
+		_text(Vector2(size.x * 0.5, y), Data.MAPS[sim.map_id].boss + " rises", 64, Color(Look.BONE, a), 900, Look.title)
 	elif angry_t > 0.0 and sim.state == "run":
 		var a := minf(1.0, angry_t * 2.0)
 		draw_rect(Rect2(size.x * 0.5 - 180, size.y * 0.27 - 46, 360, 66), Color(Look.NIGHT, 0.78 * a))
