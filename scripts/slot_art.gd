@@ -1,7 +1,8 @@
 extends Control
 ## The frame around a build icon. Its shape says what the slot does, and is the same in menus and during a run:
 ## square slab = weapon, large eight sides = main skill, round socket on a chain = support,
-## eight sides = a skill you press, disc with four points = an aura that always burns, diamond = passive.
+## eight sides = a skill you press, disc with four points = an aura that always burns, diamond = passive,
+## gravestone = an item, coffin lid = a map.
 
 const Look = preload("res://scripts/look.gd")
 
@@ -13,6 +14,7 @@ var chain_left := false  # part of the chain that joins supports to the main ski
 var chain_right := false
 var chain_up := false
 var nails := 0 # an item with random modifiers has one nail for each step of its rarity
+var worn := false # in the storage: the hero wears it now
 
 func _init() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
@@ -31,3 +33,8 @@ func _draw() -> void:
 		var at := c + Vector2((i - (nails - 1) * 0.5) * r * 0.36, r * 0.82)
 		draw_circle(at, r * 0.16, Look.EDGE)
 		draw_circle(at, r * 0.11, rim)
+	if worn:
+		var plate := Rect2(c.x - 26.0, 0.0, 52.0, 19.0)
+		draw_rect(plate.grow(2.0), Look.EDGE)
+		draw_rect(plate, Look.BONE)
+		draw_string(Look.strong, Vector2(plate.position.x, 15.0), "Worn", HORIZONTAL_ALIGNMENT_CENTER, 52.0, 17, Look.NIGHT)

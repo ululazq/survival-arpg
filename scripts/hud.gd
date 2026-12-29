@@ -34,7 +34,11 @@ var stick_from := Vector2.ZERO
 var stick := Vector2.ZERO
 const TAP := 88.0 # 44 dp on a phone whose short side is 360 dp
 var map_level := 0
-var item_place := "weapon"
+var map_read := ""     # the map that is read on the map screen, which may still be closed
+var item_place := ""   # the place the storage is limited to, empty for all of them
+var item_seen := ""    # the item that is read beside the storage
+var item_newest := false
+var stash_at := 0      # how far the storage is scrolled
 var piece := "weapon" # the piece of equipment and its socket that the skill screen shows
 var slot := 0
 var shelf := "" # "skills" or "supports", empty until the skill screen picks the one that suits the socket
@@ -661,61 +665,83 @@ func _closed(id: String) -> String:
 		return "Closed. %d bosses before it still stand." % left.size()
 	return "Closed. First defeat %s." % " and ".join(left.map(func(k): return Data.BOSSES[Data.MAPS[k].bosses[0]].name))
 
-## The way through the maps on the left, the chosen one on the right with the level to play.
+const ATLAS_STEP := Vector2(120, 114)
+
+## All maps as places on a road, from the graveyard on the left to the Long Night on the right. The chosen one is read on the
+## right. Closed maps can be read as well, but not entered.
 func show_maps() -> void:
 	var page := _col(_open(show_title), 16)
 	_heading(page, "Choose a map", show_title)
 	var row := _row(page, 16)
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 10)
-	# Fourteen maps are more than fit, so the list scrolls. The row cut off at the bottom shows that.
-	var list := ScrollContainer.new()
-	list.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	list.custom_minimum_size = Vector2(556, 0)
-	list.size_flags_vertical = SIZE_EXPAND_FILL
-	list.scroll_deadzone = 14
 	row.size_flags_vertical = SIZE_EXPAND_FILL
-	row.add_child(list)
-	list.add_child(grid)
+	if map_read == "" or main.open_level(map_read) > 0:
+		map_read = main.map_id
+	var here := map_read
+	var field := Control.new()
+	field.custom_minimum_size = Vector2(ATLAS_STEP.x * 5, ATLAS_STEP.y * 5)
+	field.mouse_filter = MOUSE_FILTER_IGNORE
+	row.add_child(field)
+	var spot := func(id: String) -> Vector2: return (Data.ATLAS[id] + Vector2(0.5, 0.36)) * ATLAS_STEP
+	field.draw.connect(func():
+		for id in Data.MAPS:
+			for from in Data.roads(id):
+				# A road is lit once the map it starts from is won.
+				var lit: bool = main.beaten.get(from, 0) > 0
+				field.draw_line(spot.call(from), spot.call(id), Look.EDGE, 12.0)
+				field.draw_line(spot.call(from), spot.call(id), Look.BONE if lit else Look.SEAM, 5.0 if lit else 3.0))
 	for id in Data.MAPS:
 		var top: int = main.open_level(id)
-		var b := _button(grid, "", func():
-			main.map_id = id
-			map_level = top
-			main.save()
-			show_maps(), Vector2(266, 172), false, id == main.map_id, "open")
-		b.disabled = top == 0
-		# Lets a finger that starts on a button drag the list.
-		b.mouse_filter = MOUSE_FILTER_PASS
-		if id == main.map_id:
-			_bring_into_view(list, b)
-		var t := _col(b, 0)
-		t.set_anchors_and_offsets_preset(PRESET_FULL_RECT, PRESET_MODE_MINSIZE, 14)
-		_label(t, Data.MAPS[id].name, 30, Look.BONE if top > 0 else Look.ASH, Look.title)
-		_wrap(_label(t, _bosses(id) if top > 0 else _closed(id), 20, Look.ASH), 230).size_flags_vertical = SIZE_EXPAND_FILL
-		var done: int = main.beaten.get(id, 0)
-		if top > 0:
-			_label(t, "Level %d defeated" % done if done > 0 else "Not defeated yet", 20)
-	var here: String = main.map_id
+		var b := _button(field, "", func():
+			map_read = id
+			if top > 0:
+				main.map_id = id
+				map_level = top
+				main.save()
+			show_maps(), ATLAS_STEP - Vector2(4, 4), false, false, "open")
+		Look.bare(b)
+		b.position = Data.ATLAS[id] * ATLAS_STEP + Vector2(2, 0)
+		b.size = b.custom_minimum_size
+		b.tooltip_text = Data.MAPS[id].name
+		var t := _col(b, -5)
+		t.set_anchors_and_offsets_preset(PRESET_FULL_RECT, PRESET_MODE_MINSIZE, 2)
+		var frame := SlotArt.new()
+		frame.kind = "map"
+		frame.icon = _icon("p_" + id)
+		frame.tint = Look.CANDLE if id == here else (Look.BONE if top > 0 else Look.SEAM)
+		frame.rim = Look.CANDLE if id == here else (Look.BONE if top > 0 else Look.SEAM)
+		frame.size_flags_vertical = SIZE_EXPAND_FILL
+		t.add_child(frame)
+		var won: int = main.beaten.get(id, 0)
+		for says in [[Data.MAPS[id].name.trim_prefix("The "), 18, Look.BONE if top > 0 else Look.ASH], ["Level %d won" % won if won > 0 else ("Not won yet" if top > 0 else "Closed"), 16, Look.ASH]]:
+			var l := _label(t, says[0], says[1], says[2], Look.strong if says[1] == 18 else Look.body)
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			l.add_theme_color_override("font_outline_color", Look.NIGHT)
+			l.add_theme_constant_override("outline_size", 8)
 	var place: Dictionary = Data.MAPS[here]
 	var top_level: int = main.open_level(here)
 	var stone := PanelContainer.new()
 	stone.add_theme_stylebox_override("panel", Look.slab(Look.STONE, Look.EDGE, 5, 1))
-	stone.get_theme_stylebox("panel").set_content_margin_all(20)
+	stone.get_theme_stylebox("panel").set_content_margin_all(18)
 	stone.size_flags_horizontal = SIZE_EXPAND_FILL
 	row.add_child(stone)
 	var c := _col(stone, 6)
+	var wide := 520.0
 	_label(c, place.name, 42, Look.BONE, Look.title)
 	_label(c, _bosses(here), 25, Look.BONE, Look.strong)
-	_wrap(_label(c, place.text, 21, Look.ASH), 560)
-	_wrap(_label(c, "Each boss has its own weakness." if place.bosses.size() > 1 else Data.Elements.about(Data.BOSSES[place.bosses[0]]), 21), 560)
+	_wrap(_label(c, place.text, 21, Look.ASH), wide)
+	if place.bosses.size() == 1:
+		_wrap(_label(c, Data.Elements.about(Data.BOSSES[place.bosses[0]]), 21), wide)
 	var found: int = place.drops.filter(func(k): return k in main.owned).size()
-	_label(c, "Items found: %d of %d" % [found, place.drops.size()], 21)
-	var rules := _wrap(_label(c, "", 21), 560)
+	_label(c, "Unique items found here: %d of %d" % [found, place.drops.size()], 21)
+	var rules := _wrap(_label(c, "", 21), wide)
 	rules.size_flags_vertical = SIZE_EXPAND_FILL
 	rules.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	if top_level == 0:
+		rules.text = _closed(here)
+		_button(c, "Go to %s" % Data.MAPS[main.map_id].name, func():
+			map_read = main.map_id
+			show_maps(), Vector2(0, 88)).grab_focus()
+		return
 	var levels := _row(c, 9)
 	var shown: Array = []
 	var change := func(by: int) -> void:
@@ -1002,68 +1028,218 @@ func _item_name(id: String) -> String:
 	var r: int = main.rank(id)
 	return Data.UNIQUES[id].name + (", rank %d" % r if r > 1 else "")
 
-## Nine places on the left like a body, and every item for the chosen place on the right.
+## Order in the storage: mythic, legendary, unique, then the simpler ones.
+func _worth(id: String) -> float:
+	return float(main.bag[id].kind) if main.bag.has(id) else 2.5
+
+## What the storage shows: everything, or what fits one place. Those worn are among them.
+func _stash() -> Array:
+	var out: Array = main.owned.filter(func(id): return Data.UNIQUES.has(id)) + main.bag.keys()
+	if item_place != "":
+		out = out.filter(func(id): return main.slot_of(id) == item_place)
+	# Found last comes first. Ids from the bag count up, unique items keep the order they were found in and follow.
+	var age := {}
+	for i in out.size():
+		age[out[i]] = i
+	out.sort_custom(func(a, b):
+		if not item_newest and _worth(a) != _worth(b):
+			return _worth(a) > _worth(b)
+		if not item_newest and main.bag.has(a) and main.bag[a].level != main.bag[b].level:
+			return main.bag[a].level > main.bag[b].level
+		return age[a] > age[b])
+	return out
+
+## Plain bonuses of an item, with its random lines and its rank.
+func _numbers(id: String) -> Dictionary:
+	if main.bag.has(id):
+		return Loot.mods(main.bag[id])
+	var out: Dictionary = Data.UNIQUES[id].get("mods", {}).duplicate()
+	for l in main.extras.get(id, {"lines": []}).lines:
+		out[l[0]] = out.get(l[0], 0.0) + l[2]
+	var more: int = main.rank(id) - 1
+	if more > 0:
+		out.dmg = out.get("dmg", 0.0) + 0.03 * more
+		out.hp = out.get("hp", 0.0) + 0.02 * more
+	return out
+
+## The rule of an item that no number says. Empty if it has none.
+func _rule(id: String) -> String:
+	if main.bag.has(id):
+		return Loot.POWERS[main.bag[id].power] if main.bag[id].has("power") else ""
+	return Data.UNIQUES[id].text
+
+func _what_kind(id: String) -> String:
+	var place: String = Data.GEAR[main.slot_of(id)].to_lower()
+	if main.bag.has(id):
+		return "%s %s, level %d" % [Loot.KINDS[_grade(id)].name, place, main.bag[id].level]
+	return "Unique %s" % place
+
+## One framed item in the storage or on the body.
+func _item_frame(parent: Node, id: String, known := true) -> Control:
+	var frame := SlotArt.new()
+	frame.kind = "gear"
+	frame.icon = _icon(_item_art(id))
+	var grade := _grade(id)
+	frame.tint = Look.BONE if known else Look.SEAM
+	frame.rim = Look.SEAM if not known else (Look.CANDLE if grade < 0 else Look.GRADES[grade])
+	frame.nails = grade + 1
+	parent.add_child(frame)
+	return frame
+
+## The storage: what the hero wears on the left like a body, everything found in the middle, and the item that was tapped
+## on the right, compared with what is worn in its place.
 func show_items() -> void:
 	var page := _col(_open(show_title), 16)
-	var top := _heading(page, "Items, %d of %d places filled" % [main.gear.size(), Data.GEAR.size()], show_title)
-	_label(top, "%d dust" % main.dust, 25, Look.BONE, Look.strong).size_flags_vertical = SIZE_SHRINK_CENTER
-	_button(top, "Break items, %d in the bag" % main.bag.size(), show_breaking, Vector2(270, 88), false, false, "open")
-	var row := _row(page, 24)
+	var top := _heading(page, "Items", show_title)
+	_label(top, "%d dust, %d of %d in the bag" % [main.dust, main.bag.size(), Loot.BAG], 23, Look.BONE, Look.strong).size_flags_vertical = SIZE_SHRINK_CENTER
+	_button(top, "All places", func():
+		item_place = ""
+		stash_at = 0
+		show_items(), Vector2(150, 88), false, item_place == "")
+	_button(top, "Newest first" if item_newest else "Rarest first", func():
+		item_newest = not item_newest
+		stash_at = 0
+		show_items(), Vector2(170, 88))
+	_button(top, "Break items", show_breaking, Vector2(160, 88), false, false, "open")
+	var row := _row(page, 22)
+	row.size_flags_vertical = SIZE_EXPAND_FILL
+	var here := _stash()
+	var lost: Array = [] if item_place == "" else Data.UNIQUES.keys().filter(func(id): return Data.UNIQUES[id].slot == item_place and not id in main.owned)
+	if not item_seen in here and not item_seen in lost:
+		item_seen = main.gear.get(item_place, here[0] if not here.is_empty() else "")
 	var body := GridContainer.new()
 	body.columns = 3
 	body.add_theme_constant_override("h_separation", 8)
 	body.add_theme_constant_override("v_separation", 8)
+	body.size_flags_vertical = SIZE_SHRINK_BEGIN
 	row.add_child(body)
 	for p in ["earring", "helmet", "necklace", "weapon", "armor", "gloves", "ring", "belt", "shoes"]:
 		var id: String = main.gear.get(p, "")
-		# The long names of random items would not fit here, so they show their rarity.
-		var called: String = "Empty" if id == "" else (Loot.KINDS[main.bag[id].kind].name if main.bag.has(id) else Data.UNIQUES[id].name)
-		var b := _tile(body, _item_art(id) if id != "" else ("sword" if p == "weapon" else "s_" + p), called, Vector2(132, 164), p == item_place, func():
+		var b := _button(body, "", func():
 			item_place = p
-			show_items(), Look.BONE if id != "" else Look.SEAM, "gear", Data.GEAR[p])
-		if main.bag.has(id):
-			b.get_meta("frame").rim = Look.GRADES[_grade(id)]
-			b.get_meta("frame").nails = _grade(id) + 1
-		if p == item_place:
-			b.grab_focus()
-	# Some places have more items than fit, so the list scrolls like that of the maps.
-	row.size_flags_vertical = SIZE_EXPAND_FILL
-	body.size_flags_vertical = SIZE_SHRINK_BEGIN
+			item_seen = main.gear.get(p, "")
+			stash_at = 0
+			show_items(), Vector2(104, 150), false, p == item_place)
+		b.tooltip_text = _item_name(id) if id != "" else "Nothing worn"
+		var t := _col(b, 2)
+		t.set_anchors_and_offsets_preset(PRESET_FULL_RECT, PRESET_MODE_MINSIZE, 6)
+		var frame: Control
+		if id != "":
+			frame = _item_frame(t, id)
+		else:
+			frame = SlotArt.new()
+			frame.kind = "gear"
+			frame.icon = _icon("sword" if p == "weapon" else "s_" + p)
+			frame.tint = Look.SEAM
+			t.add_child(frame)
+		frame.size_flags_vertical = SIZE_EXPAND_FILL
+		_label(t, Data.GEAR[p], 19, Look.BONE if id != "" else Look.ASH).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.size_flags_horizontal = SIZE_EXPAND_FILL
+	scroll.custom_minimum_size.x = 482
 	scroll.scroll_deadzone = 14
 	row.add_child(scroll)
-	var list := _col(scroll, 8)
-	list.size_flags_horizontal = SIZE_EXPAND_FILL
-	if main.owned.is_empty() and main.bag.is_empty():
-		_wrap(_label(list, "No items yet. Bosses always leave some, minibosses and elites often. Walk over them to pick them up.", 25), 660)
-	var all: Array = Data.UNIQUES.keys().filter(func(id): return Data.UNIQUES[id].slot == item_place)
-	var mine: Array = main.bag.keys().filter(func(id): return main.slot_of(id) == item_place)
-	# What is worn first, then the rarest.
-	mine.sort_custom(func(a, b):
-		var x: Dictionary = main.bag[a]
-		var y: Dictionary = main.bag[b]
-		return x.kind > y.kind if x.kind != y.kind else x.level > y.level)
-	var here: Array = all.filter(func(k): return k in main.owned) + mine
-	here = here.filter(func(id): return id == main.gear.get(item_place, "")) + here.filter(func(id): return id != main.gear.get(item_place, ""))
-	for id in here:
-		var worn: bool = main.gear.get(item_place, "") == id
-		var pair := _row(list, 8)
-		# A long text of a mythic item needs a third row, sometimes a fourth.
-		var says := _item_text(id)
-		var b := _line(pair, _item_art(id), _item_name(id), says, Vector2(0, 100 + 26 * clampi((says.length() - 1) / 70 - 1, 0, 2)), worn, func():
-			main.toggle(id)
-			show_items(), "gear", _grade(id))
-		b.size_flags_horizontal = SIZE_EXPAND_FILL
-		var change := _button(pair, "Change", func(): show_item(id), Vector2(104, 88), false, false, "open")
-		change.tooltip_text = "Change " + _item_name(id)
-		# Lets a finger that starts on a button drag the list.
+	var grid := GridContainer.new()
+	grid.columns = 5
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	scroll.add_child(grid)
+	for id in here + lost:
+		var b := _button(grid, "", func():
+			item_seen = id
+			stash_at = scroll.scroll_vertical
+			show_items(), Vector2(88, 88), false, id == item_seen)
+		b.tooltip_text = _item_name(id)
+		# Lets a finger that starts on an item drag the list.
 		b.mouse_filter = MOUSE_FILTER_PASS
-		change.mouse_filter = MOUSE_FILTER_PASS
-	# The rest are only named, with the map to look for them.
-	for id in all.filter(func(k): return not k in main.owned):
-		_label(list, "%s: not found yet. %s." % [Data.UNIQUES[id].name, _home_of(id)], 21, Look.ASH).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var frame := _item_frame(b, id, id in here)
+		frame.set_anchors_and_offsets_preset(PRESET_FULL_RECT, PRESET_MODE_MINSIZE, 5)
+		frame.worn = id in main.gear.values()
+		if id == item_seen:
+			b.grab_focus()
+	if here.is_empty() and lost.is_empty():
+		_wrap(_label(grid, "Nothing found yet. Slain enemies leave items on the ground. Walk over them to pick them up.", 23, Look.ASH), 460)
+	_scroll_to(scroll, stash_at)
+	var stone := PanelContainer.new()
+	stone.add_theme_stylebox_override("panel", Look.slab(Look.STONE, Look.EDGE, 5, 1))
+	stone.get_theme_stylebox("panel").set_content_margin_all(14)
+	stone.size_flags_horizontal = SIZE_EXPAND_FILL
+	row.add_child(stone)
+	if item_seen == "":
+		_wrap(_label(stone, "Tap an item to read it here." if not here.is_empty() else "No items yet.", 23, Look.ASH), 290).size_flags_vertical = SIZE_SHRINK_BEGIN
+	else:
+		_item_page(_col(stone, 6), item_seen, item_seen in here)
+
+func _scroll_to(scroll: ScrollContainer, at: int) -> void:
+	await get_tree().process_frame
+	if is_instance_valid(scroll):
+		scroll.scroll_vertical = at
+
+## Everything about one item, and what changes when it is worn instead of the present one.
+func _item_page(page: Control, id: String, known: bool) -> void:
+	var wide := 290.0
+	_wrap(_label(page, _item_name(id), 28, Look.BONE, Look.title), wide)
+	var grade := _grade(id)
+	_wrap(_label(page, _what_kind(id), 20, Look.CANDLE if grade < 0 else Look.GRADES[grade], Look.strong), wide)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_vertical = SIZE_EXPAND_FILL
+	page.add_child(scroll)
+	var text := _col(scroll, 7)
+	text.size_flags_horizontal = SIZE_EXPAND_FILL
+	wide -= 14.0 # room for the scroll bar
+	if _rule(id) != "":
+		_wrap(_label(text, _rule(id), 21), wide)
+	var mine := _numbers(id)
+	if not mine.is_empty():
+		_wrap(_label(text, TreeView.Passives.describe(mine), 21), wide)
+	if id == "names":
+		for k in Data.ELITES:
+			var lent: Dictionary = Data.ELITES[k]
+			_wrap(_label(text, "%s: %s." % [lent.name, lent.get("text", TreeView.Passives.describe(lent.gain).replace("\n", ", "))], 19, Look.ASH), wide)
+	if not known:
+		_wrap(_label(text, "Not found yet. %s." % _home_of(id), 21, Look.ASH), wide)
+		return
+	var place: String = main.slot_of(id)
+	var worn: String = main.gear.get(place, "")
+	if worn != "" and worn != id:
+		var gain := {}
+		var lose := {}
+		var old := _numbers(worn)
+		for k in mine.merged(old):
+			var by: float = mine.get(k, 0.0) - old.get(k, 0.0)
+			# What is too small to be seen in the text is left out.
+			if by >= 0.005:
+				gain[k] = by
+			elif by <= -0.005:
+				lose[k] = -by
+		_wrap(_label(text, "Instead of %s" % _item_name(worn), 21, Look.ASH, Look.strong), wide)
+		if not gain.is_empty():
+			_wrap(_label(text, "More: " + TreeView.Passives.describe(gain).replace("\n", ", "), 20), wide)
+		var less: String = TreeView.Passives.describe(lose).replace("\n", ", ").replace("+", "")
+		if _rule(worn) != "":
+			less = (less + ". " if less != "" else "") + _rule(worn)
+		if less != "":
+			_wrap(_label(text, "Lost: " + less, 20, Look.ASH), wide)
+	var needed: Array = main.presets_with(id)
+	if not needed.is_empty():
+		_wrap(_label(text, "Part of your saved build %s." % _some_names(needed, 2), 19, Look.ASH), wide)
+	var acts := _row(page, 8)
+	var wear := _button(acts, "Take off" if worn == id else "Wear", func():
+		stash_at = _stash_now()
+		main.toggle(id)
+		show_items(), Vector2(140, 88), worn != id, false, "equip")
+	wear.size_flags_horizontal = SIZE_EXPAND_FILL
+	var change := _button(acts, "Change", func():
+		stash_at = _stash_now()
+		show_item(id), Vector2(140, 88), false, false, "open")
+	change.size_flags_horizontal = SIZE_EXPAND_FILL
+	change.tooltip_text = "Change " + _item_name(id)
+
+func _stash_now() -> int:
+	for s in panel.find_children("*", "ScrollContainer", true, false):
+		return s.scroll_vertical
+	return 0
 
 ## One item on the bench: each random modifier can be rolled again for dust.
 func show_item(id: String, sure := false) -> void:
@@ -1108,7 +1284,7 @@ func show_item(id: String, sure := false) -> void:
 		_wrap(_label(right, "Always: %s." % always, 22, Look.ASH), 700)
 	var item: Dictionary = main.extras.get(id, {"lines": []}) if grade < 0 else main.bag[id]
 	var cost: int = main.again_cost(id)
-	var rows: Array = item.lines.map(func(l): return [Loot.line_text(l), "Tier %d of %d" % [l[1] + 1, Loot.TIERS.size()]])
+	var rows: Array = item.lines.map(func(l): return [Loot.line_text(l, maxi(0, grade)), "Tier %d of %d" % [l[1] + 1, Loot.TIERS.size()]])
 	if item.has("power"):
 		rows.append([Loot.POWERS[item.power], "Mythic power"])
 	for i in rows.size():
@@ -1378,6 +1554,8 @@ func show_end() -> void:
 			var says := _item_text(id)
 			_line(found, _item_art(id), _item_name(id), says, Vector2(600, maxf(108, _line_height(says, 500))), false, func():
 				item_place = main.slot_of(id)
+				item_seen = id
+				stash_at = 0
 				if main.gear.get(item_place, "") != id:
 					main.toggle(id)
 				show_items(), "gear", _grade(id))

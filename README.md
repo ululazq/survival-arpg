@@ -22,8 +22,11 @@ Every boss holds trials: at certain points of his life he cannot be hurt until t
 - Saved builds: up to 12, each with a name, the hero, all sockets, tree, passives, changes and what is worn. One tap brings one back. Items they need are left out when many are broken at once, and the progress code holds them too.
 - Five elements: physical hits cause bleeding, fire burns, cold slows and freezes, lightning shocks, and poison adds up. A rite turns a skill into another element, so Flicker Strike can be ice or poison. Every boss and his crowd are weak to one element and resist another, but nothing is immune.
 - Summons: skeletons, a golem and a fire totem. They grow with minion nodes and upgrades.
-- 90 unique items for nine places: weapon, helmet, armor, gloves, belt, shoes, necklace, earring and ring. Bosses always drop one, elite bosses and minibosses sometimes. Found again, an item gains a rank, up to 5. Each also carries one random modifier, from rank 3 on two.
+- 91 unique items for nine places: weapon, helmet, armor, gloves, belt, shoes, necklace, earring and ring. The first win on a map always brings one. After that about every second won run does, and harder levels a little more. They change a rule of the fight, but in plain numbers a good legendary or mythic item is stronger. Found again, an item gains a rank, up to 5. Each also carries one random modifier, from rank 3 on two.
 - Random items: common, rare, super rare, legendary and mythic, with one to four random modifiers, and a power that changes the way of playing on mythic ones. They lie on the ground in a beam of their colour and are picked up by walking near. The map level limits their values. Broken items give dust, and dust rolls one modifier again.
+- Elites carry one of twelve powers, from Witching Hour on two, with their names above their heads. The Belt of Borrowed Names takes the powers of slain elites for 20 seconds.
+- A storage for everything found: worn items on the left, all others as framed icons, the chosen one compared with what is worn.
+- The maps stand on a road of their own, from the graveyard to the Long Night.
 - Equipment shows on the hero: 37 shapes to wear and 14 for unique weapons, dyed for each unique item, with trim in the colour of the rarity. It can be hidden in the settings.
 - Settings: sound, music, less motion, and quit.
 - The main skill works by itself. Its button stops and starts it, or the settings make it work only while held.

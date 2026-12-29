@@ -62,6 +62,51 @@ func _in_list(c: Node) -> bool:
 		c = c.get_parent()
 	return false
 
+## Whether an item stands in the storage.
+func holds(called: String) -> bool:
+	return main.hud.panel.find_children("*", "Button", true, false).any(func(b): return b.tooltip_text == called)
+
+func wear(called: String) -> void:
+	await press(called)
+	await press("Wear")
+
+## A full bag beside all unique items, and the longest item there is compared with another.
+func _full_storage(worn: String) -> void:
+	var hud = main.hud
+	var bag: Dictionary = main.bag.duplicate(true)
+	var luck := RandomNumberGenerator.new()
+	luck.seed = 5
+	for k in main.Loot.BAG - bag.size():
+		main.bag["#%d" % (5000 + k)] = main.Loot.roll(luck, 20, 0.5)
+	hud.item_place = ""
+	var t := Time.get_ticks_msec()
+	hud.show_items()
+	print("STORAGE with ", hud._stash().size(), " items opens in ", Time.get_ticks_msec() - t, " ms")
+	check("the storage holds everything", hud._stash().size() == main.Loot.BAG + main.owned.size())
+	check("mythic items come first, then legendary, then unique ones", hud._stash().map(func(id): return hud._worth(id)) == _falling(hud._stash().map(func(id): return hud._worth(id))))
+	await fits("a full storage")
+	await _snap("5n-storage-full")
+	await press("Rarest first")
+	check("or the newest", shows("in the bag") and hud._stash()[0] == "#%d" % (5000 + main.Loot.BAG - bag.size() - 1))
+	await press("Newest first")
+	var rolls: Array = range(300).map(func(_k): return main.Loot.roll(luck, 20, 0.0, 4, "helmet"))
+	rolls.sort_custom(func(a, b): return _wordy(a) > _wordy(b))
+	main.bag["#6000"] = rolls[0]
+	hud.item_place = "helmet"
+	hud.item_seen = "#6000"
+	hud.show_items()
+	await fits("the longest item")
+	await _snap("5o-storage-long")
+	main.bag = bag
+	hud.item_seen = worn
+	hud.show_items()
+	await process_frame
+
+func _falling(row: Array) -> Array:
+	var out := row.duplicate()
+	out.sort_custom(func(a, b): return a > b)
+	return out
+
 ## Saving, naming, taking, replacing and deleting builds, with all places taken and the longest names.
 func _saved_builds() -> void:
 	var before := [main.hero, main.gear.duplicate(), main.builds.duplicate(true)]
@@ -202,16 +247,16 @@ func _run() -> void:
 		if b.text == "Items":
 			b.grab_focus()
 	await key(KEY_ENTER)
-	check("Enter presses the focused button", shows("No items yet"))
+	check("Enter presses the focused button", shows("Nothing found yet"))
 	await key(KEY_ESCAPE)
-	check("Escape goes back", shows("Gravebinder") and not shows("No items yet"))
+	check("Escape goes back", shows("Gravebinder") and not shows("Nothing found yet"))
 	main.builds.binder = main._checked("binder", {"main": "chain", "supports": ["faster", "slower", "ricochet", "onhurt"], "second": "blades"})
 	main.hud.show_title()
 	await fits("title with long names")
 	main.builds.binder = main._checked("binder", {})
 	main.hud.show_title()
 	await press("Items")
-	check("Items opens with an empty message", shows("No items yet"))
+	check("Items opens with an empty message", shows("Nothing found yet"))
 	await press("Back")
 	await press("Settings")
 	await fits("settings")
@@ -445,25 +490,36 @@ func _run() -> void:
 	await press("Back")
 	await press("Items")
 	await fits("items")
+	check("all places show every item", holds("Glass Crown") and holds("Grave Lantern"))
 	await press("Helmet")
-	await press("Bone Crown")
+	await wear("Bone Crown")
 	await press("Belt")
-	check("each place lists its own items", shows("Grave Lantern") and shows("Ashen Censer") and not shows("Glass Crown"))
-	await press("Grave Lantern")
+	check("each place lists its own items", holds("Grave Lantern") and holds("Ashen Censer") and not holds("Glass Crown"))
+	await wear("Grave Lantern")
 	check("items can be worn", main.gear == {"helmet": "bonecrown", "belt": "lantern"})
 	await press("Ashen Censer")
+	check("an item is compared with the worn one", shows("Instead of Grave Lantern") and shows("20% chance to explode") and main.gear.belt == "lantern")
+	await fits("an item beside the worn one")
+	await press("Wear")
 	check("a place holds one item", main.gear == {"helmet": "bonecrown", "belt": "censer"})
+	await press("Belt of Borrowed Names")
+	check("the belt lists the powers it takes", shows("Swift: +20% move speed.") and shows("Calling: 3 skeletons rise at once."))
+	await fits("the belt of names")
+	await _snap("5m-names")
 	await press("Ring")
-	await press("Second Voice")
-	await press("Second Voice")
+	await wear("Second Voice")
+	await press("Take off")
+	check("and can be taken off", not main.gear.has("ring"))
 	for p in [["Weapon", "The Long Goodbye"], ["Armor", "Burial Shroud"], ["Gloves", "Ghoul Claws"], ["Shoes", "Winter Walkers"], ["Necklace", "Keeper's Collar"], ["Earring", "Viper Fang"], ["Ring", "Champion's Signet"]]:
 		await press(p[0])
-		await press(p[1])
+		await wear(p[1])
 		await fits("items, " + p[0])
 	main.ranks = {"signet": 3}
 	main.hud.show_items()
-	check("all nine places can be filled", main.gear.size() == 9 and shows("9 of 9"))
+	check("all nine places can be filled", main.gear.size() == 9)
 	check("a rank is shown", shows("rank 3"))
+	main.hud.item_place = ""
+	main.hud.show_items()
 	await fits("items, full")
 	await _snap("5-items")
 	main.hud.show_title()
@@ -486,7 +542,8 @@ func _run() -> void:
 	main.builds.binder = main._checked("binder", {})
 	main.hud.show_items()
 	await press("Helmet")
-	check("items not found yet are named with their map", shows("Bone Crown: not found yet. The Graveyard."))
+	await press("Bone Crown")
+	check("items not found yet are named with their map", shows("Not found yet. The Graveyard."))
 	await fits("items, few")
 	await _snap("5c-items-few")
 	main.owned = data.UNIQUES.keys()
@@ -501,9 +558,12 @@ func _run() -> void:
 	main.gear.helmet = mythic
 	main.hud.item_place = "helmet"
 	main.hud.show_items()
-	check("items from the bag are listed", shows("Mythic, level 13") and shows("Common, level 13"))
+	main.hud.item_seen = mythic
+	main.hud.show_items()
+	check("items from the bag are listed", shows("Mythic helmet, level 13") and holds(main.hud._item_name(main.found[0])))
 	await fits("items with random modifiers")
 	await _snap("5g-items-random")
+	await _full_storage(mythic)
 	await press("Change " + main.hud._item_name(mythic))
 	check("the bench shows each line", shows("Mythic power") and shows("Tier "))
 	check("a new roll needs dust", shows("Too little dust") and main.hud.panel.find_children("*", "Button", true, false).filter(func(b): return b.text.begins_with("Roll again") and b.disabled).size() == 5)
@@ -523,6 +583,7 @@ func _run() -> void:
 	check("breaking asks first", main.bag.has(mythic))
 	await press("Tap again")
 	check("then breaks it", not main.bag.has(mythic) and main.dust == 120 and shows("120 dust"))
+	await press("Bone Crown")
 	await press("Change Bone Crown")
 	check("a unique item has a random line", shows("Tier ") and shows("From rank 3 on"))
 	await fits("the bench, unique item")
@@ -573,8 +634,12 @@ func _run() -> void:
 	main.hud.show_title()
 	await press("Change map")
 	await fits("maps")
-	check("closed maps say what opens them", shows("Closed. First defeat"))
 	await _snap("5b-maps")
+	await press("The Drowned Crypt")
+	check("closed maps say what opens them", shows("Closed. First defeat") and main.map_id == "graveyard")
+	await fits("a closed map")
+	await press("Go to The Graveyard")
+	check("and lead back", shows("Fast skeletons, walking bombs"))
 	await press("The Ashen Abbey")
 	check("a map can be chosen", main.map_id == "abbey" and shows("Shields that must be flanked"))
 	main.beaten = {"graveyard": 12, "abbey": 11, "crypt": 11, "wood": 11, "throne": 10}
@@ -768,6 +833,8 @@ func _run() -> void:
 	var near: Array = hall._near(hall.pos, 420.0).filter(func(e): return e.kind == hall.WARDEN or e.kind == hall.ZEALOT)
 	if not near.is_empty():
 		near[0].elite = "swift"
+		near[0].also = "warding"
+		hall.lent = {"swift": 14.0, "stormlit": 9.0, "calling": 20.0, "volatile": 3.0, "warding": 18.0}
 	main.view.advance(1.0 / 60.0)
 	await _snap("13-abbey")
 	_until(func(): return hall.boss != null and hall.state == "run" and hall.telegraphs.size() > 8 and hall.telegraphs[0].t < 0.4)

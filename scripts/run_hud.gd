@@ -317,12 +317,21 @@ func _blessings(sim) -> void:
 			draw_rect(Rect2(196, y - 20, 112, 27), Color(Look.NIGHT, 0.82))
 			_text(Vector2(252, y), "%s %d" % [row[1], ceili(row[0])], 20, Look.CANDLE, 108)
 			y += 31.0
+	# Powers taken from elites stand beside them, four in a column.
+	var i := 0
+	for id in sim.lent:
+		var at := Vector2(382 + 124 * (i / 4), 56 + 31 * (i % 4))
+		draw_rect(Rect2(at.x - 59, at.y - 20, 118, 27), Color(Look.NIGHT, 0.82))
+		_text(at, "%s %d" % [Data.ELITES[id].name, ceili(sim.lent[id])], 20, Color("e2c4ff"), 114)
+		i += 1
 
 ## Life of the miniboss, smaller than the bar of a boss and below the clock.
 func _chief(e) -> void:
 	var w := 270.0
 	var r := Rect2(size.x * 0.5 - w * 0.5, 112, w, 12)
-	draw_rect(Rect2(r.position.x - 8, 78, w + 16, 54), Color(Look.NIGHT, 0.82))
+	draw_rect(Rect2(r.position.x - 8, 78, w + 16, 54 if e.elite == "" else 74), Color(Look.NIGHT, 0.82))
+	if e.elite != "":
+		_text(Vector2(size.x * 0.5, 146), main.view.powers_of(e), 18, Color("e2c4ff"), w)
 	_text(Vector2(size.x * 0.5, 102), e.chief[1], 23, Look.BONE, w, Look.title)
 	draw_rect(r.grow(2.0), IRON)
 	draw_rect(r, Color("1a0d0e"))

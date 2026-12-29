@@ -688,6 +688,7 @@ func state_changed() -> void:
 	_keep(sim.haul)
 	dropped = []
 	opened = ""
+	var first: bool = won and beaten.get(sim.map_id, 0) == 0
 	if won:
 		var before := {}
 		var fresh := []
@@ -705,13 +706,20 @@ func state_changed() -> void:
 		if sim.map_id == "throne" and sim.level_map >= Data.KING_LEVEL and kings < Data.KING_LEVEL:
 			opened = "Levels above %d are open everywhere" % Data.FREE_LEVEL
 	# What was slain is kept even when the hero falls later. The throne always gives twice.
+	if first:
+		_drop_item(sim.map_id)
 	for what in sim.trophies + (["boss"] if won and sim.map_id == "throne" else []):
-		if randf() < {"mini": 0.35, "elite": 0.7, "boss": {"pit": 0.4, "night": 0.3}.get(sim.map_id, 1.0)}[what]:
+		if randf() < find_chance(what, sim.map_id, sim.level_map):
 			_drop_item(sim.map_id)
 	save()
 	audio.play("win" if won else "lose")
 	audio.music("music_night")
 	ending = 1.5
+
+## How likely something slain leaves a unique item.
+static func find_chance(what: String, place: String, level: int) -> float:
+	var row: bool = what == "boss" and Data.MAPS[place].bosses.size() > 1
+	return (Data.FINDS_ROW if row else Data.FINDS[what]) * (1.0 + 0.02 * (level - 1))
 
 ## New items come first. Found again, an item gains a rank.
 func _drop_item(from: String) -> void:

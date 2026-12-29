@@ -13,7 +13,7 @@ const HEROES := {
 		"build": {"weapon": "axe", "lead": "weapon", "passives": ["thirst", "hunter"], "links": {
 			"weapon": ["cleave", "heavy", "leech", "bloodburst", "crits", "wider"], "armor": ["quake", "onkill", "wider", "heavy", "knock", "opener"],
 			"helmet": ["offering", "wider", "openveins", "crits"], "gloves": ["rend", "openveins", "critd", "crits"], "shoes": ["leap", "wider", "knock", "heavy"]}},
-		"text": "Up to 60% more damage and 30% speed as HP drops. Takes 12% less damage."},
+		"text": "Up to 60% more damage and 30% speed as HP drops. Takes 12% less damage. At half HP or less each kill heals 1% of max HP."},
 	"dancer": {"name": "Blade Dancer", "sector": 1, "hp": 115.0, "speed": 210.0,
 		"build": {"weapon": "sword", "lead": "weapon", "passives": ["echoing", "stone"], "links": {
 			"weapon": ["flicker", "leech", "crits", "critd", "wider", "echo"], "armor": ["rain", "oncrit", "critd", "wider", "shock", "heavy"],
@@ -43,7 +43,7 @@ const HEROES := {
 		"build": {"weapon": "fire", "lead": "weapon", "passives": ["grave", "wisp"], "links": {
 			"weapon": ["skeletons", "swarm", "frenzy", "rite_poison", "spread", "toxin"], "armor": ["cloud", "onkill", "wider", "spread", "quickvenom", "toxin"],
 			"helmet": ["golem", "frenzy", "heavy", "wider"], "gloves": ["totem", "swarm", "frenzy", "wider"], "shoes": ["blink", "swift", "", ""]}},
-		"text": "Minions deal 25% more damage, and you keep one more skeleton."},
+		"text": "Minions deal 25% more damage, and you keep one more skeleton. Every 8th kill raises one for 12 seconds, whatever your build."},
 	"witch": {"name": "Thornwitch", "sector": 3, "hp": 108.0, "speed": 206.0, "mods": {"thrift": 0.25, "hex": 0.15},
 		"build": {"weapon": "fire", "lead": "weapon", "passives": ["chill", "omens"], "links": {
 			"weapon": ["souls", "multi", "wither", "deepcold", "frost", "heavy"], "armor": ["h_frail", "lamplight", "h_lead", "wider", "thrift", ""],
@@ -118,7 +118,7 @@ const MAINS := {
 	"caustic": {"rate": 0.8, "mult": 0.95, "range": 360.0, "kinds": ["proj", "area", "use"], "tags": ["skill", "poison", "proj"], "text": "A flask bursts where it hits and leaves a poisonous cloud. Poison projectile."},
 	"pods": {"rate": 1.0, "mult": 1.05, "range": 390.0, "kinds": ["area", "use"], "tags": ["skill", "poison"], "text": "Three rotten pods land in a crowd, swell and burst. Poison."},
 	"rend": {"rate": 0.75, "mult": 1.05, "range": 150.0, "arc": 1.35, "kinds": ["melee", "area", "use"], "tags": ["attack", "phys"], "text": "Tearing cuts that always make enemies bleed. Physical attack, melee."},
-	"skeletons": {"rate": 1.4, "mult": 0.7, "range": 520.0, "kinds": ["minion"], "tags": ["minion", "phys"], "text": "Keeps up to 5 skeletons fighting for you. Minion."},
+	"skeletons": {"rate": 1.4, "mult": 0.7, "range": 520.0, "kinds": ["minion"], "tags": ["minion", "phys"], "text": "Keeps up to 5 skeletons fighting for you. What they strike is slowed. Minion."},
 	"totem": {"rate": 2.5, "mult": 1.3, "range": 480.0, "kinds": ["minion", "proj", "area"], "tags": ["minion", "fire"], "text": "Keeps a totem throwing fireballs near you. Minion, fire projectiles."},
 	"molten": {"rate": 0.62, "mult": 0.95, "range": 130.0, "arc": 1.3, "kinds": ["melee", "area", "use"], "tags": ["attack", "fire"], "text": "Each swing knocks two burning embers loose that burst around the enemy. Fire attack, melee."},
 	"corpse": {"rate": 0.75, "mult": 1.35, "range": 380.0, "kinds": ["area", "use"], "tags": ["skill", "phys"], "text": "Up to three places where enemies just died burst open. Physical."},
@@ -497,7 +497,7 @@ const SKILLS := {
 	"star": {"name": "Starfall", "cd": 7.0, "text": "A star strikes the thickest crowd. Lightning."},
 	"chain": {"name": "Chain Lightning", "cd": 6.0, "text": "Jumps between 6 enemies. Lightning."},
 	"ward": {"name": "Wind Ward", "cd": 11.0, "text": "For 4 seconds take 60% less damage and push enemies back. Cold."},
-	"skeletons": {"name": "Raise Dead", "cd": 12.0, "text": "Four skeletons fight for you for 14 seconds. Minion."},
+	"skeletons": {"name": "Raise Dead", "cd": 12.0, "text": "Four skeletons fight for you for 14 seconds and slow what they strike. Minion."},
 	"golem": {"name": "Grave Golem", "cd": 16.0, "text": "A golem draws enemies to itself for 20 seconds. Minion."},
 	"totem": {"name": "Ember Totem", "cd": 9.0, "text": "A totem throws fireballs for 9 seconds. Minion, fire."},
 	"rage": {"name": "Rage", "cd": 12.0, "text": "Attack 70% faster and take 40% less damage for 4 seconds."},
@@ -701,7 +701,7 @@ const MAPS := {
 	"night": {"name": "The Long Night", "bosses": ["plaguer", "gaoler", "duelist", "colossus", "smith", "seer"], "duel": true, "enter": "Face the night", "after": ["ossuary", "forge", "observatory", "orchard"],
 		"plan": {"shape": "arena"},
 		"text": "Six bosses, one after another, with no rest but the walk between them. You arrive with 20 upgrades.",
-		"drops": ["hourglass", "candelabra", "epitaph", "rod"]},
+		"drops": ["hourglass", "candelabra", "epitaph", "rod", "names"]},
 	"throne": {"name": "The Hollow Throne", "bosses": ["king"], "duel": true, "enter": "Face the king", "after": ["graveyard", "abbey", "crypt", "wood"],
 		"plan": {"shape": "arena"},
 		"text": "The final boss. Each level opens once the graveyard, abbey, crypt and wood are won on that level. Defeating him on level 10 opens levels 13 to 20 everywhere.",
@@ -716,12 +716,28 @@ const KING_LEVEL := 10
 const TIERS := [
 	{"name": "Dusk", "text": ""},
 	{"name": "Midnight", "text": "Twice as many elites, and minibosses carry an elite power. Bosses hold two trials."},
-	{"name": "Witching Hour", "text": "Minibosses come in pairs. Bosses become enraged at 60% HP and hold three trials."},
+	{"name": "Witching Hour", "text": "Elites have two powers, and minibosses come in pairs. Bosses become enraged at 60% HP and hold three trials."},
 	{"name": "Last Night", "text": "All enemies are 12% faster, and bosses hardly pause."},
 ]
 
 static func tier(map_level: int) -> int:
 	return clampi((map_level - 1) / 5, 0, TIERS.size() - 1)
+
+## Where each map stands on the way through all of them: column and row. The roads between come from "after".
+const ATLAS := {
+	"graveyard": Vector2(0, 2), "abbey": Vector2(1, 1), "village": Vector2(1, 3),
+	"gaol": Vector2(2, 0), "crypt": Vector2(2, 1), "pit": Vector2(2, 2), "wood": Vector2(2, 3), "causeway": Vector2(2, 4),
+	"forge": Vector2(3, 0), "ossuary": Vector2(3, 1), "throne": Vector2(3, 2), "orchard": Vector2(3, 3), "observatory": Vector2(3, 4),
+	"night": Vector2(4, 2),
+}
+
+## Whether one map comes somewhere before another.
+static func leads_to(first: String, later: String) -> bool:
+	return MAPS[later].after.any(func(k): return k == first or leads_to(first, k))
+
+## Roads that end at a map. What another road already implies is left out.
+static func roads(id: String) -> Array:
+	return MAPS[id].after.filter(func(k): return not MAPS[id].after.any(func(o): return leads_to(k, o)))
 
 ## Minibosses of each map: the first comes after one minute, the second, an elite boss, after two.
 ## [monster kind in sim.gd, name, moves]
@@ -740,6 +756,26 @@ const CHIEFS := {
 }
 
 const MAX_RANK := 5
+## Chance of a unique item for each miniboss, elite boss and boss slain. Harder levels give 2% more of it for each level.
+## The first win on a map always brings one. Maps where bosses come in a row give less for each.
+const FINDS := {"mini": 0.06, "elite": 0.15, "boss": 0.3}
+const FINDS_ROW := 0.11
+
+## What makes an elite, and what it lends to a hero with the Belt of Borrowed Names. The rules are in sim.gd.
+const ELITES := {
+	"swift": {"name": "Swift", "gain": {"speed": 0.2}},
+	"volatile": {"name": "Volatile", "gain": {}, "text": "Slain enemies have a 30% chance to explode"},
+	"stout": {"name": "Stout", "gain": {"armor": 0.15}},
+	"foul": {"name": "Foul", "gain": {"poison": 0.4, "burn": 0.3}},
+	"icy": {"name": "Icy", "gain": {"cold": 0.4, "area": 0.15}},
+	"stormlit": {"name": "Stormlit", "gain": {"light": 0.4, "crit": 0.1}},
+	"fiery": {"name": "Fiery", "gain": {"fire": 0.4, "proj": 0.2}},
+	"warding": {"name": "Warding", "gain": {"dodge": 0.15}},
+	"mending": {"name": "Mending", "gain": {"regen": 5.0}},
+	"calling": {"name": "Calling", "gain": {"minion": 0.5}, "text": "3 skeletons rise at once"},
+	"savage": {"name": "Savage", "gain": {"dmg": 0.3}},
+	"driving": {"name": "Driving", "gain": {"aspd": 0.25, "cdr": 0.2}},
+}
 ## One item can be worn in each of these places.
 const GEAR := {"weapon": "Weapon", "helmet": "Helmet", "armor": "Armor", "gloves": "Gloves", "belt": "Belt", "shoes": "Shoes", "necklace": "Necklace", "earring": "Earring", "ring": "Ring"}
 ## A unique weapon also sets the kind of the basic attack ("type"). "mods" are plain bonuses with the same names as in the tree.
@@ -818,6 +854,7 @@ const UNIQUES := {
 	"quill": {"name": "Raven Quill", "slot": "weapon", "type": "bow", "mods": {"trigger": 0.1}, "text": "A trigger has a 25% chance not to rest at all."},
 	"rod": {"name": "The Master's Rod", "slot": "weapon", "type": "fire", "mods": {"lvl_weapon": 3.0}, "text": "Old hands taught it well."},
 	"sickle": {"name": "Grave Sickle", "slot": "weapon", "type": "sword", "mods": {"cdr": 0.05}, "text": "Each kill takes 0.1 seconds off all your buttons."},
+	"names": {"name": "Belt of Borrowed Names", "slot": "belt", "mods": {"hp": 0.06}, "text": "Elites and elite bosses you slay lend you their powers for 20 seconds."},
 	"scholar": {"name": "Scholar's Skull", "slot": "helmet", "mods": {"lvl_helmet": 2.0, "lvl_sup": 5.0}, "text": "It still mutters the answers."},
 	"antlers": {"name": "Antlers of the Wood", "slot": "helmet", "mods": {"hp": 0.08, "dodge": 0.05}, "text": "Dodging a hit strikes everything near you."},
 	"mirror": {"name": "Mirror Plate", "slot": "armor", "mods": {"shield": 20.0}, "text": "Whenever your soul shield takes a hit, everything near you is struck."},

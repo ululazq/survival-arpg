@@ -55,7 +55,8 @@ const HORDE := {
 }
 const HEAL_R := 170.0
 const PYRE := 190.0         # reach of the Living Pyre
-const ELITES := ["swift", "volatile", "stout"]
+const LEAD_R := 200.0 # how far elites shield or drive others
+const LENT := 20.0 # seconds the Belt of Borrowed Names keeps a power
 
 ## An active skill in a piece of equipment, with the supports beside it that do something.
 class Link:
@@ -97,7 +98,9 @@ class Enemy:
 	var aim := Vector2.ZERO # zealot: direction of the rush
 	var wind := 0.0       # zealot: seconds until the rush
 	var rush := 0.0       # zealot: seconds of rush left
-	var elite := ""
+	var elite := ""       # its power, a key of Data.ELITES
+	var also := ""        # the second one on later levels
+	var act := 1.5        # elite: seconds until its power works again
 	var r := 17.0
 	var chief := []       # miniboss: his row in Data.CHIEFS
 	var big := false      # the second miniboss of a run, an elite boss
@@ -127,6 +130,9 @@ class Enemy:
 	var yaw := 0.0 # the three below are for drawing only
 	var age := 0.0
 	var hit_t := 0.0
+
+	func bears(id: String) -> bool:
+		return elite == id or also == id
 
 class Minion:
 	var kind := "skeleton" # skeleton, golem, totem
@@ -327,6 +333,10 @@ var orrery_n := 0
 var glass_next := 0.0      # rest of the Last Hour
 var beat := 0
 var trophies: Array = []   # "mini", "elite" and "boss", each may give an item after the run
+var lent := {}             # powers of slain elites -> seconds left, for the Belt of Borrowed Names
+var lent_mods := {}        # what they add together
+var warders: Array = []    # elites that shield or drive those near them, found again each step
+var drivers: Array = []
 var champions := 0         # elites, minibosses and bosses slain
 var news := ""             # shown in the middle of the screen for a moment
 var news_t := 0.0
@@ -561,7 +571,7 @@ func has(id: String) -> bool:
 	return id in perks
 
 func m(key: String) -> float:
-	return mods.get(key, 0.0)
+	return mods.get(key, 0.0) + lent_mods.get(key, 0.0)
 
 ## A number from the forms of the main skill, 0 while something else deals the damage.
 func f(key: String) -> float:
@@ -782,6 +792,8 @@ func step(dt: float, move: Vector2) -> void:
 	land.follow(pos)
 	might_t = maxf(0.0, might_t - dt)
 	haste_t = maxf(0.0, haste_t - dt)
+	if not lent.is_empty():
+		_borrow(dt)
 	if boss == null:
 		if fallen > 0:
 			wait -= dt
@@ -822,6 +834,41 @@ func step(dt: float, move: Vector2) -> void:
 		state = "dead"
 	elif state == "run" and xp >= xp_need():
 		_level_up()
+
+## Powers of slain elites run out one by one.
+func _borrow(dt: float) -> void:
+	var n := lent.size()
+	for id in lent.keys():
+		lent[id] -= dt
+		if lent[id] <= 0.0:
+			lent.erase(id)
+	if lent.size() != n:
+		_lend()
+
+func _lend() -> void:
+	lent_mods.clear()
+	for id in lent:
+		var gain: Dictionary = Data.ELITES[id].gain
+		for k in gain:
+			lent_mods[k] = lent_mods.get(k, 0.0) + gain[k]
+
+func _take_powers(e: Enemy) -> void:
+	var names := []
+	for id in [e.elite, e.also]:
+		if id == "":
+			continue
+		lent[id] = LENT
+		names.append(Data.ELITES[id].name)
+		if id == "calling":
+			var with := cur
+			cur = null
+			for i in 3:
+				_raise("skeleton", pos + Vector2.from_angle(TAU * i / 3.0) * 50.0, LENT)
+			cur = with
+	_lend()
+	tell("You take " + " and ".join(names))
+	_fx("wave", pos, 120.0, 0.5)
+	sfx("rage")
 
 func tell(what: String) -> void:
 	news = what
@@ -1685,7 +1732,12 @@ func _minions(dt: float) -> void:
 					_fx("slam", g.pos, 92.0 * area(), 0.3)
 					sfx("quake")
 				else:
-					_area(goal, 24.0, power(atk.mult if g.mine == lead else 0.55, tags), 40.0)
+					var wide := 34.0 * area()
+					_area(goal, wide, power(atk.mult if g.mine == lead else 0.55, tags), 40.0)
+					# Skeletons hold up what they strike, so they also guard the hero.
+					for e in _near(goal, wide):
+						if e.chief.is_empty() and e.pos.distance_to(goal) < wide + e.r:
+							e.slow_t = maxf(e.slow_t, 0.9)
 		elif to.length() > 6.0:
 			g.moving = true
 			g.dir = to
@@ -2074,8 +2126,11 @@ func _use_main(target: Vector2, k: float) -> void:
 				_brand(1 + more, mult, 4.0 * _long(), reach())
 		"skeletons":
 			var most := mini(MAX_SKELETONS, 5 + more + _more_skeletons() + (2 if sup("swarm") else 0))
-			if minions.filter(func(g): return g.mine == lead).size() < most:
-				_raise("skeleton", pos + _around(45.0, 70.0), 16.0)
+			var have := minions.filter(func(g): return g.kind == "skeleton" and g.mine == lead).size()
+			if have < most:
+				# Two at a time while more than half are missing.
+				for i in (2 if have * 2 < most else 1):
+					_raise("skeleton", pos + _around(45.0, 70.0), 16.0)
 				sfx("raise")
 		"totem":
 			if minions.filter(func(g): return g.mine == lead).size() < 1 + more + up("pair") + (1 if sup("swarm") else 0):
@@ -2651,6 +2706,13 @@ func _on_hit(t, dmg: float) -> void:
 	if t is Enemy and rng.randf() < (0.15 if sup("frost") else 0.0) + m("frost"):
 		t.frozen = maxf(t.frozen, 1.0)
 
+## Whether another elite of the list stands close to it.
+func _led(e: Enemy, by: Array) -> bool:
+	for w in by:
+		if w != e and w.hp > 0.0 and w.pos.distance_squared_to(e.pos) < LEAD_R * LEAD_R:
+			return true
+	return false
+
 func _hurt(e: Enemy, dmg: float, push: Vector2, plain := false) -> void:
 	if e.hp <= 0.0:
 		return
@@ -2664,6 +2726,8 @@ func _hurt(e: Enemy, dmg: float, push: Vector2, plain := false) -> void:
 				_fx("guard", e.pos + Vector2.from_angle(e.look) * 20.0, 22.0, 0.2, e.look)
 				sfx("block")
 		dmg = _final(dmg, e)
+		if not warders.is_empty() and _led(e, warders):
+			dmg *= 0.6
 		_on_hit(e, dmg)
 		if crit or dmg >= 60.0:
 			_number(e.pos, dmg, crit)
@@ -2749,6 +2813,13 @@ func _hurt(e: Enemy, dmg: float, push: Vector2, plain := false) -> void:
 					_hurt(o, -e.hp, Vector2.ZERO, true)
 					chaining = false
 					break
+		if hero_id == "reaver" and low():
+			heal(max_hp * 0.01)
+		if hero_id == "binder" and kills % 8 == 0 and minions.size() < 10:
+			var with := cur
+			cur = null
+			_raise("skeleton", e.pos, 12.0)
+			cur = with
 		if has("ratking") and kills % 40 == 0:
 			for i in 4:
 				_raise("skeleton", pos + Vector2.from_angle(TAU * i / 4.0) * 50.0, 10.0)
@@ -2769,11 +2840,13 @@ func _hurt(e: Enemy, dmg: float, push: Vector2, plain := false) -> void:
 		if e.elite != "":
 			champions += 1
 			heal(full() * (1.0 if has("molar") else 0.08))
-			if e.elite == "volatile":
+			if has("names"):
+				_take_powers(e)
+			if e.bears("volatile"):
 				telegraphs.append({"pos": e.pos, "follow": false, "r": 125.0, "wait": 0.0, "t": 0.9, "life": 0.9, "dmg": 18.0})
 		if has("witchlamp") and rng.randf() < 0.2 and lit.keys().any(func(id): return _hex(id, e) > 0.0):
 			strikes.append(_strike(e.pos, 0.12, 100.0, 2.0, 60.0, "poison"))
-		if has("lantern") and rng.randf() < 0.2:
+		if (has("lantern") and rng.randf() < 0.2) or (lent.has("volatile") and rng.randf() < 0.3):
 			strikes.append(_strike(e.pos, 0.12, 95.0, 2.0, 80.0, "fire"))
 		orbs.append({"pos": e.pos, "xp": (0 if e.voice > 0.0 or e.ends > 0.0 else (90 if e.big else 45) if e.chief else KINDS[e.kind].xp * (8 if e.elite != "" else 1)) + (1 if rng.randf() < m("xp") * KINDS[e.kind].xp else 0), "pull": false})
 		streak += 1
@@ -2808,12 +2881,12 @@ func _drops_of(e: Enemy) -> void:
 	var more: float = (1.0 + m("find")) * (1.6 if by_main and sup("robber") else 1.0)
 	if e.chief:
 		_leave(e.pos, 1.0 if e.big else 0.5)
-	elif luck.randf() < (1.0 if e.elite != "" and has("sack") else (0.25 if e.elite != "" else 0.0025) * more):
+	elif luck.randf() < (1.0 if e.elite != "" and has("sack") else ((0.4 if e.also != "" else 0.25) if e.elite != "" else 0.0025) * more):
 		_leave(e.pos, 0.3 if e.elite != "" else 0.0)
 
-func _leave(at: Vector2, shift: float) -> void:
+func _leave(at: Vector2, shift: float, kind := -1) -> void:
 	if spoils.size() < 30:
-		spoils.append({"pos": land.push(at + Vector2.from_angle(luck.randf() * TAU) * 24.0, 14.0), "item": Loot.roll(luck, level_map, shift), "t": 0.0, "pull": false})
+		spoils.append({"pos": land.push(at + Vector2.from_angle(luck.randf() * TAU) * 24.0, 14.0), "item": Loot.roll(luck, level_map, shift, kind), "t": 0.0, "pull": false})
 
 ## Items lie where they fell until the hero comes near, then they fly to him.
 func _spoils(dt: float) -> void:
@@ -2970,9 +3043,39 @@ func _packs() -> void:
 func _make_elite(e: Enemy) -> void:
 	if e.kind == BOMBER:
 		return
-	e.elite = ELITES[rng.randi() % ELITES.size()]
-	e.hp *= 12.0 if e.elite == "stout" else 6.0
+	_empower(e, 2 if tier >= 2 else 1)
+	e.hp *= 12.0 if e.bears("stout") else 6.0
 	e.max_hp = e.hp
+
+func _empower(e: Enemy, n: int) -> void:
+	var left: Array = Data.ELITES.keys()
+	e.elite = left.pop_at(rng.randi() % left.size())
+	if n > 1:
+		e.also = left.pop_at(rng.randi() % left.size())
+
+## What elites do besides their usual attacks, every few seconds while the hero is near.
+func _elite_acts(e: Enemy, dt: float, d: float) -> void:
+	if e.bears("mending"):
+		e.hp = minf(e.max_hp, e.hp + e.max_hp * (0.004 if e.chief else 0.03) * dt)
+	e.act -= dt
+	if e.act > 0.0 or d > 520.0:
+		return
+	e.act = 3.4
+	if e.bears("icy"):
+		telegraphs.append({"pos": e.pos, "follow": false, "r": 125.0, "wait": 0.0, "t": 1.0, "life": 1.0, "dmg": 12.0})
+	if e.bears("stormlit"):
+		telegraphs.append({"pos": pos, "follow": false, "r": 60.0, "wait": 0.0, "t": 1.0, "life": 1.0, "dmg": 12.0})
+	if e.bears("fiery"):
+		for i in 6:
+			_shoot(e.pos, Vector2.from_angle(TAU * i / 6.0 + e.age) * 170.0, 8.0)
+		sfx("fire")
+	if e.bears("foul") and pools.size() < 40:
+		_pool_at(e.pos, 46.0, 3.2)
+	if e.bears("calling"):
+		_fx("call", e.pos, 60.0, 0.6)
+		for i in 2:
+			if enemies.size() + later.size() < MAX_ENEMIES:
+				later.append([HUSK, e.pos + Vector2.from_angle(PI * i + e.age) * 45.0])
 
 ## Chests give an upgrade, shrines a blessing, a well heals. Chests are watched.
 func _prizes() -> void:
@@ -3051,8 +3154,8 @@ func _chief_comes(row: Array, big: bool, at: Vector2) -> void:
 	e.r = 34.0 if big else 30.0
 	e.hp = (3800.0 if big else 1200.0) * _grow(1.3, 1.2)
 	if big or tier > 0:
-		e.elite = ELITES[rng.randi() % ELITES.size()]
-	if e.elite == "stout":
+		_empower(e, 1)
+	if e.bears("stout"):
 		e.hp *= 1.35
 	e.max_hp = e.hp
 	_fx("call", e.pos, 110.0, 0.8)
@@ -3151,6 +3254,14 @@ func _enemies(dt: float) -> void:
 			if worn > 0.0:
 				_hurt_boss(worn, true)
 	var called := []
+	warders.clear()
+	drivers.clear()
+	for e in enemies:
+		if e.elite != "" and e.hp > 0.0:
+			if e.bears("warding"):
+				warders.append(e)
+			if e.bears("driving"):
+				drivers.append(e)
 	var lures := minions.filter(func(g): return g.kind in ["golem", "decoy"])
 	for e in enemies:
 		if e.hp <= 0.0:
@@ -3196,6 +3307,8 @@ func _enemies(dt: float) -> void:
 			continue
 		var d := to.length()
 		var dir := to / maxf(d, 0.01)
+		if e.elite != "":
+			_elite_acts(e, dt, d)
 		var lured := false
 		for g in lures:
 			if g.pos.distance_squared_to(e.pos) < 52900.0:
@@ -3304,8 +3417,10 @@ func _enemies(dt: float) -> void:
 			if e.path == Vector2.ZERO or (beat + e.no) % 5 == 0:
 				e.path = land.way(e.pos, pos)
 			dir = e.path * dir.length()
-		if e.elite == "swift":
+		if e.bears("swift"):
 			dir *= 1.25 if e.chief else 1.6
+		if not drivers.is_empty() and e.rush <= 0.0 and _led(e, drivers):
+			dir *= 1.3
 		var v: Vector2 = dir * k.speed * (0.65 if d < 200.0 and has("chill") else 1.0) * (1.0 - minf(0.6, 0.3 * _hex("h_lead", e))) * (0.55 if e.slow_t > 0.0 else (0.72 if e.chill_t > 0.0 else 1.0)) * (0.7 if d < 170.0 and has("shackles") else 1.0) * (1.12 if tier >= 3 else 1.0)
 		var cell = grid.get(Vector2i((e.pos / CELL).floor()))
 		if cell != null:
@@ -3319,7 +3434,7 @@ func _enemies(dt: float) -> void:
 		e.pos = land.push(e.pos + (v + e.push) * dt, minf(e.r, 24.0))
 		e.push = e.push.move_toward(Vector2.ZERO, 600.0 * dt)
 		if d < e.r + 16.0 and not e.mourns and (e.kind != BOMBER or e.chief):
-			hurt_player((k.dmg if not e.chief else (20.0 if e.rush > 0.0 else 14.0)) * (0.5 if e.burn_t > 0.0 and has("apron") else 1.0))
+			hurt_player((k.dmg if not e.chief else (20.0 if e.rush > 0.0 else 14.0)) * (1.5 if e.bears("savage") else 1.0) * (0.5 if e.burn_t > 0.0 and has("apron") else 1.0))
 	enemies = enemies.filter(func(e): return e.hp > 0.0)
 	for at in called:
 		_enemy(HUSK, at)
@@ -3451,7 +3566,9 @@ func _boss_falls() -> void:
 	trial = {}
 	champions += 1
 	trophies.append("boss")
-	for i in (2 if Data.MAPS[map_id].bosses.size() == 1 else 1):
+	# A boss always leaves something good, and one who stands alone something more.
+	_leave(boss.pos, 1.0, maxi(2, Loot.pick_kind(luck, level_map, 1.0)))
+	if Data.MAPS[map_id].bosses.size() == 1:
 		_leave(boss.pos, 1.0)
 	if queue.is_empty():
 		state = "won"

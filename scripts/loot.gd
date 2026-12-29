@@ -4,12 +4,13 @@ extends RefCounted
 
 const Passives = preload("res://scripts/tree.gd")
 
+## "force" makes the lines of legendary and mythic items stronger, so a good one can beat a unique item in plain numbers.
 const KINDS := [
-	{"name": "Common", "lines": 1, "weight": 60.0, "dust": 1, "again": 2},
-	{"name": "Rare", "lines": 2, "weight": 27.0, "dust": 3, "again": 5},
-	{"name": "Super Rare", "lines": 3, "weight": 9.5, "dust": 8, "again": 10},
-	{"name": "Legendary", "lines": 4, "weight": 3.0, "dust": 20, "again": 20},
-	{"name": "Mythic", "lines": 4, "weight": 0.5, "dust": 60, "again": 40},
+	{"name": "Common", "force": 1.0, "lines": 1, "weight": 60.0, "dust": 1, "again": 2},
+	{"name": "Rare", "force": 1.0, "lines": 2, "weight": 27.0, "dust": 3, "again": 5},
+	{"name": "Super Rare", "force": 1.0, "lines": 3, "weight": 9.5, "dust": 8, "again": 10},
+	{"name": "Legendary", "force": 1.25, "lines": 4, "weight": 3.0, "dust": 20, "again": 20},
+	{"name": "Mythic", "force": 1.5, "lines": 4, "weight": 0.5, "dust": 60, "again": 40},
 ]
 const UNIQUE_AGAIN := 15 # dust for another random line on a unique item
 const BAG := 120
@@ -197,11 +198,15 @@ static func name_of(item: Dictionary) -> String:
 static func mods(item: Dictionary) -> Dictionary:
 	var out: Dictionary = BASES[item.base].mods.duplicate() if item.has("base") else {}
 	for l in item.lines:
-		out[l[0]] = out.get(l[0], 0.0) + l[2]
+		out[l[0]] = out.get(l[0], 0.0) + worth(l, item.kind if item.has("base") else 0)
 	return out
 
-static func line_text(l: Array) -> String:
-	return Passives.describe({l[0]: l[2]})
+## What a line gives on an item of this rarity. Whole levels stay whole.
+static func worth(l: Array, kind := 0) -> float:
+	return l[2] * (1.0 if family(l[0]) == "lvl" else KINDS[kind].force)
+
+static func line_text(l: Array, kind := 0) -> String:
+	return Passives.describe({l[0]: worth(l, kind)})
 
 ## Whether a saved item can still be read, so later versions may change the lists above.
 static func sound(item) -> bool:

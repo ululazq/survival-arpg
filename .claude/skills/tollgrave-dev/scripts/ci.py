@@ -138,7 +138,7 @@ def rates(run):
     won, slow = collections.defaultdict(lambda: [0, 0]), 0.0
     for lines in logs(rows):
         for x in lines:
-            m = re.match(r"(\w+)@(\w+)\s+map (\d+) (free|base) .* (won|dead|run|levelup)\s+start=.*slowest=([\d.]+)", x)
+            m = re.match(r"(\w+)@(\w+)\s+map (\d+) (free|base|loot) .* (won|dead|run|levelup)\s+start=.*slowest=([\d.]+)", x)
             if m:
                 hero, place, level, kind, end, ms = m.groups()
                 slow = max(slow, float(ms))

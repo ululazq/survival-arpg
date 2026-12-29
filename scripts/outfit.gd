@@ -32,7 +32,7 @@ const UNIQUES := {
 	"shackles": ["shackles", "ffffff", "c98a4a"], "cantor": ["silk", "f0cc84", "f4dc98"], "puppet": ["silk", "b87078", "f0e0c0"],
 	"lantern": ["lantern", "ffffff", "ffc061"], "censer": ["lantern", "a89888", "ff7a35"], "witchlamp": ["lantern", "90a090", "9ee070"],
 	"noose": ["rope", "ffffff", "e0c890"], "sash": ["rope", "d8686c", "e8c87c"], "embalm": ["vials", "ffffff", "8fd4c4"],
-	"bandolier": ["vials", "c0d098", "a8e050"], "satchel": ["satchel", "b8a090", "ff9a4a"], "sack": ["satchel", "ffffff", "e6c77c"],
+	"bandolier": ["vials", "c0d098", "a8e050"], "satchel": ["satchel", "b8a090", "ff9a4a"], "sack": ["satchel", "ffffff", "e6c77c"], "names": ["rope", "d0b0f0", "cc73ff"],
 	"debt": ["boots", "b8a490", "e6c77c"], "runaway": ["boots", "e0a070", "e4ecf4"], "spurs": ["ironshoes", "c8a080", "e6c77c"],
 	"winter": ["furboots", "ffffff", "a9def2"], "twice": ["slippers", "c89cd8", "d9c8f0"], "moon": ["slippers", "e8f0ff", "dfe6ff"],
 	"barefoot": ["slippers", "f0d8a0", "f4dc98"], "ballast": ["anchors", "88b0b0", "7cc4b8"],

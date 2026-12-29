@@ -89,6 +89,8 @@ want = {re.search(r'"(\w+)"', v).group(1) for t in ("UNIQUES", "BASES") for v in
 say("worn shape that make_gear.py does not build", want - (shapes & listed))
 
 fought = {i for i, v in T["MAPS"].items() if '"duel"' not in v}
+say("map without a place in ATLAS", set(T["MAPS"]) - set(table(data, "ATLAS")))
+say("map without icon p_<id>.svg", {i for i in T["MAPS"] if "p_" + i not in icons})
 say("map without minibosses in CHIEFS", fought - set(T["CHIEFS"]))
 say("map without monsters in sim.gd", {i for i in fought if not re.search(r'^\t"%s": \[\[' % i, sim, re.M)})
 say("map without a style in view.gd", set(T["MAPS"]) - set(table(view, "STYLE")))

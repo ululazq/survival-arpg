@@ -52,6 +52,10 @@ static func outline(kind: String, c: Vector2, r: float) -> PackedVector2Array:
 			for i in 11:
 				var a := PI + PI * i / 10.0
 				out.append(c + Vector2(cos(a) * w, -r * 0.25 + sin(a) * r * 0.7))
+		"map":
+			# A coffin lid: wide shoulders, narrow foot.
+			for p in [Vector2(-0.5, -1.0), Vector2(0.5, -1.0), Vector2(0.92, -0.4), Vector2(0.52, 1.0), Vector2(-0.52, 1.0), Vector2(-0.92, -0.4)]:
+				out.append(c + p * r)
 		"aura":
 			# A disc with four points, like the ring of the life globe, because an aura locks part of it.
 			for i in 32:

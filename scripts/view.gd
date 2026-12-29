@@ -1631,6 +1631,9 @@ func _draw_crowd() -> void:
 			size *= 1.4
 			_flat(RUNE, p, 1.5, Color(ELITE, 0.9), 0.9, clock * 0.9)
 			_flat(LIGHT, p, 2.4, Color(ELITE, 0.5), 1.0)
+			if e.bears("warding") or e.bears("driving"):
+				# How far it shields or drives the others.
+				_flat(RING, p, sim.LEAD_R / U, Color(ELITE, 0.45), 0.6, 0.02)
 			# How much life an elite has left.
 			var k: float = clampf(e.hp / e.max_hp, 0.0, 1.0)
 			_line(p + Vector3(-0.8, 2.9, 0), p + Vector3(0.8, 2.9, 0), 0.13, Color(0.05, 0.04, 0.07, 0.9), 0.0)
@@ -2070,11 +2073,28 @@ func _draw_effect(f: Dictionary, here: Vector3, chest: Vector3) -> void:
 		"hurt":
 			_flat(RING, here * Vector3(1, 0, 1), r * (0.6 + k), Color(1, 0.2, 0.14, fade), 0.3, 0.08)
 
-## Drawn on the hud, below everything else there: night at the edges and damage numbers.
+## The powers of an elite above its head, so the player knows what is coming and what can be taken.
+func _name_elite(on: Control, area: Vector2, e) -> void:
+	var spot := cam.unproject_position(at(e.pos, 3.3))
+	if not Rect2(Vector2.ZERO, area).has_point(spot):
+		return
+	var font: Font = main.hud.Look.strong
+	var from := spot - Vector2(110, 0)
+	on.draw_string_outline(font, from, powers_of(e), HORIZONTAL_ALIGNMENT_CENTER, 220, 19, 6, Color(0.05, 0.04, 0.05, 0.9))
+	on.draw_string(font, from, powers_of(e), HORIZONTAL_ALIGNMENT_CENTER, 220, 19, Color(0.9, 0.78, 1.0))
+
+static func powers_of(e) -> String:
+	return Data.ELITES[e.elite].name + (", " + Data.ELITES[e.also].name if e.also != "" else "")
+
+## Drawn on the hud, below everything else there: night at the edges, names of elites and damage numbers.
 func draw_dark(on: Control, area: Vector2) -> void:
 	on.draw_texture_rect(shade, Rect2(-area * 0.12, area * 1.24), false, Color(0.02, 0.02, 0.05))
 	if sim.danger() and sim.state == "run":
 		on.draw_texture_rect(shade, Rect2(-area * 0.12, area * 1.24), false, Color(0.65, 0.04, 0.03, 0.9))
+	if main.hud.panel == null:
+		for e in sim.enemies:
+			if e.elite != "" and e.chief.is_empty() and e.hp > 0.0 and e.age > 0.4:
+				_name_elite(on, area, e)
 	if _calm():
 		return
 	for f in sim.fx:

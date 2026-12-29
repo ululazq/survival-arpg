@@ -74,15 +74,19 @@ func _init() -> void:
 	dice.seed = hash(hero)
 	# Level 11 is only reported: what it shows helps to judge the later difficulties.
 	for map_level in [1, 5, 11]:
-		for s in range(1, 9 if map_level < 11 else 5):
+		for s in range(1, 9 if map_level < 11 else 7):
 			# Odd seeds play the default build, even seeds a random one with uniques. Later levels wear more of them.
-			var free: bool = s % 2 == 0
+			# Two more fights at level 11 wear nine legendary and mythic items instead, to compare them with unique ones.
+			var rolled: bool = map_level == 11 and s > 4
+			var free: bool = s % 2 == 0 and not rolled
 			var gear: Array = []
 			var worn: Array = _some(Data.GEAR.keys(), {1: 2, 5: 5, 11: 9}[map_level])
-			for place_ in worn:
+			for place_ in worn if not rolled else []:
 				if free or map_level > 1:
 					gear.append(_any(items.filter(func(id): return Data.UNIQUES[id].slot == place_)))
 			var loot: Array = _finds(Data.GEAR.keys().filter(func(p): return not p in worn), map_level) if map_level > 1 else []
+			if rolled:
+				loot = Data.GEAR.keys().map(func(p): return Loot.roll(dice, map_level, 0.0, 3 + int(dice.randf() < 0.25), p))
 			# The random lines of the unique items.
 			for id in gear:
 				loot.append({"level": map_level, "lines": [Loot.line(dice, Data.UNIQUES[id].slot, map_level, [])]})
@@ -119,7 +123,7 @@ func _init() -> void:
 			bosses += int(sim.boss != null or sim.fallen > 0)
 			fails += int(map_level < 11 and not sim.state in ["won", "dead"])
 			print("%-16s map %d %s %-4s start=%.0f t=%.0f hp=%.0f lv=%d kills=%d boss=%.0f%% peak=%d slowest=%.1fms" % [
-				hero + "@" + place, map_level, ("free " if free else "base ") + b.weapon + "/" + sim.main_id + " [" + "+".join(sim.lead.supports) + "] " + "+".join(sim.links.filter(func(l): return not l.lead).map(func(l): return l.id + ("<" + l.trigger if l.trigger != "" else ""))) + " " + "+".join(b.passives) + " " + "+".join(gear) + " " + "".join(Passives.keystones(b.tree)), sim.state, met, sim.time, sim.hp, sim.level, sim.kills,
+				hero + "@" + place, map_level, ("free " if free else ("loot " if rolled else "base ")) + b.weapon + "/" + sim.main_id + " [" + "+".join(sim.lead.supports) + "] " + "+".join(sim.links.filter(func(l): return not l.lead).map(func(l): return l.id + ("<" + l.trigger if l.trigger != "" else ""))) + " " + "+".join(b.passives) + " " + "+".join(gear) + " " + "".join(Passives.keystones(b.tree)), sim.state, met, sim.time, sim.hp, sim.level, sim.kills,
 				100.0 * sim.boss.hp / sim.boss.max_hp if sim.boss else -1.0, most, slow / 1000.0])
 	if Main.points_for(499) != 0 or Main.points_for(500) != 1 or Main.points_for(1100) != 2 or Main.reward(100, true, 1) != 900:
 		printerr("SCRIPT ERROR: XP or point maths changed")
@@ -127,6 +131,7 @@ func _init() -> void:
 		_check_lands()
 		_check_same_seed()
 		_check_trials()
+		_check_elites()
 		_check_elements()
 		_check_main_button()
 		_check_old_builds()
@@ -982,7 +987,64 @@ func _check_loot() -> void:
 	want.call("a full bag turns the rest to dust", m.bag.size() == Loot.BAG and m.found_dust > 0)
 	m.audio.free()
 	m.free()
+	# A legendary item is worth more than its lines, and whole levels stay whole.
+	var good := {"base": "band", "kind": 3, "level": 12, "lines": [["dmg", 3, 0.06], ["lvl_weapon", 3, 1.0]]}
+	want.call("legendary lines are stronger", is_equal_approx(Loot.mods(good).dmg, 0.075) and Loot.mods(good).lvl_weapon == 1.0 and Loot.line_text(good.lines[0], 3) != Loot.line_text(good.lines[0]))
+	# How often unique items come: about one in two won runs, not two in each.
+	var sum := {}
+	for level in [1, 11, 20]:
+		var twice: int = 2 if level > 10 else 1
+		sum[level] = twice * Main.find_chance("mini", "forge", level) + twice * Main.find_chance("elite", "forge", level) + Main.find_chance("boss", "forge", level)
+	print("UNIQUES for each won run ", sum)
+	want.call("unique items are rare", sum[1] > 0.4 and sum[1] < 0.6 and sum[20] < 1.1)
 	print("LOOT checked")
+
+## Elites: each power does something to the fight, and the Belt of Borrowed Names takes it over.
+func _check_elites() -> void:
+	var want := func(what: String, ok: bool) -> void:
+		if not ok:
+			printerr("SCRIPT ERROR: elites: ", what)
+	for id in Data.ELITES:
+		var row: Dictionary = Data.ELITES[id]
+		want.call(id + " lends something", not row.gain.is_empty() or row.has("text"))
+		for k in row.gain:
+			want.call(id + " can be read", Passives.describe({k: row.gain[k]}) != "")
+		var sim = Sim.new(1, 3, "reaver", {}, ["names"], "graveyard")
+		sim.main_on = false
+		var e = sim._enemy(sim.HUSK, sim.pos + Vector2(170, 0))
+		var other = sim._enemy(sim.HUSK, sim.pos + Vector2(230, 0))
+		e.elite = id
+		e.hp = 500.0
+		e.max_hp = 1000.0
+		other.hp = 500.0
+		sim._enemies(1.0 / 60.0)
+		sim.cur = null
+		sim.crit = false
+		match id:
+			"warding": want.call("warding shields its neighbours, not itself", sim._led(other, sim.warders) and not sim._led(e, sim.warders))
+			"driving": want.call("driving drives its neighbours", sim._led(other, sim.drivers))
+		if id in ["icy", "stormlit", "fiery", "foul", "calling", "mending"]:
+			var before := [sim.telegraphs.size(), sim.shots.size(), sim.pools.size(), sim.enemies.size()]
+			for i in 120:
+				sim.hp = sim.max_hp
+				sim._enemies(1.0 / 60.0)
+			var after := [sim.telegraphs.size(), sim.shots.size(), sim.pools.size(), sim.enemies.size()]
+			want.call(id + " acts", before != after or e.hp > 500.0)
+		# Slain, it lends its power for a while.
+		var bare: Dictionary = {}
+		for k in row.gain:
+			bare[k] = sim.m(k)
+		sim._hurt(e, 99999.0, Vector2.ZERO, true)
+		want.call(id + " is taken", sim.lent.has(id) and row.gain.keys().all(func(k): return is_equal_approx(sim.m(k), bare[k] + row.gain[k])))
+		if id == "calling":
+			want.call("calling raises three", sim.minions.size() == 3)
+		sim._borrow(sim.LENT + 1.0)
+		want.call(id + " runs out", sim.lent.is_empty() and row.gain.keys().all(func(k): return is_equal_approx(sim.m(k), bare[k])))
+	var late = Sim.new(11, 3, "reaver", {}, [], "graveyard")
+	var two = late._enemy(late.HUSK, late.pos + Vector2(300, 0))
+	late._make_elite(two)
+	want.call("later elites have two different powers", two.elite != "" and two.also != "" and two.elite != two.also)
+	print("ELITES checked")
 
 ## Levels of skills and supports, and the supports that change numbers of a whole build.
 func _check_levels() -> void:
