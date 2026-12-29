@@ -488,10 +488,16 @@ func _check_chains() -> void:
 	sim = make.call({"weapon": ["fireball", "hoard"], "armor": ["star", "hoard"], "shoes": ["dash"]})
 	run.call(sim, 12.0, func(): pass)
 	want.call("a button that waits stores strikes", sim.owner("star").stored == 4.0)
-	var n: int = sim.casts
-	want.call("the next use lets them go", sim.use("star") and sim.owner("star").stored == 0.0 and sim.again.size() == 4)
+	var n := [0, false]
+	# Starfall waits for something to aim at.
+	run.call(sim, 10.0, func():
+		if not n[1]:
+			n[0] = sim.casts
+			n[1] = sim.use("star")
+			if n[1]:
+				want.call("the next use lets them go", sim.owner("star").stored == 0.0 and sim.again.filter(func(a): return a.link == sim.owner("star")).size() == 4))
 	run.call(sim, 1.0, func(): pass)
-	want.call("and they are cast", sim.casts >= n + 4)
+	want.call("and they are cast", n[1] and sim.casts >= n[0] + 4)
 	# A shade works from its own place and never moves the hero.
 	for id in Data.MAINS.keys().filter(func(k): return Data.works("shade", k, [])):
 		sim = make.call({"weapon": [id, "shade"], "armor": ["star" if id != "star" else "nova", "shade"], "shoes": ["dash"]})

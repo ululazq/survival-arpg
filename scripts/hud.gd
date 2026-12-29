@@ -652,7 +652,11 @@ func show_skills() -> void:
 	var pool := _pool()
 	var works: bool = now == "" or main.fits(piece, slot, now)
 	var info: Dictionary = _what(now) if now != "" else {"name": "Empty socket", "text": "Choose a support for %s, or another skill that shares its supports." % _names(beside) if not beside.is_empty() else "Choose any active skill. Supports in the other sockets change it."}
-	var heading := _row(page, 16)
+	# Name and text on the left, the two shelves of the list on the right.
+	var top_of_list := _row(page, 16)
+	var words := _col(top_of_list, 0)
+	words.size_flags_horizontal = SIZE_EXPAND_FILL
+	var heading := _row(words, 16)
 	_label(heading, info.name, 34, Look.CANDLE, Look.title)
 	var changed: Array = main.helped(piece, slot, now) if not body and now != "" and not is_skill else []
 	var about := ""
@@ -672,9 +676,9 @@ func show_skills() -> void:
 	says.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	if not body:
 		for kind in ["skills", "supports"]:
-			_button(heading, {"skills": "Active skills", "supports": "Supports"}[kind], func():
+			_button(top_of_list, {"skills": "Active skills", "supports": "Supports"}[kind], func():
 				shelf = kind
-				show_skills(), Vector2(160, 88), false, shelf == kind)
+				show_skills(), Vector2(160, 88), false, shelf == kind).size_flags_vertical = SIZE_SHRINK_CENTER
 	var text: String = info.text
 	if info.has("cd"):
 		text += " Recharges in %s seconds." % String.num(info.cd, 1)
@@ -696,7 +700,7 @@ func show_skills() -> void:
 				text += " Locks %s. All auras together lock %s." % [_locks(aura), _all_locks()]
 			else:
 				text += " Not lit: %s" % _unlit(aura)
-	_wrap(_label(page, text, 22, Look.BONE if works else Color("ff9d85")), 1000).custom_minimum_size.y = 32
+	_wrap(_label(words, text, 22, Look.BONE if works else Color("ff9d85")), 600).custom_minimum_size.y = 32
 	# Long lists scroll. The row that is cut off at the bottom shows that there is more.
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = SIZE_EXPAND_FILL

@@ -855,6 +855,12 @@ func _shades(dt: float) -> void:
 		s.next = attack_time() if s.link.lead else 99.0
 		pos = s.pos
 		var target = _nearest(reach() if s.link.lead else 420.0)
+		if target == null and s.link.lead:
+			# The hero moved on and took the crowd along. A shade with a short reach glides after it.
+			target = _nearest(320.0)
+			if target != null:
+				s.pos = target - (target - s.pos).normalized() * 45.0
+				pos = s.pos
 		if target != null:
 			s.dir = (target - s.pos).normalized()
 			s.since = 0.0
