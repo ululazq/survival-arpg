@@ -12,7 +12,9 @@ const LABELS := {
 	"projspeed": "projectile speed", "trigger": "damage of triggered skills", "burn": "burning, bleeding and poison damage", "ignite": "chance to burn on hit",
 	"shock": "chance to shock on hit", "frost": "chance to freeze on hit", "bossdmg": "damage to bosses", "dodge": "chance to dodge a hit",
 	"pickup": "pickup range", "movecd": "movement skill recharge speed", "close": "damage to enemies near you", "dur": "skill duration", "xp": "experience",
-	"aura": "aura strength", "hex": "hex strength", "cry": "shout strength",
+	"aura": "aura strength", "hex": "hex strength", "cry": "shout strength", "rest": "trigger recharge speed", "find": "chance for enemies to drop items",
+	"pow_weapon": "strength of skills in the weapon", "pow_armor": "strength of skills in the armor", "pow_helmet": "strength of skills in the helmet",
+	"pow_gloves": "strength of skills in the gloves", "pow_shoes": "strength of skills in the shoes",
 }
 
 const ICONS := {"area": "wider", "crit": "crits", "critm": "critd", "minion": "skeletons", "minion_life": "m_life", "minions": "swarm", "extra": "multi",
@@ -144,6 +146,9 @@ static func _link(out: Dictionary, a: String, b: String) -> void:
 static func describe(mods: Dictionary) -> String:
 	var lines := []
 	for k in mods:
+		if k.begins_with("lvl_"):
+			lines.append("+%d level%s for all %s" % [mods[k], "" if mods[k] < 2 else "s", "supports" if k == "lvl_sup" else "skills in the " + k.trim_prefix("lvl_")])
+			continue
 		match k:
 			"killheal": lines.append("Heal 3 HP every 10 kills")
 			"regen": lines.append("Regenerate %.1f HP per second" % mods[k])

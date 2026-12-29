@@ -7,6 +7,7 @@ const Main = preload("res://scripts/main.gd")
 const Sim = preload("res://scripts/sim.gd")
 const Bot = preload("res://tests/bot.gd")
 const Trials = preload("res://scripts/trials.gd")
+const Loot = preload("res://scripts/loot.gd")
 
 var dice := RandomNumberGenerator.new()
 
@@ -17,6 +18,18 @@ func _some(list: Array, n: int) -> Array:
 	var out := []
 	for i in n:
 		out.append(list.pop_at(dice.randi() % list.size()))
+	return out
+
+## What a player who got this far wears from the bag, one piece for each place in the list.
+func _finds(places: Array, map_level: int) -> Array:
+	return places.map(func(p): return Loot.roll(dice, map_level, 0.5, -1, p))
+
+## Every part of a build at the level a player who got this far has.
+func _trained(b: Dictionary, n: int) -> Dictionary:
+	var out := {}
+	for id in b.links.values().reduce(func(a, r): return a + r, []):
+		if id != "":
+			out[id] = n
 	return out
 
 ## A build like a curious player would make: any skill anywhere, with supports that work with it.
@@ -63,9 +76,14 @@ func _init() -> void:
 			# Odd seeds play the default build, even seeds a random one with uniques. Later levels wear more of them.
 			var free: bool = s % 2 == 0
 			var gear: Array = []
-			for place_ in _some(Data.GEAR.keys(), {1: 2, 5: 5, 11: 9}[map_level]):
+			var worn: Array = _some(Data.GEAR.keys(), {1: 2, 5: 5, 11: 9}[map_level])
+			for place_ in worn:
 				if free or map_level > 1:
 					gear.append(_any(items.filter(func(id): return Data.UNIQUES[id].slot == place_)))
+			var loot: Array = _finds(Data.GEAR.keys().filter(func(p): return not p in worn), map_level) if map_level > 1 else []
+			# The random lines of the unique items.
+			for id in gear:
+				loot.append({"level": map_level, "lines": [Loot.line(dice, Data.UNIQUES[id].slot, map_level, [])]})
 			var ranks := {}
 			for id in gear:
 				ranks[id] = 1 + map_level / 5
@@ -83,7 +101,7 @@ func _init() -> void:
 				printerr("SCRIPT ERROR: broken tree ", b.tree)
 			# As many sockets as a player with this many points has.
 			b.links = Data.opened(b.links, b.tree.size())
-			var sim = Sim.new(map_level, s, hero, b, gear, place, ranks)
+			var sim = Sim.new(map_level, s, hero, b, gear, place, ranks, loot, _trained(b, {1: 1, 5: 6, 11: 12}[map_level]))
 			var most := 0
 			var slow := 0
 			var steps := 0
@@ -113,6 +131,8 @@ func _init() -> void:
 		_check_saves()
 		_check_chains()
 		_check_auras()
+		_check_loot()
+		_check_levels()
 		_use_everything()
 	print("SMOKE " + hero + " reached_boss=%d unfinished=%d" % [bosses, fails])
 	quit(0 if bosses > 0 and fails == 0 else 1)
@@ -231,6 +251,9 @@ func _check_elements() -> void:
 				if sim.state != "run":
 					sim.pick(0)
 				sim.hp = sim.max_hp
+				if id == "corpse" and sim.graves.is_empty():
+					# Nothing dies here, so somebody has to have died before.
+					sim.graves.append([sim.pos + Vector2(70, 0), sim.time])
 				sim.step(1.0 / 60.0, Vector2.ZERO)
 				seen = seen or sim.enemies.any(func(e): return e.get(marks[want]) > 0.0)
 				if seen:
@@ -354,7 +377,7 @@ func _links(rows: Dictionary) -> Dictionary:
 func _check_links() -> void:
 	# Each trigger has to cast its skill during a run, and that skill has no button.
 	for t in Data.SUPPORTS.keys().filter(func(id): return Data.SUPPORTS[id].has("trigger")):
-		var sim = Sim.new(1, 3, "reaver", {"links": _links({"weapon": ["cleave", "heavy", "swift", "crits"], "helmet": ["nova", t], "shoes": ["dash"]})}, [])
+		var sim = Sim.new(1, 3, "reaver", {"links": _links({"weapon": ["cleave", "heavy", "swift", "crits"], "helmet": ["nova", t], "shoes": ["dash"]})}, ["reliquary"] if t == "onbreak" else [])
 		var nova = sim.chains[0]
 		if sim.skills != ["dash"] or sim.use("nova"):
 			printerr("SCRIPT ERROR: a triggered skill still has a button: ", t)
@@ -366,6 +389,8 @@ func _check_links() -> void:
 			if t == "onmove":
 				sim.use("dash")
 			sim.hp = sim.max_hp
+			if t == "onbreak":
+				sim.shield = 2.0
 			sim.sounds.clear()
 			# Some triggers need a hero who stands still for a while.
 			sim.step(1.0 / 60.0, Vector2.ZERO if t == "onstill" and i % 240 > 60 else Vector2.from_angle(i / 200.0))
@@ -554,19 +579,23 @@ func _use_everything() -> void:
 	var supports: Array = Data.SUPPORTS.keys()
 	var passives: Array = Data.PASSIVES.keys()
 	var used := {}
-	for i in 68:
+	for i in 76:
 		var main: String = mains[i % mains.size()]
 		# Two skills with a button and one that is cast by itself, each with other supports.
 		var rest: Array = others.filter(func(id): return id != main)
 		var take := func(n: int, k: int) -> Array: return range(n).map(func(q): return supports[(i * 7 + k + q) % supports.size()])
-		var cast: Array = ["oncrit", "onkill", "onhurt", "onmove", "rhythm", "onstill"]
+		var cast: Array = ["oncrit", "onkill", "onhurt", "onmove", "rhythm", "onstill", "auto", "onflow", "onbreak"]
 		var b := {"weapon": Data.WEAPONS.keys()[i % 5], "tree": [], "passives": range(2).map(func(k): return passives[(i * 2 + k) % passives.size()]),
-			"links": {"weapon": [main] + take.call(5, 0), "armor": [rest[i % rest.size()]] + take.call(5, 5).filter(func(id): return not id in cast), "helmet": [rest[(i + 20) % rest.size()], cast[i % 6]] + take.call(2, 10),
+			"links": {"weapon": [main] + take.call(5, 0), "armor": [rest[i % rest.size()]] + take.call(5, 5).filter(func(id): return not id in cast), "helmet": [rest[(i + 20) % rest.size()], cast[i % cast.size()]] + take.call(2, 10),
 				"gloves": [""], "shoes": [moves[i % moves.size()]] + take.call(3, 12)}}
 		var gear: Array = Data.GEAR.keys().map(func(p):
 			var fit: Array = Data.UNIQUES.keys().filter(func(id): return Data.UNIQUES[id].slot == p)
 			return fit[i % fit.size()])
-		var sim = Sim.new(1, i + 1, "monk", b, gear, ["graveyard", "forge", "throne"][i % 3])
+		# Every third fight in random items, among them each mythic power.
+		var loot: Array = Data.GEAR.keys().map(func(p): return Loot.roll(dice, 1 + i % 20, 0.0, 4, p)) if i % 3 == 2 else []
+		for item in loot:
+			used[item.power] = true
+		var sim = Sim.new(1, i + 1, Data.HEROES.keys()[i % Data.HEROES.size()], b, [] if i % 3 == 2 and i > 60 else gear, ["graveyard", "forge", "throne"][(i / 3) % 3], {}, loot, _trained(b, 1 + i % 20))
 		var done := {b.links.shoes[0]: 0}
 		if not Data.AURAS.has(b.links.armor[0]):
 			done[b.links.armor[0]] = 0
@@ -592,7 +621,7 @@ func _use_everything() -> void:
 		for k in done:
 			if done[k] == 0 and chances[k] > 0 and sim.state == "run" and not (not k in moves and "reaction" in sim.perks):
 				printerr("SCRIPT ERROR: never cast: ", k)
-	var all: Array = mains + moves + Data.SKILLS.keys().filter(func(id): return not id in moves) + supports + passives + Data.UNIQUES.keys()
+	var all: Array = mains + moves + Data.SKILLS.keys().filter(func(id): return not id in moves) + supports + passives + Data.UNIQUES.keys() + Loot.POWERS.keys()
 	var left := all.filter(func(id): return not used.has(id))
 	print("USED %d of %d parts, left out: %s" % [all.size() - left.size(), all.size(), left])
 
@@ -676,6 +705,131 @@ func _check_auras() -> void:
 	want.call("menu and run agree", m.candles().map(func(a): return [a.id, a.lock, a.lit, a.from]) == sim.auras.map(func(a): return [a.id, a.lock, a.lit, a.from]) and m.pressed().is_empty())
 	m.free()
 	print("AURAS checked")
+
+## Random items: their rolls stay in bounds, survive a save, and the bench and the bag count right.
+func _check_loot() -> void:
+	var want := func(what: String, ok: bool) -> void:
+		if not ok:
+			printerr("SCRIPT ERROR: loot: ", what)
+	var kinds := {}
+	for i in 6000:
+		var level: int = [1, 6, 13, 20][i % 4]
+		var item: Dictionary = Loot.roll(dice, level, [0.0, 0.5, 1.0][i % 3])
+		kinds[level] = kinds.get(level, [0, 0, 0, 0, 0])
+		kinds[level][item.kind] += 1
+		var families: Array = item.lines.map(func(l): return Loot.family(l[0]))
+		var fine: bool = item.lines.size() == Loot.KINDS[item.kind].lines and families.all(func(f): return families.count(f) == 1) and item.has("power") == (item.kind == 4)
+		for l in item.lines:
+			var row: Dictionary = Loot.MODS[Loot.family(l[0])]
+			fine = fine and l[1] <= Loot.best_tier(level) and l[2] > 0.0 and l[2] <= row.v[l[1]] + 0.0051 and (row.at.is_empty() or Loot.slot_of(item) in row.at)
+		if not fine or not Loot.sound(str_to_var(var_to_str(item))) or Loot.name_of(item) == "" or Loot.line_text(item.lines[0]).strip_edges() == "":
+			printerr("SCRIPT ERROR: loot: an odd item ", item)
+			break
+		if i % 5 == 0:
+			var at: int = i % (item.lines.size() + int(item.kind == 4))
+			var was: Dictionary = item.duplicate(true)
+			Loot.again(dice, item, Loot.slot_of(item), level, at)
+			var same := range(item.lines.size()).filter(func(k): return k != at and item.lines[k] != was.lines[k]).is_empty()
+			want.call("a new roll leaves the other lines alone", same and item.lines.size() == was.lines.size() and Loot.sound(item) and (at < item.lines.size() or item.power != was.power))
+	print("LOOT kinds by map level ", kinds)
+	want.call("better maps give better items", kinds[20][3] + kinds[20][4] > kinds[1][3] + kinds[1][4])
+	for bad in [null, {}, {"base": "gone", "kind": 1, "level": 1, "lines": []}, {"base": "blade", "kind": 9, "level": 1, "lines": []}, {"base": "blade", "kind": 4, "level": 1, "lines": []}, {"base": "blade", "kind": 0, "level": 1, "lines": [["gone", 0, 1.0]]}]:
+		want.call("broken saves are not read", not Loot.sound(bad))
+	# Items wear on the hero.
+	var ring := {"base": "band", "kind": 1, "level": 5, "lines": [["hp", 1, 0.045], ["shield", 1, 10.0]]}
+	var bare = Sim.new(1, 1, "reaver", {}, [], "graveyard")
+	var clad = Sim.new(1, 1, "reaver", {}, [], "graveyard", {}, [ring, Loot.roll(dice, 1, 0.0, 0, "weapon")])
+	want.call("modifiers count", clad.max_hp > bare.max_hp and clad.max_shield >= 10.0)
+	# What falls on the ground is picked up by walking over it, and a dead hero leaves the rest behind.
+	clad._leave(clad.pos + Vector2(60, 0), 1.0)
+	for i in 120:
+		clad.hp = clad.max_hp
+		clad.step(1.0 / 60.0, Vector2.ZERO)
+	want.call("an item near the hero flies to him", clad.haul.size() == 1 and clad.spoils.is_empty())
+	# The bag and the bench.
+	var m = Main.new()
+	m.saving = false
+	m.audio = Silent.new()
+	m._keep([ring, Loot.roll(dice, 3, 0.0, 0, "ring"), Loot.roll(dice, 3, 0.0, 4, "helmet")])
+	var ids: Array = m.found.duplicate()
+	want.call("a run fills the bag", ids.size() == 3 and m.bag.size() == 3 and m.dust == 0)
+	m.toggle(ids[0])
+	m.toggle(ids[2])
+	want.call("random items can be worn", m.gear == {"ring": ids[0], "helmet": ids[2]} and m.worn().is_empty() and m.worn_loot().size() == 2)
+	m.roll_again(ids[0], 0)
+	want.call("no dust, no new roll", m.bag[ids[0]].lines[0] == ["hp", 1, 0.045])
+	m.break_all(0)
+	want.call("breaking gives dust and spares what is worn", m.dust == 1 and m.bag.size() == 2 and not m.bag.has(ids[1]))
+	m.break_item(ids[2])
+	want.call("a broken item is taken off", m.dust == 61 and m.gear == {"ring": ids[0]})
+	m.roll_again(ids[0], 1)
+	want.call("a new roll costs dust", m.dust == 56 and m.bag[ids[0]].lines.size() == 2)
+	m.owned = ["signet"]
+	m._adorn("signet")
+	want.call("a unique item gets one random line", m.extras.signet.lines.size() == 1)
+	m.ranks = {"signet": 3}
+	m._adorn("signet")
+	want.call("and a second one at rank 3", m.extras.signet.lines.size() == 2)
+	m.auto_break[0] = true
+	m._keep([Loot.roll(dice, 1, 0.0, 0), Loot.roll(dice, 1, 0.0, 1)])
+	want.call("a rarity can break at once", m.found.size() == 1 and m.found_dust == 1)
+	for i in 4:
+		m._keep(range(40).map(func(_i): return Loot.roll(dice, 1, 0.0, 1)))
+	want.call("a full bag turns the rest to dust", m.bag.size() == Loot.BAG and m.found_dust > 0)
+	m.audio.free()
+	m.free()
+	print("LOOT checked")
+
+## Levels of skills and supports, and the supports that change numbers of a whole build.
+func _check_levels() -> void:
+	var want := func(what: String, ok: bool) -> void:
+		if not ok:
+			printerr("SCRIPT ERROR: levels: ", what)
+	var hit := func(rows: Dictionary, levels: Dictionary, loot := []) -> float:
+		var sim = Sim.new(1, 5, "sniper", {"links": _links(rows), "passives": ["vigor", "stone"]}, [], "graveyard", {}, loot, levels)
+		sim.cur = sim.lead
+		return sim.power(1.0, ["skill", "fire"])
+	var one: float = hit.call({"weapon": ["fireball", "wider"]}, {})
+	want.call("level 11 deals a quarter more", is_equal_approx(hit.call({"weapon": ["fireball", "wider"]}, {"fireball": 11}), one * 1.25))
+	want.call("a support gives numbers of its own", is_equal_approx(hit.call({"weapon": ["fireball", "wider"]}, {"wider": 11}), one * 1.05))
+	want.call("Old Master adds four levels", is_equal_approx(hit.call({"weapon": ["fireball", "mentor"]}, {}), one * 1.1))
+	want.call("an item adds levels to its piece", is_equal_approx(hit.call({"weapon": ["fireball", "wider"]}, {}, [{"level": 9, "lines": [["lvl_weapon", 2, 1.0], ["lvl_helmet", 2, 1.0]]}]), one * 1.025))
+	var locks := func(rows: Dictionary, levels := {}) -> Array:
+		return Sim.new(1, 5, "sage", {"links": _links(rows)}, [], "graveyard", {}, [], levels).auras.map(func(a): return [a.id, a.lock, a.lit])
+	var base := {"weapon": ["fireball"], "shoes": ["dash"]}
+	var plain: Array = locks.call(base.merged({"armor": ["v_fire", "heavy"], "helmet": ["v_haste"]}))
+	var lamp: Array = locks.call(base.merged({"armor": ["v_fire", "lamplight"], "helmet": ["v_haste"]}))
+	var high: Array = locks.call(base.merged({"armor": ["v_fire", "lamplight"], "helmet": ["v_haste"]}), {"lamplight": 20})
+	want.call("Lamplight locks less, and less again with levels %s %s %s" % [plain, lamp, high], high[0][1] < lamp[0][1] and lamp[0][1] < plain[0][1] and lamp[1] == plain[1])
+	var vow: Array = locks.call(base.merged({"armor": ["v_fire", "vow"], "helmet": ["v_haste"]}))
+	want.call("Lone Vow is free and alone", vow[0][1] == 0.0 and vow[0][2] and not vow[1][2])
+	# Held in Reserve: twice at once, then a rest.
+	var sim = Sim.new(1, 5, "sage", {"links": _links({"weapon": ["fireball"], "shoes": ["dash", "reserve"]})}, [])
+	var uses := [0, 0]
+	for i in 60 * 3:
+		if sim.state == "levelup":
+			sim.pick(0)
+		sim.hp = sim.max_hp
+		if sim.use("dash"):
+			uses[int(i > 60)] += 1
+		sim.step(1.0 / 60.0, Vector2.ZERO)
+	want.call("a reserve gives a second use at once %s" % [uses], uses[0] == 2)
+	# XP: what lags behind learns faster, and a level never falls.
+	var m = Main.new()
+	m.saving = false
+	m.xp = 0
+	m.hero = "sage"
+	m.builds = {"sage": m._checked("sage", {"links": _links({"weapon": ["fireball", "wider"], "shoes": ["blink"]}), "lead": "weapon"})}
+	m.train(1000)
+	want.call("a run raises what is worn", m.skill_level("fireball") == 3 and m.skill_level("blink") == 3 and m.skill_level("nova") == 1 and m.raised.size() == 3)
+	m.skill_xp.fireball = 60000
+	want.call("20 is the end", m.skill_level("fireball") == 20)
+	var had: int = m.skill_xp.blink
+	m.train(100)
+	want.call("those behind learn up to six times as fast", m.skill_xp.blink == had + 600)
+	want.call("levels are the same for the next hero", m.skill_levels().fireball == 20)
+	m.free()
+	print("LEVELS checked")
 
 ## Three ways to live beside the plain one: locked down to little HP, a soul shield, and Hollow Vessel.
 ## All wear nine items of the same rank, so only the way of living differs. Each way runs in its own process.

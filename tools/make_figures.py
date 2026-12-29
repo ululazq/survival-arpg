@@ -84,6 +84,14 @@ def path(points, sides=8):
     return tube([(Vector(p), r) for p, r in points], sides)
 
 
+def hoop(z, r, thick, high, sides=20):
+    """A ring that is open in the middle."""
+    bm = lathe([(z - high, r), (z - high, r + thick), (z + high, r + thick), (z + high, r), (z - high, r)], sides, (0, 0, 0))
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if len(f.verts) == sides], context="FACES_ONLY")
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+    return bm
+
+
 def both(bone):
     return ((1, bone + ".l"), (-1, bone + ".r"))
 
@@ -544,6 +552,232 @@ def binder():
     horn([(0.31, 0.03, 2.27, 0.021), (0.42, 0.02, 2.33, 0.015), (0.48, -0.02, 2.43, 0.003)], BONE, "head", 5)
 
 
+def witch():
+    gown = (0.31, 0.35, 0.27)
+    dark = (0.2, 0.19, 0.21)
+    glow = (0.72, 1.0, 0.36)
+    pale = (0.52, 0.54, 0.46)
+    body(gown, dark, gown, pale, dark, HIDE, 0.86, pale)
+    robe(gown, 0.13, 0.44, 21)
+    cloth(dark, 0.95, 0.2, 0.34, lambda k: -0.23 - 0.18 * k, skirt, 0.04, 0.24, 22, 0.75)
+    add(lathe([(1.12, 0.2), (1.26, 0.25), (1.4, 0.285), (1.52, 0.24)], 16, (0, 0, 0), flat=0.74), dark, "chest")
+    # Laces of dried gut over the chest.
+    for i in range(4):
+        for s in (-1, 1):
+            add(path([((s * 0.075, -0.205 - 0.012 * i, 1.14 + 0.075 * i), 0.011), ((-s * 0.075, -0.215 - 0.012 * i, 1.2 + 0.075 * i), 0.011)], 4), BONE, "chest")
+    for s, bone in both("lowerarm"):
+        sleeve = lathe([(0.0, 0.11), (0.16, 0.17), (0.3, 0.25)], 12, (0, 0, 0), 0.08, 5)
+        for v in sleeve.verts:
+            v.co.x += 0.28 * smooth(0.05, 0.3, v.co.z) * (1 if v.co.x > 0 else 0)
+        add(move(sleeve, turn("Y", math.pi / 2), turn("Z", 0 if s > 0 else math.pi), at(s * 0.56, 0, ARM)), gown, bone)
+    # Long nails.
+    for s, bone in both("hand"):
+        for y in (-0.05, 0.0, 0.05):
+            add(move(spike(0.017, 0.17, 4), turn("Y", s * math.pi / 2), at(s * 1.08, y, ARM)), VOID, bone)
+    beads(BONE, 0.27, 1.55, "chest", 13, 0.04, 0.32)
+    belt(HIDE, BONE)
+    # Small heads and herbs on the belt.
+    for x, r in ((-0.2, 0.062), (0.19, 0.055), (0.07, 0.042)):
+        add(move(ball(r, 9, 6), grow(0.9, 0.9, 1.15), at(x, -0.21, 0.82)), (0.46, 0.36, 0.28), "hips")
+    for i in range(5):
+        add(move(spike(0.022, 0.2, 4), turn("X", math.pi + 0.15 * (i - 2)), at(-0.1 + 0.02 * i, -0.24, 0.92)), (0.42, 0.48, 0.26), "hips")
+    # Straggling hair, then the hat: a wide bent brim and a tall broken tip.
+    for i in range(11):
+        a = math.pi * (0.02 + 0.96 * i / 10)
+        x, y = math.cos(a) * 0.17, math.sin(a) * 0.15
+        add(path([((x, y, 1.92), 0.045), ((x * 1.2, y * 1.25, 1.68), 0.038), ((x * 1.35, y * 1.5 + 0.02, 1.42 - 0.05 * (i % 3)), 0.006)], 5), pale, "head")
+    skull(VOID, 1.8, 0.95)
+    brim = lathe([(1.925, 0.17), (1.915, 0.3), (1.88, 0.46), (1.895, 0.47), (1.945, 0.31), (1.965, 0.16)], 20, (0, 0, 0), 0.05, 5)
+    for v in brim.verts:
+        v.co.z += -0.35 * v.co.x * v.co.x + 0.16 * max(0.0, v.co.y)
+    add(brim, dark, "head")
+    add(path([((0, 0.01, 1.92), 0.19), ((0, 0.02, 2.08), 0.145), ((0.02, 0.05, 2.25), 0.095), ((0.05, 0.14, 2.38), 0.06), ((0.09, 0.27, 2.41), 0.036), ((0.12, 0.37, 2.33), 0.006)], 11), dark, "head")
+    add(lathe([(1.95, 0.192), (1.96, 0.2), (2.02, 0.186), (2.03, 0.175)], 14, (0, 0, 0)), (0.42, 0.24, 0.2), "head")
+    add(move(ball(0.05, 9, 6), grow(1, 0.7, 1.1), at(0, -0.2, 1.99)), BONE, "head")
+    # A veil of sewn cloth below the eyes.
+    veil = slab([(-0.1, 1.79), (0.1, 1.79), (0.105, 1.66), (0.05, 1.54), (0.0, 1.57), (-0.045, 1.5), (-0.105, 1.66)], 0.06, (0, -0.15, 0), 0.02)
+    add(veil, pale, "head")
+    eyes(glow, 1.84, 0.062, -0.16, 1.15)
+
+
+def crow():
+    black = (0.17, 0.18, 0.23)
+    sheen = (0.27, 0.31, 0.42)
+    body(black, black, black, HIDE, black, IRON, 0.94)
+    add(lathe([(1.13, 0.21), (1.26, 0.27), (1.4, 0.305), (1.5, 0.26)], 16, (0, 0, 0), flat=0.73), HIDE, "chest")
+    for i in range(3):
+        add(box((0.3 - 0.03 * i, 0.03, 0.03), (0, -0.215 - 0.005 * i, 1.18 + 0.1 * i), 0.008), IRON, "chest")
+    greaves(IRON, 0.85)
+    belt(HIDE, BONE)
+    # Claws of iron.
+    for s, bone in both("hand"):
+        for y in (-0.055, 0.0, 0.055):
+            add(path([((s * 1.06, y, ARM), 0.026), ((s * 1.17, y, ARM + 0.01), 0.02), ((s * 1.25, y, ARM - 0.05), 0.003)], 5), IRON, bone)
+
+    def feather(long, wide):
+        return slab([(-wide * 0.4, 0), (wide * 0.4, 0), (wide * 0.55, long * 0.6), (0, long), (-wide * 0.55, long * 0.6)], 0.025, (0, 0, 0), 0.006)
+
+    # Two folded wings: rows of long feathers from the shoulders down the back.
+    for s in (-1, 1):
+        for i in range(6):
+            quill = feather(1.18 - 0.1 * i, 0.15)
+            add(move(quill, turn("Y", math.pi - s * (0.02 + 0.115 * i)), turn("X", 0.17 + 0.012 * i), at(s * (0.06 + 0.055 * i), 0.2 - 0.012 * i, 1.55)), black if i % 2 else sheen, back)
+        for i in range(5):
+            quill = feather(0.52 - 0.03 * i, 0.13)
+            add(move(quill, turn("Y", math.pi - s * (0.1 + 0.2 * i)), turn("X", 0.28), at(s * (0.07 + 0.065 * i), 0.21 - 0.012 * i, 1.58)), sheen if i % 2 else black, "chest")
+    for s, bone in both("upperarm"):
+        for i in range(5):
+            quill = feather(0.46 - 0.035 * i, 0.12)
+            add(move(quill, turn("Y", s * (0.5 + 0.34 * i)), at(s * (0.27 + 0.045 * i), 0.02 * i - 0.03, ARM + 0.07)), sheen if i % 2 else black, bone)
+    fur(black, 0.31, 1.5, 19, 31, 0.22)
+    for i in range(5):
+        cloth(black if i % 2 else sheen, 0.95, 0.5 - 0.06 * (i % 2), 0.13, lambda k: -0.21 - 0.12 * k, skirt, 0.01, 0.1, 40 + i, 0.6)
+        move(parts[-1][0], at(-0.2 + 0.1 * i, 0.02 * abs(i - 2), 0))
+    hood(black, 0.03, 0.0, False)
+    skull(VOID, 1.82, 0.95)
+    # The skull of a raven, its beak bent down.
+    add(move(ball(0.14, 12, 8), grow(0.92, 0.75, 1.0), at(0, -0.115, 1.86)), BONE, "head")
+    add(path([((0, -0.17, 1.84), 0.085), ((0, -0.29, 1.81), 0.062), ((0, -0.42, 1.75), 0.038), ((0, -0.5, 1.66), 0.004)], 8), BONE, "head")
+    add(path([((0, -0.17, 1.765), 0.05), ((0, -0.29, 1.74), 0.034), ((0, -0.39, 1.69), 0.004)], 6), BONE, "head")
+    for s in (-1, 1):
+        add(move(ball(0.046, 9, 6), at(s * 0.073, -0.185, 1.88)), VOID, "head")
+        add(move(ball(0.024, 7, 5), at(s * 0.08, -0.222, 1.88)), (1.0, 0.3, 0.2), "head", True)
+    # A crest of feathers over the brow.
+    for i in range(5):
+        a = (i - 2) * 0.38
+        add(move(feather(0.34 - 0.04 * abs(i - 2), 0.085), turn("X", -0.75), turn("Y", a), at(0.045 * (i - 2), -0.02, 1.99)), sheen if i % 2 else black, "head")
+
+
+def alchemist():
+    apron = (0.45, 0.34, 0.26)
+    coat = (0.35, 0.33, 0.3)
+    brew = (0.55, 1.0, 0.25)
+    amber = (1.0, 0.66, 0.2)
+    body(coat, coat, coat, HIDE, coat, HIDE, 1.08, (0.24, 0.22, 0.21))
+    robe(coat, 0.32, 0.36, 41)
+    # A stained leather apron.
+    cloth(apron, 0.98, 0.3, 0.42, lambda k: -0.235 - 0.13 * k, skirt, 0.05, 0.08, 42, 0.8)
+    bib = slab([(-0.16, 1.0), (0.16, 1.0), (0.17, 1.3), (0.12, 1.46), (-0.12, 1.46), (-0.17, 1.3)], 0.07, (0, -0.235, 0), 0.02)
+    add(bib, apron, "chest")
+    for s in (-1, 1):
+        strap = slab([(-0.03, 0), (0.03, 0), (0.03, 0.2), (-0.03, 0.2)], 0.05, (0, 0, 0), 0.01)
+        add(move(strap, turn("Y", s * 0.35), at(s * 0.11, -0.215, 1.41)), HIDE, "chest")
+    gauntlets((0.24, 0.22, 0.21), 1.3)
+    pauldrons(HIDE, 0.95, 2, 0)
+    # The still on the back: two glass vessels, a copper dome and a pipe over the shoulder.
+    for s in (-1, 1):
+        add(lathe([(1.06, 0.05), (1.08, 0.115), (1.42, 0.115), (1.46, 0.05)], 10, (s * 0.155, 0.33, 0)), brew if s > 0 else amber, "chest", True)
+        for z in (1.07, 1.25, 1.44):
+            add(lathe([(z - 0.022, 0.12), (z - 0.018, 0.13), (z + 0.018, 0.13), (z + 0.022, 0.12)], 10, (s * 0.155, 0.33, 0)), BRASS, "chest")
+    add(move(ball(0.17, 12, 8, -0.1), at(0, 0.34, 1.52)), BRASS, "chest")
+    add(path([((0, 0.34, 1.68), 0.045), ((0.03, 0.36, 1.86), 0.042), ((0.2, 0.32, 1.95), 0.04), ((0.32, 0.16, 1.85), 0.036), ((0.33, 0.04, 1.68), 0.034)], 7), BRASS, "chest")
+    add(box((0.4, 0.08, 0.42), (0, 0.22, 1.27), 0.02), HIDE, "chest")
+    belt(HIDE, BRASS)
+    # Vials on the belt and across the chest.
+    for i, x in enumerate((-0.21, -0.12, 0.12, 0.21)):
+        add(lathe([(0.76, 0.02), (0.77, 0.036), (0.86, 0.036), (0.89, 0.016)], 7, (x, -0.24 + 0.05 * (abs(x) > 0.15), 0)), (brew, amber, (0.5, 0.75, 1.0), brew)[i], "hips", True)
+        add(box((0.035, 0.035, 0.03), (x, -0.24 + 0.05 * (abs(x) > 0.15), 0.9), 0.0), HIDE, "hips")
+    # A mask of leather and brass: two round glasses, a snout with a filter.
+    hood(coat, -0.03, -0.01)
+    skull(HIDE, 1.82, 1.0)
+    add(slab([(-0.1, 1.64), (0.1, 1.64), (0.135, 1.78), (0.12, 1.95), (-0.12, 1.95), (-0.135, 1.78)], 0.1, (0, -0.14, 0), 0.035), HIDE, "head")
+    for s in (-1, 1):
+        add(move(lathe([(0.0, 0.066), (0.06, 0.07), (0.075, 0.052)], 12, (0, 0, 0)), turn("X", math.pi / 2), at(s * 0.077, -0.165, 1.865)), BRASS, "head")
+        add(move(ball(0.046, 10, 6), grow(1, 0.45, 1), at(s * 0.077, -0.235, 1.865)), amber, "head", True)
+        add(move(lathe([(0.0, 0.05), (0.09, 0.055), (0.1, 0.03)], 9, (0, 0, 0)), turn("Y", s * math.pi / 2), at(s * 0.06, -0.225, 1.69)), IRON, "head")
+    add(move(lathe([(0.0, 0.075), (0.09, 0.07), (0.13, 0.055)], 10, (0, 0, 0)), turn("X", math.pi / 2 + 0.25), at(0, -0.16, 1.71)), BRASS, "head")
+
+
+def anchorite():
+    wool = (0.47, 0.43, 0.37)
+    stone = (0.52, 0.52, 0.54)
+    wax = (0.85, 0.78, 0.62)
+    flame = (1.0, 0.72, 0.3)
+    body(wool, wool, wool, wool, wool, IRON, 1.14, IRON)
+    robe(wool, 0.16, 0.42, 51)
+    # Slabs of his own cell hang over chest and back.
+    for y, tilt in ((-0.3, 0.05), (0.29, -0.05)):
+        slate = slab([(-0.22, 0.98), (0.2, 0.96), (0.25, 1.2), (0.23, 1.5), (0.05, 1.54), (-0.2, 1.52), (-0.25, 1.25)], 0.09, (0, y, 0), 0.02)
+        add(slate, stone, "chest")
+    add(slab(cross_outline(0.2, 0.36, 0.045, 0.24), 0.05, (0, -0.345, 1.08), 0.006), VOID, "chest")
+    for s in (-1, 1):
+        for i in range(3):
+            add(box((0.05, 0.6, 0.05), (s * 0.23, 0, 1.08 + 0.17 * i), 0.012), IRON, "chest")
+    # Chains crossed over the hips.
+    for s in (-1, 1):
+        for i in range(8):
+            link = lathe([(-0.016, 0.03), (0.0, 0.043), (0.016, 0.03)], 7, (0, 0, 0))
+            k = i / 7
+            add(move(link, turn("X", math.pi / 2 if i % 2 else 0.4), at(s * (0.24 - 0.42 * k), -0.255 - 0.05 * math.sin(k * math.pi), 0.96 - 0.3 * math.sin(k * math.pi * 0.5))), IRON, "hips")
+    gauntlets(IRON, 1.25)
+    # Shoulders of broken stone with candles that have burned down on them.
+    for s, bone in both("upperarm"):
+        rock = ball(0.23, 9, 6, -0.25)
+        for v in rock.verts:
+            v.co += Vector((noise.noise(v.co * 6 + Vector((s, 0, 3))), noise.noise(v.co * 6 + Vector((5, s, 0))), noise.noise(v.co * 6 + Vector((0, 9, s))))) * 0.05
+        add(move(rock, grow(1.05, 1.0, 0.8), turn("Y", s * 0.3), at(s * 0.34, 0, ARM + 0.05)), stone, bone)
+        for x, y, h in ((0.26, -0.05, 0.2), (0.36, -0.08, 0.13), (0.34, 0.06, 0.25), (0.44, 0.0, 0.1)):
+            base = ARM + 0.18 - 0.25 * max(0.0, x - 0.3)
+            add(lathe([(base, 0.055), (base + 0.03, 0.04), (base + h, 0.034), (base + h + 0.01, 0.02)], 7, (s * x, y, 0)), wax, bone)
+            add(move(ball(0.022, 6, 5), grow(1, 1, 2.0), at(s * x, y, base + h + 0.05)), flame, bone, True)
+    belt(IRON, BRASS)
+    hood(wool, -0.02, 0.0)
+    skull(VOID, 1.82, 0.95)
+    eyes((1.0, 0.78, 0.4), 1.84, 0.062, -0.165, 1.1)
+    # An iron cage locked around the head.
+    for i in range(10):
+        a = math.tau * (i + 0.5) / 10
+        x, y = math.cos(a), math.sin(a)
+        add(path([((x * 0.3, y * 0.3, 1.6), 0.017), ((x * 0.31, y * 0.31, 1.95), 0.017), ((x * 0.22, y * 0.22, 2.16), 0.017), ((x * 0.03, y * 0.03, 2.25), 0.017)], 5), IRON, "head")
+    for z, r in ((1.6, 0.3), (1.97, 0.31)):
+        add(hoop(z, r, 0.028, 0.022), IRON, "head")
+    add(lathe([(2.22, 0.06), (2.25, 0.075), (2.3, 0.05), (2.36, 0.012)], 8, (0, 0, 0)), IRON, "head")
+    add(box((0.09, 0.05, 0.11), (0, -0.335, 1.6), 0.012), BRASS, "head")
+
+
+def crier():
+    wine = (0.47, 0.18, 0.2)
+    dark = (0.25, 0.22, 0.26)
+    bronze = (0.62, 0.5, 0.28)
+    body(dark, dark, wine, IRON, dark, IRON, 1.02)
+    add(lathe([(1.12, 0.23), (1.26, 0.3), (1.4, 0.33), (1.52, 0.29), (1.57, 0.19)], 16, (0, 0, 0), flat=0.73), wine, "chest")
+    # A long coat that is open in front, with a row of clasps.
+    cloth(wine, 0.98, 0.24, 0.62, lambda k: 0.2 + 0.17 * k, skirt, 0.16, 0.14, 61, 0.75)
+    for s in (-1, 1):
+        cloth(wine, 0.98, 0.26, 0.24, lambda k: -0.19 - 0.12 * k, skirt, 0.02, 0.14, 62 + s, 0.8)
+        move(parts[-1][0], at(s * 0.17, 0, 0))
+    for i in range(4):
+        add(box((0.17, 0.035, 0.03), (0, -0.235 - 0.006 * i, 1.13 + 0.1 * i), 0.01), bronze, "chest")
+    pauldrons(IRON, 1.1, 3, 0, bronze)
+    gauntlets(IRON, 1.05)
+    greaves(IRON, 1.0)
+    belt(HIDE, bronze)
+    # Small bells on the belt.
+    for x in (-0.21, -0.11, 0.11, 0.21):
+        bell = lathe([(0.0, 0.05), (0.015, 0.052), (0.05, 0.033), (0.085, 0.026), (0.1, 0.008)], 9, (0, 0, 0))
+        add(move(bell, at(x, -0.235 + 0.05 * (abs(x) > 0.15), 0.79)), bronze, "hips")
+    # Two torn banners on poles behind the shoulders, with skulls on their tips.
+    for s in (-1, 1):
+        add(path([((s * 0.13, 0.24, 1.0), 0.022), ((s * 0.42, 0.3, 2.35), 0.02)], 6), HIDE, "chest")
+        add(move(ball(0.07, 9, 6), grow(0.9, 1, 1.1), at(s * 0.43, 0.3, 2.41)), BONE, "chest")
+        flag = slab([(0, 0), (0.0, -0.62), (0.07, -0.5), (0.13, -0.72), (0.2, -0.55), (0.27, -0.66), (0.27, 0)], 0.025, (0, 0, 0), 0.0)
+        if s < 0:
+            flag = move(flag, grow(-1, 1, 1))
+        add(move(flag, turn("Y", s * 0.06), at(s * 0.4, 0.31, 2.28)), wine, "chest")
+    # The helm is a cracked bell. A voice glows behind the slits of its mouth.
+    add(lathe([(1.55, 0.3), (1.57, 0.305), (1.63, 0.262), (1.76, 0.222), (1.95, 0.205), (2.07, 0.17), (2.14, 0.09), (2.15, 0.03)], 20, (0, 0, 0)), bronze, "head")
+    for z, r in ((1.655, 0.262), (1.96, 0.213)):
+        add(lathe([(z - 0.018, r - 0.01), (z - 0.012, r + 0.014), (z + 0.012, r + 0.014), (z + 0.018, r - 0.01)], 20, (0, 0, 0)), IRON, "head")
+    add(path([((-0.06, 0, 2.13), 0.024), ((-0.05, 0, 2.23), 0.024), ((0.05, 0, 2.23), 0.024), ((0.06, 0, 2.13), 0.024)], 6), IRON, "head")
+    mouth = slab([(-0.095, 1.69), (0.095, 1.69), (0.12, 1.75), (0.08, 1.8), (-0.08, 1.8), (-0.12, 1.75)], 0.05, (0, -0.218, 0), 0.0)
+    add(mouth, VOID, "head")
+    for i in range(5):
+        add(box((0.02, 0.02, 0.08), (-0.075 + 0.0375 * i, -0.24, 1.745), 0.0), (1.0, 0.5, 0.2), "head", True)
+    crack = slab([(-0.008, 0), (0.01, 0.05), (-0.012, 0.12), (0.014, 0.2), (0.022, 0.2), (0.0, 0.12), (0.022, 0.05), (0.008, 0)], 0.04, (0.11, -0.185, 1.87), 0.0)
+    add(crack, VOID, "head")
+    eyes((1.0, 0.6, 0.25), 1.885, 0.072, -0.2, 1.2)
+
+
 # Enemies. Simpler, because up to 220 of them walk at once.
 
 
@@ -934,7 +1168,7 @@ def finish(name, fine=0.15, most=700):
 
 
 ALL = {
-    0.15: (reaver, dancer, monk, sniper, sage, oath, binder, plague, keeper, abbot, king),
+    0.15: (reaver, dancer, monk, sniper, sage, oath, binder, witch, crow, alchemist, anchorite, crier, plague, keeper, abbot, king),
     0.3: (penitent, cantor, flagellant, brute, husk, stalker, caller, guard),
     0.2: (sword, axe, hatchet, knife, staff, crossbow),
 }

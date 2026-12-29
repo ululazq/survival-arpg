@@ -33,6 +33,8 @@ static func slab(face: Color, seam: Color, drop := 5, seam_px := 1) -> StyleBoxF
 	return s
 
 const CHAIN := Color("6b6f7f")
+## Rarities of items: common, rare, super rare, legendary, mythic. Always beside the word and the nails, never alone.
+const GRADES := [Color("b3ad9f"), Color("8fb0c9"), Color("b79ad6"), Color("7cc4a8"), Color("dd93a0")]
 
 ## Outline of a slot. The shape tells weapon, skill, support and passive apart.
 static func outline(kind: String, c: Vector2, r: float) -> PackedVector2Array:

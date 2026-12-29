@@ -62,7 +62,7 @@ static func omens(t) -> int:
 	return n
 
 static func _more(sim) -> float:
-	return (1.0 + sim.m("burn")) * (1.8 if sim.by_main and sim.sup("agony") else 1.0)
+	return (1.0 + sim.m("burn") + 0.28 * sim.lit.get("v_rot", 0.0)) * (1.6 if sim.has("y_rot") else 1.0) * (1.8 if sim.by_main and sim.sup("agony") else 1.0)
 
 static func burn(sim, t, dps: float) -> void:
 	t.burn = maxf(t.burn if t.burn_t > 0.0 else 0.0, dps * _more(sim) * (1.0 + 0.25 * sim.lit.get("v_fire", 0.0)))

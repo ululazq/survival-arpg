@@ -5,6 +5,7 @@ const Passives = preload("res://scripts/tree.gd")
 const Sim = preload("res://scripts/sim.gd")
 const View = preload("res://scripts/view.gd")
 const Hud = preload("res://scripts/hud.gd")
+const Loot = preload("res://scripts/loot.gd")
 const Audio = preload("res://scripts/audio.gd")
 const SAVE := "user://save.cfg"
 const MAX_POINTS := 45
@@ -21,7 +22,17 @@ var builds := {} # hero id -> {weapon, main, supports, move, second, passives, t
 var xp := 0      # shared by all heroes, gives points for the tree
 var gained := 0
 var owned: Array = []
-var gear := {}  # place -> unique worn there
+var gear := {}  # place -> what is worn there: the id of a unique item, or "#" and a number for one from the bag
+var bag := {}   # id -> item with random modifiers, see loot.gd
+var extras := {} # unique id -> {level, lines}: its random modifiers
+var dust := 0   # from broken items, pays for new modifiers
+var auto_break := [false, false, false, false, false] # rarities that break as soon as a run ends
+var next_item := 1
+var skill_xp := {} # skill or support -> XP, shared by all heroes
+var raised: Array = [] # what gained a level in the last run
+var found: Array = []  # ids of the items from the last run
+var found_dust := 0    # and the dust of those that broke at once
+var dice := RandomNumberGenerator.new()
 var ranks := {} # unique id -> rank, 1 when missing
 var dropped: Array = [] # won in the last run: [unique id, rank]
 var calm := false # "Less motion" setting
@@ -53,12 +64,26 @@ func _ready() -> void:
 		builds = cfg.get_value("progress", "builds", {})
 		owned = cfg.get_value("items", "owned", []).filter(func(id): return Data.UNIQUES.has(id))
 		ranks = cfg.get_value("items", "ranks", {})
+		extras = cfg.get_value("items", "extras", {})
+		dust = cfg.get_value("items", "dust", 0)
+		next_item = cfg.get_value("items", "next", 1)
+		var saved: Dictionary = cfg.get_value("items", "bag", {})
+		for id in saved:
+			if Loot.sound(saved[id]):
+				bag[id] = saved[id]
+		var breaks: Array = cfg.get_value("items", "auto_break", [])
+		if breaks.size() == auto_break.size():
+			auto_break = breaks
+		skill_xp = cfg.get_value("progress", "skill_xp", {})
 		gear = _checked_gear(cfg.get_value("items", "gear", cfg.get_value("items", "equipped", [])))
 		audio.sound_level = cfg.get_value("settings", "sound", 0.8)
 		audio.music_level = cfg.get_value("settings", "music", 0.6)
 		calm = cfg.get_value("settings", "calm", false)
 		hold_main = cfg.get_value("settings", "hold_main", false)
 		looks = clampi(cfg.get_value("settings", "looks", looks), 0, 2)
+	dice.randomize()
+	for id in owned:
+		_adorn(id)
 	for id in Data.HEROES:
 		builds[id] = _checked(id, builds.get(id, {}))
 	view = View.new()
@@ -84,8 +109,8 @@ static func beaten_from(unlocked) -> Dictionary:
 func _checked_gear(saved) -> Dictionary:
 	var out := {}
 	for id in (saved.values() if saved is Dictionary else saved):
-		if id in owned and not out.has(Data.UNIQUES[id].slot):
-			out[Data.UNIQUES[id].slot] = id
+		if (id in owned or bag.has(id)) and not out.has(slot_of(id)):
+			out[slot_of(id)] = id
 	return out
 
 ## Highest level that can be played on a map, 0 while it is closed.
@@ -102,12 +127,127 @@ func open_level(id: String) -> int:
 	# Each difficulty opens when the king falls on the last level of the one before.
 	return clampi(done + 1, 1, maxi(done, mini(Data.MAX_LEVEL, 5 * (1 + int(beaten.get("throne", 0)) / 5))))
 
+## The unique items the hero wears.
 func worn() -> Array:
-	return gear.values()
+	return gear.values().filter(func(id): return Data.UNIQUES.has(id))
 
-## The kind of basic attack: a unique weapon decides it, otherwise the build does.
+## Everything worn that has random modifiers.
+func worn_loot() -> Array:
+	var out := []
+	for id in gear.values():
+		if bag.has(id):
+			out.append(bag[id])
+		elif extras.has(id):
+			out.append(extras[id])
+	return out
+
+func slot_of(id: String) -> String:
+	return Data.UNIQUES[id].slot if Data.UNIQUES.has(id) else Loot.slot_of(bag[id])
+
+## The kind of basic attack: the weapon worn decides it, otherwise the build does.
 func weapon_of(id: String) -> String:
-	return Data.UNIQUES[gear.weapon].type if gear.has("weapon") else builds[id].weapon
+	if not gear.has("weapon"):
+		return builds[id].weapon
+	return Data.UNIQUES[gear.weapon].type if Data.UNIQUES.has(gear.weapon) else Loot.BASES[bag[gear.weapon].base].type
+
+## The hardest map level that was won, for the values of new modifiers.
+func best_level() -> int:
+	return maxi(1, beaten.values().max() if not beaten.is_empty() else 1)
+
+## A unique item has one random modifier, from rank 3 on two.
+func _adorn(id: String) -> void:
+	if not extras.has(id) or not Loot._known(extras[id].get("lines", [[]])):
+		extras[id] = {"level": best_level(), "lines": []}
+	while extras[id].lines.size() < (2 if rank(id) >= 3 else 1):
+		extras[id].lines.append(Loot.line(dice, Data.UNIQUES[id].slot, best_level(), extras[id].lines.map(func(l): return l[0])))
+
+## Dust for another roll of one line.
+func again_cost(id: String) -> int:
+	return Loot.KINDS[bag[id].kind].again if bag.has(id) else Loot.UNIQUE_AGAIN
+
+## Pays dust and rolls one line of an item again. Items from the bag keep the level they were found on.
+func roll_again(id: String, at: int) -> void:
+	if dust < again_cost(id):
+		return
+	dust -= again_cost(id)
+	if bag.has(id):
+		Loot.again(dice, bag[id], slot_of(id), bag[id].level, at)
+	else:
+		Loot.again(dice, extras[id], slot_of(id), best_level(), at)
+	audio.play("equip")
+	save()
+
+func break_item(id: String) -> void:
+	if not bag.has(id):
+		return
+	if gear.get(slot_of(id), "") == id:
+		gear.erase(slot_of(id))
+	dust += Loot.KINDS[bag[id].kind].dust
+	bag.erase(id)
+
+## Items of one rarity that nobody wears.
+func loose(kind: int) -> Array:
+	return bag.keys().filter(func(id): return bag[id].kind == kind and not id in gear.values())
+
+func break_all(kind: int) -> void:
+	for id in loose(kind):
+		break_item(id)
+	audio.play("equip")
+	save()
+
+## Puts what a run found into the bag. A full bag, or a rarity that breaks at once, gives dust.
+func _keep(items: Array) -> void:
+	found = []
+	found_dust = 0
+	for item in items:
+		if auto_break[item.kind] or bag.size() >= Loot.BAG:
+			found_dust += Loot.KINDS[item.kind].dust
+			continue
+		var id := "#%d" % next_item
+		next_item += 1
+		bag[id] = item
+		found.append(id)
+	dust += found_dust
+
+# --- skill levels ---------------------------------------------------------------
+
+## XP from one level to the next.
+static func level_cost(n: int) -> int:
+	return 300 * n
+
+static func level_for(total: int) -> int:
+	var n := 1
+	while n < Data.TOP_LEVEL and total >= level_cost(n):
+		total -= level_cost(n)
+		n += 1
+	return n
+
+func skill_level(id: String) -> int:
+	return level_for(skill_xp.get(id, 0))
+
+func skill_levels() -> Dictionary:
+	var out := {}
+	for id in skill_xp:
+		out[id] = skill_level(id)
+	return out
+
+## Everything in an open socket learns from a run, whoever wears it. What lags behind learns up to six times as fast.
+func train(amount: int) -> void:
+	var levels := skill_levels()
+	var best: int = maxi(1, levels.values().max() if not levels.is_empty() else 1)
+	raised = []
+	for place in Data.LINKS:
+		for id in link(place):
+			if id == "" or id in raised:
+				continue
+			var had := skill_level(id)
+			skill_xp[id] = skill_xp.get(id, 0) + roundi(amount * clampf(1.0 + 0.5 * (best - had - 1), 1.0, 6.0))
+			if skill_level(id) > had:
+				raised.append(id)
+
+## A part of the build as Data.candles wants it.
+func _row(part: Dictionary, mods: Dictionary, levels: Dictionary) -> Array:
+	return [part.id, part.supports, Data.growth(part.id, part.place, part.supports, levels, mods), Data.support_level("lamplight", levels, mods)]
 
 func rank(id: String) -> int:
 	return ranks.get(id, 1)
@@ -247,12 +387,17 @@ func trigger_of(skill: String) -> String:
 
 ## The auras of the hero's build with what each locks, as the run will see them.
 func candles() -> Array:
-	var sum := Sim.totals(fighting_build(), worn(), ranks)
-	return Data.candles(parts().map(func(part): return [part.id, part.supports]), Data.body(Data.HEROES[hero].hp, sum.mods, sum.perks), sum.mods, sum.perks)
+	var sum := Sim.totals(fighting_build(), worn(), ranks, worn_loot(), hero)
+	var levels := skill_levels()
+	return Data.candles(parts().map(func(part): return _row(part, sum.mods, levels)), Data.body(Data.HEROES[hero].hp, sum.mods, sum.perks), sum.mods, sum.perks)
+
+## All plain bonuses of the hero as he stands: tree, items and trait.
+func bonuses() -> Dictionary:
+	return Sim.totals(fighting_build(), worn(), ranks, worn_loot(), hero).mods
 
 ## Spirit of the hero's build, for auras to lock.
 func spirit() -> float:
-	var sum := Sim.totals(fighting_build(), worn(), ranks)
+	var sum := Sim.totals(fighting_build(), worn(), ranks, worn_loot(), hero)
 	return Data.spirit(sum.mods, sum.perks)
 
 ## The skills that want a button, in the order of the buttons. Those past the third get none.
@@ -266,7 +411,7 @@ func equip(place: String, at: int, id: String) -> void:
 	var b := build()
 	if place == "body":
 		if at == 0:
-			# Picking a plain weapon puts a unique one away.
+			# Picking a plain weapon puts the one from the items away.
 			b.weapon = id
 			gear.erase("weapon")
 		else:
@@ -306,10 +451,10 @@ func fighting_build() -> Dictionary:
 	return out
 
 func toggle(id: String) -> void:
-	var place: String = Data.UNIQUES[id].slot
+	var place := slot_of(id)
 	if gear.get(place, "") == id:
 		gear.erase(place)
-	elif id in owned:
+	elif id in owned or bag.has(id):
 		gear[place] = id
 	audio.play("equip")
 	save()
@@ -326,6 +471,12 @@ func save() -> void:
 	cfg.set_value("items", "owned", owned)
 	cfg.set_value("items", "ranks", ranks)
 	cfg.set_value("items", "gear", gear)
+	cfg.set_value("items", "bag", bag)
+	cfg.set_value("items", "extras", extras)
+	cfg.set_value("items", "dust", dust)
+	cfg.set_value("items", "next", next_item)
+	cfg.set_value("items", "auto_break", auto_break)
+	cfg.set_value("progress", "skill_xp", skill_xp)
 	cfg.set_value("settings", "sound", audio.sound_level)
 	cfg.set_value("settings", "music", audio.music_level)
 	cfg.set_value("settings", "calm", calm)
@@ -341,7 +492,7 @@ func leave() -> void:
 		get_tree().quit()
 
 func start(map_level: int, rng_seed := 0) -> void:
-	sim = Sim.new(map_level, rng_seed, hero, fighting_build(), worn(), map_id, ranks)
+	sim = Sim.new(map_level, rng_seed, hero, fighting_build(), worn(), map_id, ranks, worn_loot(), skill_levels())
 	sim.main_on = not hold_main
 	ending = 0.0
 	save()
@@ -387,7 +538,10 @@ func state_changed() -> void:
 		return
 	var won: bool = sim.state == "won"
 	gained = reward(sim.kills, won, sim.level_map)
+	# The sockets that were open during the run learn, not those the new XP opens.
+	train(gained)
 	xp += gained
+	_keep(sim.haul)
 	dropped = []
 	opened = ""
 	if won:
@@ -427,6 +581,7 @@ func _drop_item(from: String) -> void:
 		ranks[id] = rank(id) + 1
 	else:
 		owned.append(id)
+	_adorn(id)
 	dropped = dropped.filter(func(d): return d[0] != id)
 	dropped.append([id, rank(id)])
 

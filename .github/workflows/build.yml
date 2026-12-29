@@ -193,7 +193,7 @@ jobs:
       fail-fast: false
       matrix:
         map: [graveyard, village, abbey, crypt, gaol, wood, causeway, ossuary, forge, observatory, orchard, pit, night, throne]
-        heroes: ["reaver dancer monk sniper", "sage oath binder"]
+        heroes: ["reaver dancer monk sniper", "sage oath binder witch", "crow alchemist anchorite crier"]
         include:
           # Not maps and heroes but ways to live: low HP, soul shield and one HP against the plain way.
           - map: lives

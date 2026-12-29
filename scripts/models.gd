@@ -6,7 +6,7 @@ const DIR := "res://assets/models/"
 const RIG := "Knight"
 const DEAD_RIG := "Skeleton_Warrior"
 ## Built by tools/make_figures.py. Every hero has one of the same name, and any hero can hold any weapon, since builds are free.
-const HEROES := ["reaver", "dancer", "monk", "sniper", "sage", "oath", "binder"]
+const HEROES := ["reaver", "dancer", "monk", "sniper", "sage", "oath", "binder", "witch", "crow", "alchemist", "anchorite", "crier"]
 const DEAD := ["husk", "stalker", "caller", "guard", "keeper", "abbot", "king"]
 const FIGURES := HEROES + ["plague", "penitent", "cantor", "flagellant", "brute"] + DEAD
 ## weapon: its shape in tools/make_figures.py

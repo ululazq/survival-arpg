@@ -36,25 +36,28 @@ func _line_up(row: Array, shot: String, pose: Callable) -> void:
 func _run() -> void:
 	for i in 4:
 		await process_frame
-	var hold := {"reaver": "axe", "dancer": "sword", "monk": "fists", "sniper": "bow", "sage": "fire", "oath": "sword", "binder": "fire"}
+	var hold := {"reaver": "axe", "dancer": "sword", "monk": "fists", "sniper": "bow", "sage": "fire", "oath": "sword", "binder": "fire",
+		"witch": "fire", "crow": "sword", "alchemist": "fire", "anchorite": "axe", "crier": "axe"}
 	main.hud.show_title()
 	await _snap("30-title")
 	main.hud.show_heroes()
 	await _snap("30-heroes")
 	main.hud.hide()
 	main.view.hero_node.visible = false
-	var heroes := hold.keys().map(func(id): return [id, hold[id]])
-	await _line_up(heroes, "31-heroes-stand", func(a): a.step(0.4, false, false, false))
-	await _line_up(heroes, "31-heroes-run", func(a):
-		for i in 20:
-			a.step(0.031, true, false, false))
-	await _line_up(heroes, "31-heroes-strike", func(a):
-		a.act(a.clip("2H_Melee_Attack_Chop", 0.2, 0.75), 0.6)
-		for i in 9:
-			a.step(0.03, false, false, false))
-	await _line_up(heroes, "31-heroes-back", func(a):
-		a.rotation.y += PI
-		a.step(0.4, false, false, false))
+	var all := hold.keys().map(func(id): return [id, hold[id]])
+	for page in 2:
+		var heroes: Array = all.slice(0, 7) if page == 0 else all.slice(7)
+		await _line_up(heroes, "31-heroes-stand-%d" % page, func(a): a.step(0.4, false, false, false))
+		await _line_up(heroes, "31-heroes-run-%d" % page, func(a):
+			for i in 20:
+				a.step(0.031, true, false, false))
+		await _line_up(heroes, "31-heroes-strike-%d" % page, func(a):
+			a.act(a.clip("2H_Melee_Attack_Chop", 0.2, 0.75), 0.6)
+			for i in 9:
+				a.step(0.03, false, false, false))
+		await _line_up(heroes, "31-heroes-back-%d" % page, func(a):
+			a.rotation.y += PI
+			a.step(0.4, false, false, false))
 	await _line_up(["plague", "penitent", "cantor", "flagellant", "brute"].map(func(id): return [id, "hatchet"]), "31-enemies", func(a): a.step(0.4, false, false, false))
 	await _line_up(main.view.Models.DEAD.map(func(id): return [id, "hatchet"]), "31-dead", func(a): a.step(0.4, false, false, false))
 	quit()

@@ -6,6 +6,7 @@ const Passives = preload("res://scripts/tree.gd")
 const Land = preload("res://scripts/land.gd")
 const Trials = preload("res://scripts/trials.gd")
 const Elements = preload("res://scripts/elements.gd")
+const Loot = preload("res://scripts/loot.gd")
 
 const BOSS_ARENA := 520.0
 const SIZE := 15.0          # how wide the hero is for walls and obstacles
@@ -16,7 +17,9 @@ const BOMB_R := 100.0
 const MAX_SKELETONS := 14
 ## Damage factors of supports.
 const MORE := {"swift": 0.9, "heavy": 1.4, "multi": 0.75, "faster": 1.2, "slower": 1.35, "focused": 1.4, "tax": 1.5, "knock": 1.15, "seek": 0.9,
-	"rite_fire": 1.15, "rite_cold": 1.15, "rite_light": 1.15, "rite_poison": 1.15, "rite_phys": 1.15}
+	"rite_fire": 1.15, "rite_cold": 1.15, "rite_light": 1.15, "rite_poison": 1.15, "rite_phys": 1.15,
+	"purist": 1.35, "steady": 1.45, "clean": 1.4, "ring": 0.7, "restless": 1.2, "breach": 1.1, "grim": 1.35}
+const CYCLE := ["fire", "cold", "light"] # order of Restless Element
 
 enum { HUSK, RUNNER, SPITTER, BRUTE, BOMBER, WARDEN, ACOLYTE, CALLER, ZEALOT, DROWNED, SIREN, STALKER, SPLITTER }
 const KINDS := [
@@ -50,6 +53,7 @@ const HORDE := {
 	"pit": [], "night": [], "throne": [],
 }
 const HEAL_R := 170.0
+const PYRE := 190.0         # reach of the Living Pyre
 const ELITES := ["swift", "volatile", "stout"]
 
 ## An active skill in a piece of equipment, with the supports beside it that do something.
@@ -63,6 +67,10 @@ class Link:
 	var carries: Array = [] # hexes its hits put on enemies
 	var stored := 0.0  # strikes kept back by Hoarded Strikes
 	var shade_next := 0.0
+	var level := 1     # with everything that raises it
+	var grow := 1.0    # damage from levels and from items that strengthen its piece
+	var spare := 0.0   # seconds until Held in Reserve gives its second use again
+	var count := 0     # uses, for Third Blow
 
 ## The skills in one piece of equipment that the same trigger casts, one after the other.
 class Chain:
@@ -104,6 +112,8 @@ class Enemy:
 	var bleed_t := 0.0
 	var venom := 0.0 # poison that is still to work
 	var chill_t := 0.0
+	var wither := 0       # marks of Withering Touch
+	var wither_t := 0.0
 	var hexed: Array = [] # hexes carried to it by hits
 	var hexed_t := 0.0
 	var marks := 0   # elements that hit lately, one bit each, for Five Omens
@@ -150,6 +160,8 @@ class Boss:
 	var bleed_t := 0.0
 	var venom := 0.0 # poison that is still to work
 	var chill_t := 0.0
+	var wither := 0
+	var wither_t := 0.0
 	var hexed: Array = []
 	var hexed_t := 0.0
 	var marks := 0   # elements that hit lately, one bit each, for Five Omens
@@ -228,6 +240,7 @@ var palm := 0
 var uses := 0
 var echo_t := 0.0
 var echo_k := 1.0
+var echo_full := false # Ring of Two Deaths repeats at full power
 var main_on := true    # the button of the main skill
 var trial := {}        # trial of the boss that runs now, see trials.gd
 var by_main: bool:     # whether a skill of the build deals the damage
@@ -331,11 +344,29 @@ var bell_next := 4.0
 var robe_tick := 0.0
 var rime_next := 0.0
 var safe_t := 0.0
+var levels := {}           # level of each skill and support, 1 if missing
+var worn_n := 0            # places on the body that wear something
+var colours := 0           # different rarities among them
+var spoils: Array = []     # items on the ground: {pos, item, t, pull}
+var haul: Array = []       # items picked up in this run
+var luck := RandomNumberGenerator.new() # rolls items only, so what drops never changes a fight
+var graves: Array = []     # where enemies just died: [place, time]
+var shell := 0.0           # what the Bone Shell can still take
+var shell_t := 0.0
+var guard_t := 0.0         # Bulwark
+var surge_t := 0.0
+var puppet_t := 0.0
+var soak := 8.0
+var spark_next := 0.0
+var stride_n := 0
+var pyre_tick := 0.0
+var rotten := 0
+var weak_near := false     # an enemy stands in the Hex of Weakness
 var pace_n := 0
 var basics := 0
 var grid := {}
 
-func _init(map_level := 1, rng_seed := 0, hero_name := "reaver", build := {}, equipped: Array = [], map := "graveyard", ranks := {}) -> void:
+func _init(map_level := 1, rng_seed := 0, hero_name := "reaver", build := {}, equipped: Array = [], map := "graveyard", ranks := {}, loot: Array = [], skill_levels := {}) -> void:
 	map_id = map
 	hero_id = hero_name
 	hero = Data.HEROES[hero_id]
@@ -372,18 +403,32 @@ func _init(map_level := 1, rng_seed := 0, hero_name := "reaver", build := {}, eq
 	weapon_id = b.weapon
 	for id in equipped:
 		weapon_id = Data.UNIQUES[id].get("type", weapon_id)
+	var kinds := {}
+	for item in loot:
+		if item.has("base"):
+			weapon_id = Loot.BASES[item.base].get("type", weapon_id)
+			kinds[item.kind] = true
+			worn_n += 1
+	worn_n += equipped.size()
+	colours = kinds.size() + int(not equipped.is_empty())
+	levels = skill_levels
 	weapon = Data.WEAPONS[weapon_id]
 	var pressed: Array = links.filter(func(l): return not l.lead and l.trigger == "" and not Data.AURAS.has(l.id)).map(func(l): return l.id)
 	skills = pressed.filter(func(id): return id in Data.MOVES) + pressed.filter(func(id): return not id in Data.MOVES)
 	skills = skills.slice(0, Data.BUTTONS)
 	passives = b.passives.duplicate()
-	var sum := totals(b, equipped, ranks)
+	var sum := totals(b, equipped, ranks, loot, hero_id)
 	mods = sum.mods
 	perks = sum.perks
+	for l in links:
+		l.level = Data.skill_level(l.id, l.place, l.supports, levels, mods)
+		l.grow = Data.growth(l.id, l.place, l.supports, levels, mods)
+		if "restless" in l.supports:
+			l.turned = "cold" if Data.element(l.id) == "fire" else "fire"
 	var life := Data.body(hero.hp, mods, perks)
 	max_hp = life.hp
 	max_shield = life.shield
-	auras = Data.candles(links.map(func(l): return [l.id, l.supports]), life, mods, perks)
+	auras = Data.candles(links.map(func(l): return [l.id, l.supports, l.grow, Data.support_level("lamplight", levels, mods)]), life, mods, perks)
 	for a in auras.filter(func(x): return x.lit):
 		if a.from == "soul":
 			soul_lock += a.lock * life.shield
@@ -403,6 +448,7 @@ func _init(map_level := 1, rng_seed := 0, hero_name := "reaver", build := {}, eq
 	realm = Data.BOSSES[queue[0]]
 	seed_n = rng_seed if rng_seed != 0 else randi_range(1, 999999)
 	rng.seed = seed_n
+	luck.seed = seed_n + 7
 	land = Land.new(Data.MAPS[map_id].plan, rng)
 	boss_center = land.goal
 	seals = 0 if duel else 2
@@ -423,7 +469,7 @@ func _init(map_level := 1, rng_seed := 0, hero_name := "reaver", build := {}, eq
 		shield = shield_cap()
 
 ## Bonuses and special rules of a tree, its passives and the items worn.
-static func totals(b: Dictionary, equipped: Array, ranks: Dictionary) -> Dictionary:
+static func totals(b: Dictionary, equipped: Array, ranks: Dictionary, loot: Array = [], who := "") -> Dictionary:
 	var sum := Passives.total(b.get("tree", []))
 	for id in equipped:
 		var bonus: Dictionary = Data.UNIQUES[id].get("mods", {}).duplicate()
@@ -432,7 +478,17 @@ static func totals(b: Dictionary, equipped: Array, ranks: Dictionary) -> Diction
 		bonus.hp = bonus.get("hp", 0.0) + 0.02 * more
 		for k in bonus:
 			sum[k] = sum.get(k, 0.0) + bonus[k]
-	return {"mods": sum, "perks": equipped + Passives.keystones(b.get("tree", [])) + b.passives}
+	var own: Dictionary = Data.HEROES[who].get("mods", {}) if who != "" else {}
+	for k in own:
+		sum[k] = sum.get(k, 0.0) + own[k]
+	var powers := []
+	for item in loot:
+		var bonus: Dictionary = Loot.mods(item)
+		for k in bonus:
+			sum[k] = sum.get(k, 0.0) + bonus[k]
+		if item.has("power"):
+			powers.append(item.power)
+	return {"mods": sum, "perks": equipped + powers + Passives.keystones(b.get("tree", [])) + b.passives}
 
 ## The most HP the hero can have while his auras burn.
 func cap() -> float:
@@ -447,6 +503,10 @@ func full() -> float:
 
 func low() -> bool:
 	return hp <= max_hp * 0.5
+
+## Whether nothing is missing of the life that auras leave free.
+func whole() -> bool:
+	return shield >= shield_cap() if has("hollow") else hp >= cap() - 0.5
 
 ## Close to death, whatever the auras lock.
 func danger() -> bool:
@@ -523,6 +583,10 @@ func power(mult: float, tags: Array) -> float:
 		inc += m(t)
 	if el != own:
 		inc += m(el)
+	if has("y_share"):
+		for other in Elements.NAMES:
+			if other != el and other != own:
+				inc += 0.5 * m(other)
 	if has("overcharge") and el != "light" and own != "light":
 		inc += m("light")
 	var d := Data.BASE_DAMAGE * mult * (1.0 + inc)
@@ -530,8 +594,13 @@ func power(mult: float, tags: Array) -> float:
 		d *= 1.25
 	d *= cast_k
 	if cur != null:
+		d *= cur.grow
 		for id in cur.supports:
 			d *= MORE.get(id, 1.0)
+		if "whole" in cur.supports and whole():
+			d *= 1.3
+		if "dice" in cur.supports:
+			d *= rng.randf_range(0.5, 1.9)
 		if cur == lead and "mounting" in cur.supports:
 			d *= 1.0 + 0.06 * rise
 	if not lit.is_empty():
@@ -566,6 +635,12 @@ func power(mult: float, tags: Array) -> float:
 		d *= 1.0 + 0.01 * mini(40, streak)
 	if has("glass"):
 		d *= 1.6
+	if has("y_rot"):
+		d *= 0.9
+	if has("y_bare"):
+		d *= 1.0 + 0.1 * (Data.GEAR.size() - worn_n)
+	if has("patchwork"):
+		d *= 1.0 + 0.07 * colours
 	if has("tempo"):
 		d *= 0.8
 	if has("still"):
@@ -584,25 +659,25 @@ func reach(base: float = atk.range) -> float:
 	return base * (0.7 if has("blindfold") else 1.0) * (1.0 + 0.15 * up("reach") + m("range"))
 
 func area(from: Link = cur) -> float:
-	var a := 1.0 + m("area")
+	var a := 1.0 + m("area") + (0.01 * mini(40, streak) if has("y_tide") else 0.0)
 	if from != null:
 		a *= (1.35 if "wider" in from.supports else 1.0) * (0.75 if "focused" in from.supports else 1.0)
 	return a
 
 ## How long skills last. Triggered casts last half as long.
 func lasting(sec: float) -> float:
-	return sec * (1.0 + m("dur")) * (0.5 if triggered else 1.0)
+	return sec * (1.0 + m("dur")) * (1.5 if sup("drawnout") else 1.0) * (0.5 if triggered else 1.0)
 
 func attack_time() -> float:
 	return atk.rate / _haste() * _slowness(lead) / (1.0 + 0.03 * pace_n)
 
 ## What supports do to the time between two uses of a skill.
 func _slowness(l: Link) -> float:
-	return (1.2 if "heavy" in l.supports else 1.0) / (1.3 if "swift" in l.supports else 1.0)
+	return (1.2 if "heavy" in l.supports else 1.0) / ((1.3 if "swift" in l.supports else 1.0) * (1.4 if "quickcry" in l.supports else 1.0) * (1.0 if l.lead else 1.0 + 0.015 * (l.level - 1)))
 
 ## How much faster than normal the main skill and the basic attack are.
 func _haste() -> float:
-	var speed: float = 1.0 + 0.12 * up("hands") + m("aspd") + 0.18 * lit.get("v_haste", 0.0)
+	var speed: float = 1.0 + 0.12 * up("hands") + m("aspd") + 0.18 * lit.get("v_haste", 0.0) + (0.2 if surge_t > 0.0 else 0.0) + (0.04 * lit.size() if has("rosary") else 0.0)
 	if hero_id == "reaver":
 		speed += 0.3 * (1.0 - hp / max_hp)
 	return speed * (1.7 if rage_t > 0.0 else 1.0) * (1.4 if has("tempo") else 1.0)
@@ -626,8 +701,8 @@ func max_cooldown(id: String) -> float:
 	var l := owner(id)
 	if l:
 		cd *= _slowness(l)
-	if has("horn") and id in Data.CRIES:
-		cd /= 1.5
+	if id in Data.CRIES:
+		cd /= (1.5 if has("horn") else 1.0) * (1.25 if hero_id == "crier" else 1.0)
 	if has("debt"):
 		cd *= 0.5 if move else 1.25
 	if has("pact"):
@@ -643,7 +718,11 @@ func _grow(first: float, after: float) -> float:
 	return pow(first, mini(level_map - 1, 9)) * pow(after, maxi(0, level_map - 10))
 
 func hp_scale() -> float:
-	return 1.1 * (1.0 + minf(time, 420.0) / 95.0) * _grow(1.35, 1.2)
+	return 1.1 * (1.0 + minf(time, 420.0) / 95.0) * _grow(1.35, 1.2) * _seasoned()
+
+## Heroes on later maps have trained skills and random items, so enemies have more life there.
+func _seasoned() -> float:
+	return 1.0 + 0.04 * maxf(0.0, level_map - 3)
 
 func dmg_scale() -> float:
 	# Long duels must end: after 100 seconds the boss hits 4% harder every second.
@@ -696,6 +775,7 @@ func step(dt: float, move: Vector2) -> void:
 	_waves(slow)
 	_pools(dt)
 	_orbs(dt)
+	_spoils(dt)
 	for f in fx:
 		f.t += dt
 	fx = fx.filter(func(f): return f.t < f.life)
@@ -715,12 +795,20 @@ func _player(dt: float, move: Vector2) -> void:
 	rage_t = maxf(0.0, rage_t - dt)
 	ghost_t = maxf(0.0, ghost_t - dt)
 	fear_t = maxf(0.0, fear_t - dt)
+	guard_t = maxf(0.0, guard_t - dt)
+	surge_t = maxf(0.0, surge_t - dt)
+	puppet_t = maxf(0.0, puppet_t - dt)
+	spark_next = maxf(0.0, spark_next - dt)
+	soak = minf(8.0, soak + 8.0 * dt)
+	shell_t = maxf(0.0, shell_t - dt)
+	if shell_t <= 0.0:
+		shell = 0.0
 	safe_t += dt
 	hp = minf(hp, cap())
 	_kindle()
 	war_t = maxf(0.0, war_t - dt)
 	iron_t = maxf(0.0, iron_t - dt)
-	if safe_t > (2.0 if has("reliquary") else 4.0):
+	if safe_t > (2.0 if has("reliquary") else 4.0) - (2.0 if hero_id == "anchorite" else 0.0) + (0.6 if has("reliquary") and hero_id == "anchorite" else 0.0):
 		shield = minf(shield_cap(), shield + shield_cap() * 0.3 * dt)
 	for a in auras:
 		if a.lit:
@@ -740,6 +828,8 @@ func _player(dt: float, move: Vector2) -> void:
 		facing = move.normalized()
 		still_t = 0.0
 		move_t = minf(2.0, move_t + dt * 3.0)
+		if has("moon"):
+			heal(dt)
 	if dash_t > 0.0:
 		cur = owner(dash_kind)
 		cast_k = dash_k
@@ -799,15 +889,26 @@ func use(id: String) -> bool:
 	var move := id in Data.MOVES
 	if state != "run" or cooldown.get(id, 1.0) > 0.0 or not id in skills or (has("reaction") and not move):
 		return false
-	var cost := (full() * 0.07 if has("pact") else 0.0) + (8.0 if "tax" in l.supports else 0.0)
+	var cost := (full() * 0.07 if has("pact") else 0.0) + (full() * 0.03 if has("y_blood") else 0.0) + (8.0 if "tax" in l.supports else 0.0)
 	var from := pos
-	if not _can_pay(cost) or not _cast_from(l, 1.0):
+	var k := _blow(l) * (1.4 if has("y_blood") else 1.0)
+	if not _can_pay(cost) or not _cast_from(l, k):
 		return false
 	_pay(cost)
 	empowered = hero_id == "dancer"
 	cooldown[id] = max_cooldown(id)
+	if "reserve" in l.supports and l.spare <= 0.0:
+		l.spare = cooldown[id] * 1.5
+		cooldown[id] = 0.2
+	if has("puppet"):
+		puppet_t = 4.0
 	if move:
 		_trigger("onmove")
+		if has("y_stride"):
+			var mine := _by_hand()
+			if not mine.is_empty():
+				stride_n += 1
+				_set_off(mine[stride_n % mine.size()])
 		if has("winter"):
 			_drop(from, 0.01, 150.0, 1.5, 20.0, "cold", 1.6)
 		lunge = has("rapier")
@@ -822,11 +923,24 @@ func use(id: String) -> bool:
 			again.append({"t": 0.4, "link": l, "k": 1.0})
 		if "echo" in l.supports:
 			again.append({"t": 0.25, "link": l, "k": 0.45})
-	_after_use(l, 1.0, from)
+	_after_use(l, k, from)
 	return true
+
+## Third Blow: how strong the next use is.
+func _blow(l: Link) -> float:
+	return 2.2 if "third" in l.supports and l.count % 3 == 2 else 1.0
+
+## Skills with a button that are not for moving.
+func _by_hand() -> Array:
+	return links.filter(func(l): return not l.lead and l.trigger == "" and not l.id in Data.MOVES and not Data.AURAS.has(l.id))
 
 ## Strikes that were kept back follow, and a shade repeats the skill from where it was used.
 func _after_use(l: Link, k: float, from: Vector2) -> void:
+	l.count += 1
+	if "restless" in l.supports:
+		l.turned = CYCLE[(CYCLE.find(l.turned) + 1) % CYCLE.size()]
+	if "surge" in l.supports:
+		surge_t = 4.0
 	for i in int(l.stored):
 		again.append({"t": 0.12 * (i + 1), "link": l, "k": k * 0.45})
 	if l.stored >= 1.0:
@@ -839,6 +953,7 @@ func _after_use(l: Link, k: float, from: Vector2) -> void:
 func _shades(dt: float) -> void:
 	for l in links:
 		l.shade_next = maxf(0.0, l.shade_next - dt)
+		l.spare = maxf(0.0, l.spare - dt)
 		if "hoard" in l.supports:
 			var idle: bool = attack_age > attack_time() + 0.3 if l.lead else (l.id in skills and cooldown[l.id] <= 0.0)
 			for c in chains:
@@ -883,6 +998,8 @@ func _cast_from(l: Link, k: float) -> bool:
 		cast_id = l.id
 		if "spirit" in l.supports and l.id != "flicker":
 			_volley(_aim(), 1, 0.2, 1.6, 1.6, false, Data.MAINS[l.id].tags + ["proj"])
+		if "farhand" in l.supports:
+			_far_hand(210.0 * area(), 1.6, Data.MAINS[l.id].tags)
 	cur = null
 	cast_k = 1.0
 	return done
@@ -900,18 +1017,22 @@ func chain_time(c: Chain) -> float:
 	for l in c.links:
 		longest = maxf(longest, trigger_time(l))
 		sum += trigger_time(l)
-	return longest + 0.35 * (sum - longest)
+	return (longest + 0.35 * (sum - longest)) * (1.5 if c.trigger == "auto" else 1.0)
 
 ## Rest that a skill alone needs between two triggered casts.
 func trigger_time(l: Link) -> float:
-	return maxf(0.6, Data.SKILLS[l.id].cd * 0.3 * _slowness(l)) / ((2.0 if has("reaction") else 1.0) * (1.4 if has("tear") else 1.0) * (1.0 + 0.25 * lit.get("v_mind", 0.0)) * (1.5 if has("horn") and l.id in Data.CRIES else 1.0))
+	return maxf(0.6, Data.SKILLS[l.id].cd * 0.3 * _slowness(l)) / ((2.0 if has("reaction") else 1.0) * (1.4 if has("tear") else 1.0) * (1.0 + m("rest")) * (1.25 if hero_id == "crier" and l.id in Data.CRIES else 1.0) * (1.0 + 0.25 * lit.get("v_mind", 0.0)) * (1.5 if has("horn") and l.id in Data.CRIES else 1.0))
 
 func _triggers(dt: float) -> void:
 	if still_t > 0.4:
 		_trigger("onstill")
+	if rise > 1.0:
+		_trigger("onflow")
+	if beat % 12 == 0 and _closest(420.0) != null:
+		_trigger("auto")
 	if has("orrery"):
 		orrery_next -= dt
-		var mine: Array = links.filter(func(l): return not l.lead and l.trigger == "" and not l.id in Data.MOVES and not Data.AURAS.has(l.id))
+		var mine := _by_hand()
 		if orrery_next <= 0.0 and not mine.is_empty() and _closest(420.0) != null:
 			orrery_next = 12.0
 			orrery_n += 1
@@ -935,16 +1056,20 @@ func _triggers(dt: float) -> void:
 		c.step += 1
 		if c.step >= c.links.size():
 			c.step = -1
-			c.wait = chain_time(c) if c.done else 0.0
+			c.wait = chain_time(c) if c.done and not (has("quill") and rng.randf() < 0.25) else 0.0
 
 ## A cast without a button.
 func _set_off(l: Link) -> bool:
-	var k := 0.6 * (1.0 + m("trigger"))
+	var k := (0.85 if hero_id == "crow" else 0.6) * (1.0 + m("trigger")) * _blow(l)
 	triggered = true
 	var worked := _cast_from(l, k)
 	triggered = false
 	if worked:
 		_fx("cast", pos, 44.0, 0.3)
+		if has("whisper"):
+			for id in skills:
+				if id in Data.MOVES:
+					cooldown[id] = maxf(0.0, cooldown[id] - 0.5)
 		if "tax" in l.supports and _can_pay(8.0):
 			_pay(2.0)
 		if "echo" in l.supports:
@@ -1040,8 +1165,35 @@ func _cast(id: String) -> bool:
 			_area(pos, r, power(7.0, ["skill", "phys"]), 160.0)
 			_fx("blood", pos, r, 0.45)
 			jolt = maxf(jolt, 6.0)
-		"c_war", "c_iron", "c_dread":
+		"c_war", "c_iron", "c_dread", "c_dead":
 			_shout(id)
+		"molten":
+			_swing(_aim(), {"range": 150.0, "arc": 1.5, "mult": 2.6, "tags": ["attack", "fire"]})
+			_embers(pos + _aim() * 90.0, 6, 1.5)
+		"corpse":
+			if not _open_graves(8, 2.4, 420.0):
+				return false
+		"stormbrand":
+			if not _brand(3, 0.75, lasting(6.0), 400.0):
+				return false
+		"shell":
+			shell = 25.0 + 0.25 * full()
+			shell_t = lasting(6.0)
+			_fx("block", pos, 46.0, 0.4)
+		"swap":
+			var spots := _fresh_graves(480.0)
+			_drop(pos, 0.01, 120.0, 2.0, 120.0)
+			if not spots.is_empty():
+				pos = spots[-1]
+				graves = graves.filter(func(g): return g[0] != spots[-1])
+			else:
+				for i in 8:
+					if land.is_floor(pos + facing * (160.0 - 20.0 * i)):
+						pos += facing * (160.0 - 20.0 * i)
+						break
+			_drop(pos, 0.05, 140.0, 2.8, 160.0)
+			invuln = maxf(invuln, 0.35)
+			_fx("burst", pos, 60.0, 0.3)
 		"blink":
 			_fx("burst", pos, 40.0, 0.3)
 			for i in 10:
@@ -1148,7 +1300,7 @@ func _cast(id: String) -> bool:
 	sfx(SOUND_OF.get(id, "swing1"))
 	return true
 
-const SOUND_OF := {"c_war": "bell", "c_iron": "block", "c_dread": "quake", "ghost": "blink", "hook": "swing2", "vault": "dash", "spikes": "quake", "flame": "fire", "mines": "equip", "ball": "zap", "souls": "raise", "hammer": "axe", "cloud": "cast", "banner": "rage", "hour": "bell", "decoy": "raise", "offering": "boom", "spear": "ice", "spark": "zap", "tempest": "cast", "caustic": "cast", "viper": "swing2", "rend": "axe", "blizzard": "ice", "pods": "cast", "cleave": "axe", "palm": "punch", "barrage": "bow", "fireball": "fire", "charge": "dash", "flicker": "blink", "lance": "zap", "orb": "ice", "throw": "axe", "rain": "cast", "dash": "dash", "roll": "dash", "leap": "dash", "blink": "blink", "cyclone": "axe", "blades": "equip", "storm": "bow", "snare": "swing2", "ward": "ward",
+const SOUND_OF := {"c_war": "bell", "c_iron": "block", "c_dread": "quake", "ghost": "blink", "hook": "swing2", "vault": "dash", "spikes": "quake", "flame": "fire", "mines": "equip", "ball": "zap", "souls": "raise", "hammer": "axe", "cloud": "cast", "banner": "rage", "hour": "bell", "decoy": "raise", "offering": "boom", "spear": "ice", "spark": "zap", "tempest": "cast", "caustic": "cast", "viper": "swing2", "rend": "axe", "blizzard": "ice", "pods": "cast", "c_dead": "raise", "molten": "axe", "corpse": "blast", "stormbrand": "zap", "shell": "ward", "swap": "blink", "cleave": "axe", "palm": "punch", "barrage": "bow", "fireball": "fire", "charge": "dash", "flicker": "blink", "lance": "zap", "orb": "ice", "throw": "axe", "rain": "cast", "dash": "dash", "roll": "dash", "leap": "dash", "blink": "blink", "cyclone": "axe", "blades": "equip", "storm": "bow", "snare": "swing2", "ward": "ward",
 	"rage": "rage", "chain": "zap", "skeletons": "raise", "golem": "raise", "totem": "raise", "meteor": "cast", "star": "cast", "nova": "cast", "quake": "cast"}
 
 ## Where the second skill points: the closest enemy, or ahead.
@@ -1180,6 +1332,17 @@ func _shout(id: String) -> void:
 				if not e.chief and e.prop == "":
 					e.push = (e.pos - pos).normalized() * 260.0
 					e.frozen = maxf(e.frozen, 1.0)
+		"c_dead":
+			for i in clampi(ceili(n / 2.0), 1, 5):
+				_raise("skeleton", pos + Vector2.from_angle(TAU * i / 5.0) * 60.0, 10.0)
+	if sup("bloodcry"):
+		var wound := power(1.0, ["skill", "phys"])
+		for e in heard:
+			Elements.bleed(self, e, wound)
+		if boss and boss.pos.distance_to(pos) < r + boss.r:
+			Elements.bleed(self, boss, wound)
+	if hero_id == "crier":
+		strikes.append(_strike(pos, 0.05, r / area(null), 3.0, 120.0))
 	if has("cantor"):
 		heal(full() * 0.08)
 		shield = minf(shield_cap(), shield + shield_cap() * 0.08)
@@ -1203,6 +1366,50 @@ func _shoot_as(look: String, aim: Vector2, n: int, mult: float, size: float, tag
 	_volley(aim, n, 0.38, mult, size, false, tags)
 	bolt_look = ""
 
+## Burning embers fall around a place and burst.
+func _embers(at: Vector2, n: int, mult: float) -> void:
+	for i in n:
+		_drop(at + _around(15.0, 80.0), 0.2 + 0.05 * i, 62.0, mult, 20.0, "fire")
+
+## Places where enemies died in the last 6 seconds, the newest last.
+func _fresh_graves(dist: float) -> Array:
+	return graves.filter(func(g): return time - g[1] < 6.0 and g[0].distance_to(pos) < dist).map(func(g): return g[0])
+
+func _open_graves(n: int, mult: float, dist: float) -> bool:
+	var spots := _fresh_graves(dist).slice(-n)
+	for i in spots.size():
+		_drop(spots[i], 0.05 + 0.05 * i, 92.0, mult, 60.0)
+		strikes[-1].look = "gore"
+	graves = graves.filter(func(g): return not g[0] in spots)
+	return not spots.is_empty()
+
+## Brands the enemies closest to the hero that have none yet.
+func _brand(n: int, mult: float, sec: float, dist: float) -> bool:
+	var done := false
+	if foe():
+		if boss.pos.distance_to(pos) > dist + boss.r:
+			return false
+		zones.append({"kind": "brand", "who": boss, "pos": boss.pos, "t": sec, "life": sec, "r": 70.0 * area(), "tick": 0.2, "main": cur, "k": cast_k * (1.0 + 0.5 * (n - 1)), "mult": mult})
+		return true
+	var near := _near(pos, dist).filter(func(e): return e.hp > 0.0 and e.pos.distance_to(pos) < dist and not zones.any(func(z): return z.kind == "brand" and z.who == e))
+	near.sort_custom(func(a, b): return a.max_hp > b.max_hp if a.max_hp != b.max_hp else a.no < b.no)
+	for e in near.slice(0, n):
+		zones.append({"kind": "brand", "who": e, "pos": e.pos, "t": sec, "life": sec, "r": 70.0 * area(), "tick": 0.2, "main": cur, "k": cast_k, "mult": mult})
+		done = true
+	return done
+
+## Blows of Far Hand land on two enemies beyond the reach of the weapon.
+func _far_hand(from: float, mult: float, tags: Array) -> void:
+	var left := 2
+	for e in _near(pos, from + 220.0):
+		if left > 0 and e.hp > 0.0 and e.pos.distance_to(pos) > from + e.r and e.pos.distance_to(pos) < from + 220.0:
+			left -= 1
+			_fx("slash", e.pos, 46.0, 0.18, (e.pos - pos).angle())
+			_hurt(e, power(mult, tags), Vector2.ZERO)
+	if left > 0 and foe() and boss.pos.distance_to(pos) > from + boss.r and boss.pos.distance_to(pos) < from + 220.0:
+		_fx("slash", boss.pos, 60.0, 0.18, (boss.pos - pos).angle())
+		_hurt_boss(power(mult, tags))
+
 ## Bone breaks out of the ground, one spike after another.
 func _spikes(aim: Vector2, n: int, mult: float) -> void:
 	for i in n + 2 * up("longer"):
@@ -1214,10 +1421,10 @@ func _mine(at: Vector2, mult: float) -> void:
 
 func _cloud(at: Vector2, r: float, mult: float, sec: float, kind := "cloud") -> void:
 	var own := "poison" if kind == "cloud" else "cold"
-	zones.append({"kind": kind, "el": cur.turned if cur != null and cur.turned != "" else own, "pos": at, "t": sec * (1.0 + 0.4 * up("linger")), "life": sec, "r": r * area(), "tick": 0.0, "main": cur, "k": cast_k, "mult": mult})
+	zones.append({"kind": kind, "el": cur.turned if cur != null and cur.turned != "" else own, "pos": at, "t": sec * (1.0 + 0.4 * up("linger")) * _long(), "life": sec * _long(), "r": r * area(), "tick": 0.0, "main": cur, "k": cast_k, "mult": mult})
 
 func _hammers(n: int, mult: float, tags: Array) -> void:
-	n += up("split") + int(m("extra")) + (2 if by_main and sup("multi") else 0)
+	n += up("split") + int(m("extra")) + (2 if by_main and sup("multi") else 0) + (4 if by_main and sup("ring") else 0)
 	bolt_look = "hammer"
 	for i in n:
 		_bolt(pos, facing.rotated(TAU * i / n) * 400.0, power(mult, tags), 1.3, 900.0, 0.0, 60)
@@ -1315,7 +1522,12 @@ func _drop(at: Vector2, wait: float, r: float, mult: float, push: float, element
 	s.k = cast_k
 	strikes.append(s)
 
+## Drawn Out for a main skill. Skills with a button already count it in lasting().
+func _long() -> float:
+	return 1.5 if cur != null and cur == lead and sup("drawnout") else 1.0
+
 func _snare(at: Vector2, r: float, mult: float, sec: float) -> void:
+	sec *= _long()
 	zones.append({"kind": "snare", "pos": at, "t": sec, "life": sec, "r": r * area(), "tick": 0.0, "main": cur, "k": cast_k, "mult": mult})
 
 func _chain_lightning(jumps: int, mult: float) -> bool:
@@ -1347,7 +1559,7 @@ func _raise(kind: String, at: Vector2, life: float) -> void:
 	g.kind = kind
 	g.pos = land.push(at, 12.0)
 	g.mine = cur
-	g.t = life * (1.0 + m("minion_life"))
+	g.t = life * (1.0 + m("minion_life")) * (1.6 if sup("longdead") else 1.0)
 	g.next = 0.7 + rng.randf() * 0.3
 	if kind == "skeleton":
 		var old := minions.filter(func(o): return o.kind == "skeleton")
@@ -1358,7 +1570,14 @@ func _raise(kind: String, at: Vector2, life: float) -> void:
 func _minions(dt: float) -> void:
 	for g in minions:
 		cur = g.mine
-		var pace: float = (1.4 if sup("frenzy") else 1.0) * (1.0 + 0.15 * lit.get("v_bone", 0.0))
+		var pace: float = (1.4 if sup("frenzy") else 1.0) * (1.0 + 0.15 * lit.get("v_bone", 0.0)) * (1.6 if puppet_t > 0.0 else 1.0)
+		if beat % 15 == 0 and sup("legionfire"):
+			var heat := power(0.5, ["minion", "fire"])
+			for e in _near(g.pos, 80.0):
+				if e.hp > 0.0 and e.pos.distance_to(g.pos) < 80.0:
+					_burn(e, heat)
+			if foe() and boss.pos.distance_to(g.pos) < 60.0 + boss.r:
+				_burn(boss, heat)
 		g.t -= dt
 		g.age += dt
 		g.next -= dt
@@ -1445,6 +1664,19 @@ func _passives(dt: float) -> void:
 			p.t -= dt
 		trails = trails.filter(func(p): return p.t > 0.0)
 	rime_next = maxf(0.0, rime_next - dt)
+	if lit.has("v_pyre"):
+		_pay(minf(full() * 0.01 * dt, maxf(0.0, (shield if has("hollow") else hp) - 1.0)))
+		pyre_tick -= dt
+		if pyre_tick <= 0.0:
+			pyre_tick = 0.5
+			var heat := power(0.55 * lit.v_pyre, ["skill", "fire"])
+			for e in _near(pos, PYRE):
+				if e.hp > 0.0 and e.pos.distance_to(pos) < PYRE:
+					_burn(e, heat)
+			if foe() and boss.pos.distance_to(pos) < PYRE + boss.r:
+				_burn(boss, heat)
+	if beat % 10 == 0 and lit.has("h_weak"):
+		weak_near = (boss != null and _hex("h_weak", boss) > 0.0) or _near(pos, 260.0).any(func(e): return e.hp > 0.0 and _hex("h_weak", e) > 0.0)
 	if not banner.is_empty():
 		banner.t -= dt
 		if banner.t <= 0.0:
@@ -1597,6 +1829,10 @@ func _basic(dt: float) -> void:
 		if has("longbow"):
 			for i in mini(3, bolts.size()):
 				bolts[-1 - i].pierce += 4
+	if has("gavel") and basics % 4 == 0:
+		_area(pos, 190.0, power(1.0, ["attack", "phys"]), 40.0, 0.8)
+		_fx("wave", pos, 190.0, 0.4)
+		sfx("bell")
 	if has("harvest") and basics % 3 == 0:
 		_shoot_as("axe", basic_dir, 1, 1.2, 1.1, ["attack", "phys", "proj"])
 	cur = null
@@ -1617,7 +1853,8 @@ func _attack(dt: float) -> void:
 		if echo_t <= 0.0:
 			var again = _nearest(reach())
 			if again != null:
-				_use_main(again, 0.45)
+				_use_main(again, 1.0 if echo_full else 0.45)
+			echo_full = false
 	if attack_t > 0.0 or not main_on:
 		return
 	var target = _nearest(reach())
@@ -1650,6 +1887,7 @@ func _attack(dt: float) -> void:
 	var strong := combo >= wave_hits()
 	if strong:
 		combo = 0
+	k *= _blow(lead)
 	for i in (2 if strong and has("oath") else 1):
 		_use_main(target, k * (2.0 if strong else 1.0))
 	if "echo" in lead.supports:
@@ -1756,6 +1994,17 @@ func _use_main(target: Vector2, k: float) -> void:
 			bolt_look = "caustic"
 			_volley(aim, 1, 0.2, mult, 1.0 if k < 2.0 else 1.4, true, atk.tags)
 			bolt_look = ""
+		"molten":
+			_swing(aim, atk)
+			_embers(target, 2, mult * 0.6)
+		"corpse":
+			if not _open_graves(3, mult, reach()):
+				# Nobody died here yet, so the ground opens under the crowd, but weaker.
+				_drop(_crowd(target), 0.12, 78.0, mult * 0.8, 40.0)
+				strikes[-1].look = "gore"
+		"stormbrand":
+			if zones.filter(func(z): return z.kind == "brand" and z.main == lead).size() < 5:
+				_brand(1, mult, 4.0 * _long(), reach())
 		"skeletons":
 			var most := mini(MAX_SKELETONS, 5 + _more_skeletons() + (2 if sup("swarm") else 0))
 			if minions.filter(func(g): return g.mine == lead).size() < most:
@@ -1774,7 +2023,7 @@ func _use_main(target: Vector2, k: float) -> void:
 	cur = null
 	cast_k = 1.0
 
-const SOUND_MAIN := {"spear": "ice", "spark": "zap", "caustic": "cast", "viper": "swing2", "rend": "swing1", "pods": "cast", "spikes": "quake", "ball": "zap", "souls": "cast", "hammer": "axe", "cloud": "cast", "flicker": "swing1", "lance": "zap", "orb": "ice", "throw": "axe", "rain": "swing2", "cleave": "axe", "palm": "punch", "barrage": "bow", "fireball": "fire", "storm": "bow", "chain": "zap", "meteor": "cast", "star": "cast", "snare": "swing2"}
+const SOUND_MAIN := {"molten": "axe", "corpse": "blast", "stormbrand": "zap", "spear": "ice", "spark": "zap", "caustic": "cast", "viper": "swing2", "rend": "swing1", "pods": "cast", "spikes": "quake", "ball": "zap", "souls": "cast", "hammer": "axe", "cloud": "cast", "flicker": "swing1", "lance": "zap", "orb": "ice", "throw": "axe", "rain": "swing2", "cleave": "axe", "palm": "punch", "barrage": "bow", "fireball": "fire", "storm": "bow", "chain": "zap", "meteor": "cast", "star": "cast", "snare": "swing2"}
 
 func _crowd(target: Vector2) -> Vector2:
 	var best = _best_cluster(reach())
@@ -1793,7 +2042,9 @@ func _swing(aim: Vector2, with: Dictionary) -> void:
 	_fx("spin" if with.arc > PI else "slash", pos, rr, 0.18, aim.angle())
 	# Basic swings look paler, so the main skill stands out.
 	fx[-1].look = el if by_main else "basic"
-	if by_main and sup("spirit"):
+	if by_main and sup("farhand") and cur == lead:
+		_far_hand(rr, with.mult, with.tags)
+	if by_main and sup("spirit") and cur == lead:
 		_volley(aim, 1, 0.2, with.mult * 0.5, 1.5, false, with.tags + ["proj"])
 
 ## Fires projectiles in a fan. Fiery ones explode. Supports and bonuses to projectiles are applied here.
@@ -1805,6 +2056,9 @@ func _volley(aim: Vector2, n: int, spread: float, mult: float, size: float, fier
 		n += 2 if sup("multi") else 0
 		speed *= (1.6 if sup("faster") else 1.0) * (0.6 if sup("slower") else 1.0)
 		size *= 1.35 if sup("slower") else 1.0
+		if sup("ring") and from == Vector2.INF:
+			n += 4
+			spread = TAU / n
 	for i in n:
 		var v := aim.rotated((i - (n - 1) * 0.5) * spread) * speed
 		_bolt(pos + aim * 16.0 if from == Vector2.INF else from, v, power(mult, tags), size, dist,
@@ -2082,6 +2336,24 @@ func _skills(dt: float) -> void:
 		z.t -= dt
 		z.tick -= dt
 		match z.kind:
+			"brand":
+				if z.who.hp <= 0.0:
+					# The bearer is gone, so it jumps to the next one.
+					var next = null
+					var d := 260.0
+					for e in _near(z.pos, d):
+						if e.hp > 0.0 and e.pos.distance_to(z.pos) < d:
+							d = e.pos.distance_to(z.pos)
+							next = e
+					if next == null:
+						z.t = minf(z.t, 0.0)
+						continue
+					z.who = next
+				z.pos = z.who.pos
+				if z.tick <= 0.0:
+					z.tick += 0.4
+					fx.append({"kind": "zap", "pos": z.pos, "r": 0.0, "t": 0.0, "life": 0.2, "ang": 0.0})
+					_area(z.pos, z.r, power(z.mult, ["skill", "light"]), 10.0)
 			"mine":
 				if z.life - z.t > 0.35 and (_near(z.pos, 40.0).any(func(e): return e.pos.distance_to(z.pos) < 30.0 + e.r) or (boss and boss.pos.distance_to(z.pos) < 30.0 + boss.r)):
 					z.t = 0.0
@@ -2155,6 +2427,19 @@ func _final(dmg: float, t) -> float:
 		dmg *= 1.45 if d < 160.0 else 0.85
 	if by_main and sup("far"):
 		dmg *= 1.0 + 0.5 * far
+	if by_main:
+		if sup("deepcold") and Elements.iced(self, t):
+			dmg *= 1.35
+		if sup("frenzyblood") and t.bleed_t > 0.0:
+			dmg *= 1.4
+		if sup("fuel") and t.burn_t > 0.0:
+			dmg *= 1.35
+		if sup("weakblood") and t.venom > 0.0:
+			dmg *= 1.35
+	if t.wither_t > 0.0:
+		dmg *= 1.0 + 0.02 * t.wither
+	if has("frostbite") and Elements.iced(self, t):
+		dmg *= 1.2
 	if by_main and sup("opener") and t.hp >= t.max_hp * (0.9 if t is Boss else 0.999):
 		dmg *= 1.8
 	if has("hood") and t.hp < t.max_hp * 0.35:
@@ -2170,13 +2455,13 @@ func _final(dmg: float, t) -> float:
 	var bare := _hex("h_bare", t)
 	if el == realm.weak:
 		dmg *= Elements.WEAK + 0.25 * bare
-	elif el == realm.strong:
+	elif el == realm.strong and not has("compass") and not (by_main and sup("breach")):
 		dmg *= lerpf(Elements.STRONG, 1.0, minf(1.0, bare))
 	dmg *= 1.0 + 0.18 * _hex("h_frail", t)
 	var stare := _hex("h_eye", t)
 	if has("omens"):
 		dmg *= 1.0 + 0.12 * Elements.omens(t)
-	crit = rng.randf() < crit_chance() + (0.12 * stare if not has("ironwill") else 0.0) + (0.25 if by_main and sup("brittle") and not has("ironwill") and Elements.iced(self, t) else 0.0)
+	crit = not (by_main and sup("steady")) and rng.randf() < crit_chance() + (0.12 * stare if not has("ironwill") else 0.0) + (0.25 if by_main and sup("brittle") and not has("ironwill") and Elements.iced(self, t) else 0.0)
 	if crit:
 		dmg *= 1.6 + m("critm") + 0.4 * (stare + lit.get("v_eye", 0.0)) + (0.9 if by_main and sup("critd") else 0.0)
 	if has("assassin"):
@@ -2188,8 +2473,20 @@ func _burn(t, dps: float) -> void:
 
 ## Effects of a direct hit on a monster or the boss.
 func _on_hit(t, dmg: float) -> void:
-	Elements.touch(self, t, dmg)
-	if veins:
+	var clean := sup("clean")
+	if not clean:
+		Elements.touch(self, t, dmg)
+	if crit and has("y_spark") and spark_next <= 0.0:
+		for o in _near(t.pos, 200.0):
+			if o != t and o.hp > 0.0 and o.pos.distance_to(t.pos) < 200.0:
+				spark_next = 0.2
+				fx.append({"kind": "arc", "pos": o.pos, "from": t.pos, "r": 0.0, "t": 0.0, "life": 0.25, "ang": 0.0})
+				strikes.append(_strike(o.pos, 0.04, 40.0, 1.3, 10.0, "light"))
+				break
+	if crit and has("crowfeather"):
+		for c in chains:
+			c.wait = maxf(0.0, c.wait - 0.05)
+	if veins and not clean:
 		Elements.bleed(self, t, dmg * 0.2)
 	if hero_id == "sage":
 		_burn(t, dmg * 0.15)
@@ -2208,6 +2505,28 @@ func _on_hit(t, dmg: float) -> void:
 	if not cur.carries.is_empty():
 		t.hexed = cur.carries
 		t.hexed_t = 4.0
+	if sup("wither"):
+		t.wither = mini(12, (t.wither if t.wither_t > 0.0 else 0) + 1)
+		t.wither_t = 4.0
+	if sup("hobble") and t is Enemy:
+		t.slow_t = 2.0
+	if sup("bulwark"):
+		guard_t = 3.0
+	if sup("soulleech") and soak >= 0.8 and shield < shield_cap():
+		soak -= 0.8
+		shield = minf(shield_cap(), shield + 0.8)
+	if crit and cur.trigger == "":
+		# What a trigger casts never sets off another trigger.
+		_trigger("oncrit")
+	if has("thirst") and cur == lead and thirst >= 0.5:
+		thirst -= 0.5
+		heal(0.5)
+	var drink := (0.6 if sup("leech") else 0.0) + m("leech")
+	if drink > 0.0 and leech >= drink:
+		leech -= drink
+		heal(drink)
+	if clean:
+		return
 	if has("venom") and cur == lead:
 		Elements.poison(self, t, dmg * 0.4)
 	if sup("toxin"):
@@ -2220,16 +2539,6 @@ func _on_hit(t, dmg: float) -> void:
 		t.shock_t = 3.0
 	if t is Enemy and rng.randf() < (0.15 if sup("frost") else 0.0) + m("frost"):
 		t.frozen = maxf(t.frozen, 1.0)
-	if has("thirst") and cur == lead and thirst >= 0.5:
-		thirst -= 0.5
-		heal(0.5)
-	var drink := (0.6 if sup("leech") else 0.0) + m("leech")
-	if drink > 0.0 and leech >= drink:
-		leech -= drink
-		heal(drink)
-	# What a trigger casts never sets off another trigger.
-	if crit and cur.trigger == "":
-		_trigger("oncrit")
 
 func _hurt(e: Enemy, dmg: float, push: Vector2, plain := false) -> void:
 	if e.hp <= 0.0:
@@ -2258,6 +2567,8 @@ func _hurt(e: Enemy, dmg: float, push: Vector2, plain := false) -> void:
 					break
 		if by_main and sup("cull") and e.hp - dmg < e.max_hp * (0.06 if e.chief else 0.18):
 			dmg = maxf(dmg, e.hp)
+		if has("y_reap") and e.prop == "" and e.hp - dmg < e.max_hp * (0.05 if e.chief else 0.15):
+			dmg = maxf(dmg, e.hp)
 		if e.prop == "" and e.hp - dmg < e.max_hp * (0.04 if e.chief else 0.12) * _hex("h_reap", e):
 			dmg = maxf(dmg, e.hp)
 		if by_main and not chaining and ((sup("conduct") and e.shock_t > 0.0) or (sup("arcing") and rng.randf() < 0.25)):
@@ -2278,6 +2589,35 @@ func _hurt(e: Enemy, dmg: float, push: Vector2, plain := false) -> void:
 		if trigger_kills >= 10:
 			trigger_kills = 0
 			_trigger("onkill")
+		if e.prop == "":
+			graves.append([e.pos, time])
+			if graves.size() > 14:
+				graves.pop_front()
+			_drops_of(e)
+		if has("sickle"):
+			for id in cooldown:
+				cooldown[id] = maxf(0.0, cooldown[id] - 0.1)
+		if has("twodeaths") and kills % 12 == 0 and main_on:
+			echo_t = maxf(echo_t, 0.05)
+			echo_full = true
+		if by_main and sup("phantom") and rng.randf() < 0.08 and minions.size() < 10:
+			var with := cur
+			cur = null
+			_raise("skeleton", e.pos, 10.0)
+			cur = with
+		if has("bandolier") and kills % 20 == 0 and zones.size() < 16:
+			var with := cur
+			cur = null
+			_cloud(_crowd(e.pos), 130.0, 0.5, 3.0)
+			cur = with
+		if hero_id == "alchemist" and e.venom > 0.0:
+			rotten += 1
+			if rotten % 5 == 0 and zones.size() < 16:
+				var with := cur
+				cur = null
+				_cloud(e.pos, 85.0, 0.35, 2.5)
+				cur = with
+		_heralds(e)
 		if up("blood") > 0 and kills % 4 == 0:
 			heal(up("blood"))
 		heal_acc += m("killheal")
@@ -2306,6 +2646,11 @@ func _hurt(e: Enemy, dmg: float, push: Vector2, plain := false) -> void:
 				later.append([RUNNER, e.pos + Vector2.from_angle(TAU * i / 3.0) * 26.0])
 		if e.chief:
 			_chief_falls(e)
+		if has("y_rise") and (e.elite != "" or e.chief) and minions.size() < 10:
+			var with := cur
+			cur = null
+			_raise("golem", e.pos, 15.0)
+			cur = with
 		if e.elite != "":
 			champions += 1
 			heal(full() * (1.0 if has("molar") else 0.08))
@@ -2323,6 +2668,53 @@ func _hurt(e: Enemy, dmg: float, push: Vector2, plain := false) -> void:
 		_die(e)
 	elif not plain:
 		sfx("hit2")
+
+## Heralds burn like auras and wake when a marked enemy dies.
+func _heralds(e: Enemy) -> void:
+	if strikes.size() > 60:
+		return
+	if lit.has("w_ash") and e.burn_t > 0.0 and rng.randf() < 0.4 * lit.w_ash:
+		strikes.append(_strike(e.pos, 0.1, 100.0, 1.9, 60.0, "fire"))
+	if lit.has("w_ice") and Elements.iced(self, e) and rng.randf() < 0.4 * lit.w_ice:
+		strikes.append(_strike(e.pos, 0.1, 100.0, 1.7, 40.0, "cold"))
+		strikes[-1].freeze = 0.5
+	if lit.has("w_storm") and e.shock_t > 0.0 and rng.randf() < 0.6 * lit.w_storm:
+		var left := 2
+		for o in _near(e.pos, 260.0):
+			if left > 0 and o != e and o.hp > 0.0 and o.pos.distance_to(e.pos) < 260.0:
+				left -= 1
+				_fx("zap", o.pos, 0.0, 0.25)
+				strikes.append(_strike(o.pos, 0.06, 60.0, 1.8, 20.0, "light"))
+
+## What a slain enemy leaves on the ground.
+func _drops_of(e: Enemy) -> void:
+	if e.voice > 0.0 or e.ends > 0.0:
+		return
+	var more: float = (1.0 + m("find")) * (1.6 if by_main and sup("robber") else 1.0)
+	if e.chief:
+		_leave(e.pos, 1.0 if e.big else 0.5)
+	elif luck.randf() < (1.0 if e.elite != "" and has("sack") else (0.25 if e.elite != "" else 0.0025) * more):
+		_leave(e.pos, 0.3 if e.elite != "" else 0.0)
+
+func _leave(at: Vector2, shift: float) -> void:
+	if spoils.size() < 30:
+		spoils.append({"pos": land.push(at + Vector2.from_angle(luck.randf() * TAU) * 24.0, 14.0), "item": Loot.roll(luck, level_map, shift), "t": 0.0, "pull": false})
+
+## Items lie where they fell until the hero comes near, then they fly to him.
+func _spoils(dt: float) -> void:
+	for s in spoils:
+		s.t += dt
+		var d: float = s.pos.distance_to(pos)
+		if s.t > 0.5 and d < 130.0 * (1.0 + m("pickup")):
+			s.pull = true
+		if s.pull:
+			s.pos = s.pos.move_toward(pos, 460.0 * dt)
+			if d < 22.0:
+				haul.append(s.item)
+				s.t = -1.0
+				tell("%s: %s" % [Loot.KINDS[s.item.kind].name, Loot.name_of(s.item)])
+				sfx("loot")
+	spoils = spoils.filter(func(s): return s.t >= 0.0)
 
 func _die(e: Enemy) -> void:
 	if e.prop != "":
@@ -2348,6 +2740,8 @@ func _hurt_boss(dmg: float, plain := false) -> void:
 			_number(boss.pos + Vector2(rng.randf_range(-30, 30), -60), dmg, crit)
 		if by_main and sup("cull") and boss.hp < boss.max_hp * 0.06:
 			dmg = boss.hp
+		if has("y_reap") and boss.hp - dmg < boss.max_hp * 0.04:
+			dmg = maxf(dmg, boss.hp)
 	var gate := next_gate()
 	if boss.hp - dmg <= boss.max_hp * gate:
 		# No blow can skip a trial.
@@ -2363,9 +2757,11 @@ func _hurt_boss(dmg: float, plain := false) -> void:
 func hurt_player(dmg: float) -> void:
 	if invuln > 0.0:
 		return
-	var luck := m("dodge") + (0.3 if has("evade") else 0.0)
-	if luck > 0.0 and rng.randf() < luck:
+	var slip: float = m("dodge") + (0.3 if has("evade") else 0.0) + 0.1 * lit.get("v_mist", 0.0)
+	if slip > 0.0 and rng.randf() < slip:
 		invuln = 0.3
+		if has("antlers"):
+			strikes.append(_strike(pos, 0.01, 160.0, 3.0, 120.0))
 		fx.append({"kind": "num", "pos": pos + Vector2(0, -50), "r": 0.0, "t": 0.0, "life": 0.6, "ang": 0.0, "text": "Dodged", "big": false})
 		return
 	if has("stone") and stone_next <= 0.0:
@@ -2388,12 +2784,24 @@ func hurt_player(dmg: float) -> void:
 	var left := (dmg * dmg_scale() * (1.0 - 0.02 * mini(10, minions.size()) if has("kin") else 1.0) * (0.6 if rage_t > 0.0 else 1.0)
 		* (0.4 if ward_t > 0.0 else 1.0) * (0.8 if hero_id == "oath" else 1.0) * (1.0 - clampf(m("armor"), 0.0, 0.6)) * (0.7 if has("ironwill") else 1.0)
 		* (1.0 - minf(0.6, 0.22 * lit.get("v_stone", 0.0))) * (1.0 - (iron_k if iron_t > 0.0 else 0.0))
+		* (0.85 if guard_t > 0.0 else 1.0) * (1.0 - minf(0.4, 0.14 * lit.get("h_weak", 0.0)) if weak_near and lit.has("h_weak") else 1.0)
+		* (0.7 if has("ballast") and still_t > 0.1 else 1.0)
 		* ((0.75 if low() else 1.15) if has("bargain") else 1.0) * (0.9 if has("lastblood") and low() else 1.0))
+	var stopped := minf(shell, left)
+	shell -= stopped
+	left -= stopped
 	var kept := minf(shield, left)
 	shield -= kept
 	left -= kept
-	if kept > 0.0:
+	if kept + stopped > 0.0:
 		_fx("block", pos, 40.0, 0.3)
+	if kept > 0.0:
+		if has("mirror"):
+			strikes.append(_strike(pos, 0.01, 170.0, 2.6, 100.0))
+		if shield <= 0.0:
+			_trigger("onbreak")
+			if hero_id == "anchorite":
+				strikes.append(_strike(pos, 0.02, 230.0, 5.0, 220.0, "cold"))
 	hp = maxf(0.0, hp - left)
 	_trigger("onhurt")
 	if hero_id == "oath":
@@ -2642,6 +3050,7 @@ func _enemies(dt: float) -> void:
 		e.shock_t -= dt
 		e.chill_t -= dt
 		e.hexed_t -= dt
+		e.wither_t -= dt
 		e.marks_t -= dt
 		if e.voice > 0.0:
 			e.voice -= dt
@@ -2902,6 +3311,8 @@ func _start_boss() -> void:
 	shots.clear()
 	pools.clear()
 	later.clear()
+	graves.clear()
+	zones = zones.filter(func(z): return z.kind != "brand")
 	for o in orbs:
 		o.pull = true
 	sounds.clear()
@@ -2925,8 +3336,13 @@ func _boss_falls() -> void:
 	trial = {}
 	champions += 1
 	trophies.append("boss")
+	for i in (2 if Data.MAPS[map_id].bosses.size() == 1 else 1):
+		_leave(boss.pos, 1.0)
 	if queue.is_empty():
 		state = "won"
+		# Nothing is left behind after a won run.
+		haul.append_array(spoils.map(func(s): return s.item))
+		spoils.clear()
 		return
 	tell(boss.info.name + " is dead")
 	for i in 5:
@@ -2963,6 +3379,7 @@ func _boss(dt: float) -> void:
 	boss.flash -= dt
 	boss.shock_t -= dt
 	boss.chill_t -= dt
+	boss.wither_t -= dt
 	boss.hexed_t -= dt
 	boss.marks_t -= dt
 	boss.age += dt

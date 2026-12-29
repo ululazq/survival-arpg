@@ -18,7 +18,10 @@ const MAIN_SLOT := {"key": KEY_K, "at": Vector2(-99, -270), "r": 48.0}
 const PIECES := {"weapon": "Weapon", "armor": "Armor", "helmet": "Helmet", "gloves": "Gloves", "shoes": "Shoes", "body": "Attack, passives"}
 const SlotArt = preload("res://scripts/slot_art.gd")
 const ChainArt = preload("res://scripts/chain_art.gd")
-const NEEDS := {"": "a skill that deals damage", "proj": "a projectile skill", "area": "an area skill", "melee": "a melee skill", "minion": "a minion skill", "use": "a skill that is used in single casts", "lead": "the main skill", "shade": "a skill that is used in single casts, other than Flicker Strike", "aura": "an aura", "cry": "a shout"}
+const NEEDS := {"": "a skill that deals damage", "proj": "a projectile skill", "area": "an area skill", "melee": "a melee skill", "minion": "a minion skill", "use": "a skill that is used in single casts", "lead": "the main skill", "shade": "a skill that is used in single casts, other than Flicker Strike", "aura": "an aura", "cry": "a shout",
+	"button": "a skill with a button", "other": "a skill that is neither the main skill nor an aura", "long": "a skill that lasts for a while", "iron": "a physical skill that no rite has changed",
+	"restless": "a skill that deals damage in single casts and that no rite has changed", "farhand": "a melee skill other than Flicker Strike"}
+const Loot = preload("res://scripts/loot.gd")
 const STICK := 85.0
 
 var main
@@ -213,7 +216,8 @@ func _picture(parent: Node, art: Texture2D, px: Vector2, tint := Color.WHITE) ->
 	return t
 
 ## Button with an icon on the left and up to two lines of text.
-func _line(parent: Node, art: String, head: String, sub: String, box: Vector2, chosen: bool, action: Callable, kind := "") -> Button:
+## An item has its frame, and one with random modifiers also the nails and the colour of its rarity.
+func _line(parent: Node, art: String, head: String, sub: String, box: Vector2, chosen: bool, action: Callable, kind := "", grade := -1) -> Button:
 	var b := _button(parent, "", action, box, false, chosen)
 	var r := _row(b, 14)
 	r.set_anchors_and_offsets_preset(PRESET_FULL_RECT, PRESET_MODE_MINSIZE, 10)
@@ -221,7 +225,8 @@ func _line(parent: Node, art: String, head: String, sub: String, box: Vector2, c
 		var frame := SlotArt.new()
 		frame.kind = kind
 		frame.icon = _icon(art)
-		frame.rim = Look.CANDLE
+		frame.rim = Look.CANDLE if grade < 0 else Look.GRADES[grade]
+		frame.nails = grade + 1
 		frame.custom_minimum_size = Vector2(66, 66)
 		r.add_child(frame)
 	else:
@@ -670,7 +675,9 @@ func show_skills() -> void:
 		about = "Always burns, needs no button"
 	elif now != "":
 		about = {"main skill": "Main skill, works by itself", "button": "Has a button", "no button left": "Only %d skills can have a button. Give this one a support that casts it." % Data.BUTTONS}.get(_role(now), "Cast by its support, without a button")
-	var says := _label(heading, about, 21, Look.ASH if about.left(4) != "Only" else Color("ff9d85"))
+	if not body and now != "":
+		about = "Level %d. %s" % [_level(now), about]
+	var says := _label(heading, about, 21, Look.ASH if not about.contains("Only %d skills" % Data.BUTTONS) else Color("ff9d85"))
 	says.size_flags_vertical = SIZE_SHRINK_CENTER
 	says.size_flags_horizontal = SIZE_EXPAND_FILL
 	says.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -683,7 +690,9 @@ func show_skills() -> void:
 	if info.has("cd"):
 		text += " Recharges in %s seconds." % String.num(info.cd, 1)
 	if body and slot == 0 and main.gear.has("weapon"):
-		text += " Comes from %s, which you wear." % Data.UNIQUES[main.gear.weapon].name
+		text += " Comes from %s, which you wear." % _item_name(main.gear.weapon)
+	if not body and now != "":
+		text += " " + _level_text(now)
 	if is_skill and Data.element(now) != "":
 		var own: String = Data.element(now)
 		var turned: String = Data.Elements.turned(own, main.link(piece))
@@ -731,6 +740,8 @@ func show_skills() -> void:
 			if kind == "aura":
 				# Without spirit the price is paid in HP.
 				caption = "%d spirit" % roundi(Data.AURAS[id].lock * Data.SPIRIT_COST) if main.spirit() > 0.0 else "%d%% HP" % roundi(Data.AURAS[id].lock * 100)
+			elif not body and main.skill_level(id) > 1:
+				caption = "Level %d" % main.skill_level(id)
 			if not elsewhere.is_empty() and id != now:
 				caption = "In the " + PIECES[elsewhere[0]].to_lower() if elsewhere[0] != piece else "In this piece"
 			var b := _tile(grid, id, pool[id].name, Vector2(122, 122), id == now, func():
@@ -770,6 +781,22 @@ func _groups(pool: Dictionary) -> Array:
 	out.append(["Help without damage", ids.filter(func(id): return Data.element(id) == "" and not id in Data.MOVES and not Data.AURAS.has(id) and not id in Data.CRIES)])
 	return out.filter(func(g): return not g[1].is_empty())
 
+## Level of a skill or support of the build, with what items and Old Master add.
+func _level(id: String) -> int:
+	var mods: Dictionary = main.bonuses()
+	if Data.SUPPORTS.has(id):
+		return Data.support_level(id, main.skill_levels(), mods)
+	for part in main.parts():
+		if part.id == id:
+			return Data.skill_level(id, part.place, part.supports, main.skill_levels(), mods)
+	return main.skill_level(id)
+
+func _level_text(id: String) -> String:
+	match id:
+		"lamplight": return "At this level: %d%% less." % (12 + _level(id))
+		"mentor": return "At this level: %d levels." % (4 + _level(id) / 4)
+	return Data.level_text(id)
+
 func _bring_into_view(scroll: ScrollContainer, b: Control) -> void:
 	await get_tree().process_frame
 	if is_instance_valid(scroll) and is_instance_valid(b):
@@ -785,23 +812,43 @@ func _home_of(id: String) -> String:
 
 ## What an item does, with its plain bonuses and those of its rank.
 func _item_text(id: String) -> String:
+	if main.bag.has(id):
+		var item: Dictionary = main.bag[id]
+		var says: String = "%s, level %d. %s." % [Loot.KINDS[item.kind].name, item.level, TreeView.Passives.describe(Loot.mods(item)).replace("\n", ", ")]
+		return says + (" " + Loot.POWERS[item.power] if item.has("power") else "")
 	var u: Dictionary = Data.UNIQUES[id]
 	var out: String = u.text
-	if u.has("mods"):
-		out += " " + TreeView.Passives.describe(u.mods).replace("\n", ", ") + "."
+	var mods: Dictionary = u.get("mods", {}).duplicate()
+	for l in main.extras.get(id, {"lines": []}).lines:
+		mods[l[0]] = mods.get(l[0], 0.0) + l[2]
+	if not mods.is_empty():
+		out += " " + TreeView.Passives.describe(mods).replace("\n", ", ") + "."
 	var more: int = main.rank(id) - 1
 	if more > 0:
 		out += " Rank: +%d%% damage, +%d%% max HP." % [3 * more, 2 * more]
 	return out
 
+## The icon of an item. Those from the bag show their place, and weapons their kind.
+func _item_art(id: String) -> String:
+	if not main.bag.has(id):
+		return id
+	return Loot.BASES[main.bag[id].base].get("type", "s_" + main.slot_of(id))
+
+func _grade(id: String) -> int:
+	return main.bag[id].kind if main.bag.has(id) else -1
+
 func _item_name(id: String) -> String:
+	if main.bag.has(id):
+		return Loot.name_of(main.bag[id])
 	var r: int = main.rank(id)
 	return Data.UNIQUES[id].name + (", rank %d" % r if r > 1 else "")
 
 ## Nine places on the left like a body, and every item for the chosen place on the right.
 func show_items() -> void:
 	var page := _col(_open(show_title), 16)
-	_heading(page, "Items, %d of %d places filled" % [main.gear.size(), Data.GEAR.size()], show_title)
+	var top := _heading(page, "Items, %d of %d places filled" % [main.gear.size(), Data.GEAR.size()], show_title)
+	_label(top, "%d dust" % main.dust, 25, Look.BONE, Look.strong).size_flags_vertical = SIZE_SHRINK_CENTER
+	_button(top, "Break items, %d in the bag" % main.bag.size(), show_breaking, Vector2(270, 88), false, false, "open")
 	var row := _row(page, 24)
 	var body := GridContainer.new()
 	body.columns = 3
@@ -810,9 +857,14 @@ func show_items() -> void:
 	row.add_child(body)
 	for p in ["earring", "helmet", "necklace", "weapon", "armor", "gloves", "ring", "belt", "shoes"]:
 		var id: String = main.gear.get(p, "")
-		var b := _tile(body, id if id != "" else ("sword" if p == "weapon" else "s_" + p), Data.UNIQUES[id].name if id != "" else "Empty", Vector2(132, 164), p == item_place, func():
+		# The long names of random items would not fit here, so they show their rarity.
+		var called: String = "Empty" if id == "" else (Loot.KINDS[main.bag[id].kind].name if main.bag.has(id) else Data.UNIQUES[id].name)
+		var b := _tile(body, _item_art(id) if id != "" else ("sword" if p == "weapon" else "s_" + p), called, Vector2(132, 164), p == item_place, func():
 			item_place = p
 			show_items(), Look.BONE if id != "" else Look.SEAM, "gear", Data.GEAR[p])
+		if main.bag.has(id):
+			b.get_meta("frame").rim = Look.GRADES[_grade(id)]
+			b.get_meta("frame").nails = _grade(id) + 1
 		if p == item_place:
 			b.grab_focus()
 	# Some places have more items than fit, so the list scrolls like that of the maps.
@@ -825,21 +877,126 @@ func show_items() -> void:
 	row.add_child(scroll)
 	var list := _col(scroll, 8)
 	list.size_flags_horizontal = SIZE_EXPAND_FILL
-	if main.owned.is_empty():
-		_wrap(_label(list, "No items yet. Bosses always drop one, elite bosses and minibosses sometimes. You keep them even if you fall later in the run.", 25), 660)
+	if main.owned.is_empty() and main.bag.is_empty():
+		_wrap(_label(list, "No items yet. Bosses always leave some, minibosses and elites often. Walk over them to pick them up.", 25), 660)
 	var all: Array = Data.UNIQUES.keys().filter(func(id): return Data.UNIQUES[id].slot == item_place)
-	for id in all.filter(func(k): return k in main.owned):
+	var mine: Array = main.bag.keys().filter(func(id): return main.slot_of(id) == item_place)
+	# What is worn first, then the rarest.
+	mine.sort_custom(func(a, b):
+		var x: Dictionary = main.bag[a]
+		var y: Dictionary = main.bag[b]
+		return x.kind > y.kind if x.kind != y.kind else x.level > y.level)
+	var here: Array = all.filter(func(k): return k in main.owned) + mine
+	here = here.filter(func(id): return id == main.gear.get(item_place, "")) + here.filter(func(id): return id != main.gear.get(item_place, ""))
+	for id in here:
 		var worn: bool = main.gear.get(item_place, "") == id
-		var b := _line(list, id, _item_name(id), _item_text(id), Vector2(0, 100), worn, func():
+		var pair := _row(list, 8)
+		var b := _line(pair, _item_art(id), _item_name(id), _item_text(id), Vector2(0, 100), worn, func():
 			main.toggle(id)
-			show_items())
+			show_items(), "gear", _grade(id))
+		b.size_flags_horizontal = SIZE_EXPAND_FILL
+		var change := _button(pair, "Change", func(): show_item(id), Vector2(104, 88), false, false, "open")
+		change.tooltip_text = "Change " + _item_name(id)
 		# Lets a finger that starts on a button drag the list.
 		b.mouse_filter = MOUSE_FILTER_PASS
-		if worn:
-			_bring_into_view(scroll, b)
+		change.mouse_filter = MOUSE_FILTER_PASS
 	# The rest are only named, with the map to look for them.
 	for id in all.filter(func(k): return not k in main.owned):
 		_label(list, "%s: not found yet. %s." % [Data.UNIQUES[id].name, _home_of(id)], 21, Look.ASH).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+## One item on the bench: each random modifier can be rolled again for dust.
+func show_item(id: String, sure := false) -> void:
+	var page := _col(_open(show_items), 14)
+	var top := _heading(page, _item_name(id), show_items)
+	_label(top, "%d dust" % main.dust, 25, Look.BONE, Look.strong).size_flags_vertical = SIZE_SHRINK_CENTER
+	var grade := _grade(id)
+	var sides := _row(page, 36)
+	sides.size_flags_vertical = SIZE_EXPAND_FILL
+	var left := _col(sides, 10)
+	left.custom_minimum_size.x = 300
+	var frame := SlotArt.new()
+	frame.kind = "gear"
+	frame.icon = _icon(_item_art(id))
+	frame.rim = Look.CANDLE if grade < 0 else Look.GRADES[grade]
+	frame.nails = grade + 1
+	frame.custom_minimum_size = Vector2(300, 210)
+	left.add_child(frame)
+	var word := _label(left, "Unique %s" % Data.GEAR[main.slot_of(id)].to_lower() if grade < 0 else "%s %s, level %d" % [Loot.KINDS[grade].name, Data.GEAR[main.slot_of(id)].to_lower(), main.bag[id].level], 25, Look.CANDLE if grade < 0 else Look.GRADES[grade], Look.strong)
+	word.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var worn: bool = main.gear.get(main.slot_of(id), "") == id
+	_button(left, "Take off" if worn else "Wear", func():
+		main.toggle(id)
+		show_item(id), Vector2(0, 88), not worn, worn, "equip").grab_focus()
+	if grade >= 0:
+		_button(left, "Tap again to break it" if sure else "Break for %d dust" % Loot.KINDS[grade].dust, func():
+			if not sure:
+				show_item(id, true)
+				return
+			main.break_item(id)
+			main.audio.play("equip")
+			main.save()
+			show_items(), Vector2(0, 88), false, sure)
+
+	var right := _col(sides, 10)
+	right.size_flags_horizontal = SIZE_EXPAND_FILL
+	var fixed: Dictionary = Data.UNIQUES[id].get("mods", {}) if grade < 0 else Loot.BASES[main.bag[id].base].mods
+	var always: String = TreeView.Passives.describe(fixed).replace("\n", ", ")
+	if grade < 0:
+		_wrap(_label(right, Data.UNIQUES[id].text, 25), 700)
+	if always != "":
+		_wrap(_label(right, "Always: %s." % always, 22, Look.ASH), 700)
+	var item: Dictionary = main.extras.get(id, {"lines": []}) if grade < 0 else main.bag[id]
+	var cost: int = main.again_cost(id)
+	var rows: Array = item.lines.map(func(l): return [Loot.line_text(l), "Tier %d of %d" % [l[1] + 1, Loot.TIERS.size()]])
+	if item.has("power"):
+		rows.append([Loot.POWERS[item.power], "Mythic power"])
+	for i in rows.size():
+		var line := _row(right, 14)
+		var t := _col(line, -4)
+		t.alignment = BoxContainer.ALIGNMENT_CENTER
+		t.size_flags_horizontal = SIZE_EXPAND_FILL
+		_label(t, rows[i][0], 25, Look.BONE, Look.strong).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_label(t, rows[i][1], 20, Look.ASH)
+		var b := _button(line, "Roll again, %d dust" % cost, func():
+			main.roll_again(id, i)
+			show_item(id), Vector2(236, 88))
+		b.disabled = main.dust < cost
+	var hint := "A new roll uses the level the item was found on." if grade >= 0 else "A new roll uses the hardest level you have won. From rank 3 on a unique item has two random modifiers."
+	_wrap(_label(right, ("Too little dust. Break items to get more. " if main.dust < cost else "") + hint, 21, Look.ASH), 700)
+
+## Breaks all items of a rarity that nobody wears, now or always as soon as a run ends.
+func show_breaking(sure := -1) -> void:
+	var page := _col(_open(show_items), 12)
+	var top := _heading(page, "Break items", show_items)
+	_label(top, "%d dust" % main.dust, 25, Look.BONE, Look.strong).size_flags_vertical = SIZE_SHRINK_CENTER
+	_wrap(_label(page, "Dust pays for new modifiers. What you wear is never broken, and unique items cannot be. The bag holds %d items, the rest turns to dust." % Loot.BAG, 23, Look.ASH), 1100)
+	for i in Loot.KINDS.size():
+		var line := _row(page, 14)
+		var frame := SlotArt.new()
+		frame.kind = "gear"
+		frame.icon = _icon("s_ring")
+		frame.rim = Look.GRADES[i]
+		frame.nails = i + 1
+		frame.custom_minimum_size = Vector2(76, 88)
+		line.add_child(frame)
+		var n: int = main.loose(i).size()
+		var t := _col(line, -4)
+		t.alignment = BoxContainer.ALIGNMENT_CENTER
+		t.size_flags_horizontal = SIZE_EXPAND_FILL
+		_label(t, Loot.KINDS[i].name, 27, Look.GRADES[i], Look.strong)
+		_label(t, "%d in the bag and not worn, %d dust each" % [n, Loot.KINDS[i].dust], 21, Look.ASH)
+		var always: bool = main.auto_break[i]
+		_button(line, "New ones: %s" % ("break" if always else "keep"), func():
+			main.auto_break[i] = not always
+			main.save()
+			show_breaking(), Vector2(230, 88), false, always).tooltip_text = Loot.KINDS[i].name + " after a run"
+		var b := _button(line, "Tap again: %d for %d dust" % [n, n * Loot.KINDS[i].dust] if sure == i else "Break all %s" % Loot.KINDS[i].name.to_lower(), func():
+			if sure != i:
+				show_breaking(i)
+				return
+			main.break_all(i)
+			show_breaking(), Vector2(290, 88), false, sure == i)
+		b.disabled = n == 0
 
 func show_settings() -> void:
 	var page := _col(_open(show_title), 12)
@@ -985,19 +1142,32 @@ func show_end() -> void:
 	_label(box, "%s, level %d, %s, %d kills, %d XP" % [place.name, sim.level_map, _clock(sim.time), sim.kills, main.gained], 25, Look.ASH)
 	if main.opened != "":
 		_label(box, main.opened, 27, Look.CANDLE, Look.strong)
-	if not main.dropped.is_empty():
-		_label(box, "Items found. Tap one to wear it.", 23)
+	# Unique items first, then the rarest. Four fit, the others wait in the bag.
+	var best: Array = main.found.duplicate()
+	best.sort_custom(func(a, b): return _grade(a) > _grade(b))
+	best = main.dropped.map(func(d): return d[0]) + best
+	if not best.is_empty():
+		var rest: int = best.size() - 4
+		_label(box, "Items found. Tap one to wear it.%s" % (" %d more in the bag." % rest if rest > 0 else ""), 23)
 		var found := GridContainer.new()
-		found.columns = mini(2, main.dropped.size())
+		found.columns = mini(2, best.size())
 		found.add_theme_constant_override("h_separation", 10)
 		found.add_theme_constant_override("v_separation", 10)
 		box.add_child(found)
-		for d in main.dropped:
-			_line(found, d[0], _item_name(d[0]), _item_text(d[0]), Vector2(540, 116), false, func():
-				item_place = Data.UNIQUES[d[0]].slot
-				if main.gear.get(item_place, "") != d[0]:
-					main.toggle(d[0])
-				show_items())
+		for id in best.slice(0, 4):
+			_line(found, _item_art(id), _item_name(id), _item_text(id), Vector2(560, 116), false, func():
+				item_place = main.slot_of(id)
+				if main.gear.get(item_place, "") != id:
+					main.toggle(id)
+				show_items(), "gear", _grade(id))
+	var gains := []
+	if main.found_dust > 0:
+		gains.append("%d dust from broken items" % main.found_dust)
+	if not main.raised.is_empty():
+		var names: Array = main.raised.slice(0, 3).map(func(id): return "%s %d" % [_what(id).name, main.skill_level(id)])
+		gains.append("New levels: %s%s" % [", ".join(names), " and %d more" % (main.raised.size() - 3) if main.raised.size() > 3 else ""])
+	if not gains.is_empty():
+		_label(box, ". ".join(gains) + ".", 22, Look.ASH).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var row := _row(box, 12)
 	if won and main.open_level(sim.map_id) > sim.level_map:
 		_button(row, "Go to level %d" % (sim.level_map + 1), func():

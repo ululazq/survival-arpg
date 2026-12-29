@@ -8,6 +8,7 @@ const Actor = preload("res://scripts/actor.gd")
 const Batch = preload("res://scripts/batch.gd")
 const Trials = preload("res://scripts/trials.gd")
 const Wild = preload("res://scripts/wild.gd")
+const Look = preload("res://scripts/look.gd")
 const U := 32.0
 const FIRE := Color(1.0, 0.5, 0.14)
 const COLD := Color(0.5, 0.85, 1.0)
@@ -637,6 +638,8 @@ func _swing_now(what: String, seconds: float) -> void:
 			a.swing(a.clip(["1H_Melee_Attack_Slice_Diagonal", "1H_Melee_Attack_Slice_Horizontal"][blows % 2], 0.25, 0.85), time, whole)
 		"viper":
 			a.swing(a.clip("1H_Melee_Attack_Stab", 0.25, 0.8), time, whole)
+		"molten":
+			a.swing(a.clip("2H_Melee_Attack_Chop", 0.25, 0.8), time, whole)
 		"cleave":
 			a.act(a.clip("2H_Melee_Attack_Spinning"), minf(0.45, time))
 		"fists", "palm":
@@ -654,7 +657,7 @@ func _swing_now(what: String, seconds: float) -> void:
 		"flame":
 			if sim.flame_t < 0.1 or blows % 3 == 0:
 				a.swing(a.clip("Spellcast_Shoot", 0.3, 0.7), 0.5, whole)
-		"nova", "star", "rain", "meteor", "skeletons", "totem", "spikes", "mines", "cloud", "blizzard", "pods", "tempest":
+		"nova", "star", "rain", "meteor", "skeletons", "totem", "spikes", "mines", "cloud", "blizzard", "pods", "tempest", "corpse":
 			a.swing(a.clip("Spellcast_Raise", 0.15, 0.6), time, whole)
 		"cyclone", "blades":
 			pass
@@ -679,9 +682,9 @@ func _step_hero(dt: float) -> void:
 	last_dash = sim.dash_t
 	if sim.casts != last_casts and not dead:
 		match sim.cast_id if not sim.cast_id in Data.MOVES else "flicker":
-			"quake":
+			"quake", "molten":
 				a.act(a.clip("2H_Melee_Attack_Chop", 0.3, 0.8), 0.45)
-			"rage", "ward", "banner", "offering", "c_war", "c_iron", "c_dread":
+			"rage", "ward", "banner", "offering", "c_war", "c_iron", "c_dread", "c_dead", "shell":
 				a.act(a.clip("Cheer", 0.0, 0.6), 0.5)
 			"cleave":
 				a.act(a.clip("2H_Melee_Attack_Spinning"), 0.4)
@@ -1230,6 +1233,16 @@ func _draw_floor() -> void:
 		marks_below.add(Basis(along * 8.6, Vector3(along.z, 0, -along.x) * 1.45, Vector3.UP), mid + Vector3(0, 0.05, 0), Color(1.0, 0.25, 0.15, 0.45), Color(DISC, 0, 0, 0))
 	for z in sim.zones:
 		var r: float = z.r / U
+		if z.kind == "brand":
+			# A burning sign over its bearer, and a mark on the ground as wide as its strikes.
+			var c: Color = _hue(sim.hue_of("stormbrand"), SPARK)
+			var there := minf(1.0, z.t * 3.0)
+			var top: Vector3 = at(z.who.pos, 3.4 if z.who == sim.boss else 2.3)
+			_flat(RUNE, at(z.who.pos), r, Color(c, 0.5 * there), 0.8, clock * 2.0)
+			_flat(LIGHT, at(z.who.pos), r, Color(c, 0.35 * there), 1.0)
+			_bill(RUNE, top, 0.42, Color(c, 0.95 * there), 0.8, 0.0, clock * 3.0)
+			_bill(LIGHT, top, 0.8, Color(c, 0.6 * there))
+			continue
 		if z.kind == "mine":
 			_solid(stones, at(z.pos, 0.16), Basis.from_scale(Vector3(0.34, 0.2, 0.34)), Color(0.32, 0.3, 0.34))
 			_solid(solids, at(z.pos, 0.34), Basis(Vector3.UP, clock).scaled(Vector3(0.12, 0.2, 0.12)), Color(1.4, 0.6, 0.25), 1.0)
@@ -1275,6 +1288,19 @@ func _draw_floor() -> void:
 			var r: float = s.r / U
 			_flat(RUNE if s.r > 90.0 and s.el != "phys" else RING, at(s.pos), r, Color(c, 0.6), 0.8, clock if s.r > 90.0 else 0.03)
 			_flat(LIGHT, at(s.pos), r * (1.0 - s.t / s.life), Color(c, 0.55), 1.0)
+	# An item on the ground stands in a beam of its rarity. Better ones have a taller and wider beam.
+	for s in sim.spoils:
+		if _seen(s.pos):
+			var g: int = s.item.kind
+			var c: Color = Look.GRADES[g]
+			var p := at(s.pos)
+			var high := (1.6 + 1.1 * g) * minf(1.0, s.t * 3.0)
+			_flat(RING, p, 0.5 + 0.08 * g, Color(c, 0.85), 0.4, 0.07)
+			_flat(LIGHT, p, 1.1 + 0.3 * g, Color(c, 0.5), 1.0)
+			if not s.pull:
+				_line(p, p + Vector3(0, high, 0), 0.16 + 0.05 * g, Color(c, 0.6))
+				_line(p, p + Vector3(0, high * 0.8, 0), 0.05, Color(c.lightened(0.5), 0.9))
+			_solid(solids, p + Vector3(0, 0.45, 0), Basis(Vector3.UP, clock * 1.6 + s.pos.x) * Basis(Vector3.RIGHT, 0.6) * Basis.from_scale(Vector3(0.2, 0.2, 0.2)), c, 0.35)
 	for o in sim.orbs:
 		if _seen(o.pos):
 			var size := 0.15 + minf(o.xp, 8) * 0.018
@@ -1285,7 +1311,8 @@ func _draw_floor() -> void:
 ## Everything of a trial that lies on the floor. Red burns, the light of a candle is safe.
 ## Auras burn as small candles that circle the hero's feet, each on a thin ring of its colour.
 ## A hex is a wide pale ring: enemies inside are weakened.
-const VIGILS := {"v_haste": Color(1.0, 0.85, 0.5), "v_eye": Color(0.95, 0.95, 0.85), "v_mind": Color(0.6, 0.75, 1.0), "v_stone": Color(0.7, 0.72, 0.78), "v_mend": Color(1.0, 0.72, 0.6), "v_pale": Color(0.75, 0.88, 1.0)}
+const VIGILS := {"v_haste": Color(1.0, 0.85, 0.5), "v_eye": Color(0.95, 0.95, 0.85), "v_mind": Color(0.6, 0.75, 1.0), "v_stone": Color(0.7, 0.72, 0.78), "v_mend": Color(1.0, 0.72, 0.6), "v_pale": Color(0.75, 0.88, 1.0),
+	"v_mist": Color(0.72, 0.8, 0.84), "v_rot": Color(0.62, 0.78, 0.32), "v_pyre": Color(1.0, 0.5, 0.16), "w_ash": Color(1.0, 0.56, 0.26), "w_ice": Color(0.55, 0.85, 1.0), "w_storm": Color(0.72, 0.78, 1.0)}
 func _draw_auras(here: Vector3) -> void:
 	var n := 0
 	for id in sim.lit:
@@ -1302,6 +1329,20 @@ func _draw_auras(here: Vector3) -> void:
 		_flat(LIGHT, p, 0.6, Color(c, 0.45), 1.0)
 		_bill(FLAME, p + Vector3(0, 0.24, 0), 0.32, c, 0.85, 0.1, 0.0, fposmod(n * 0.37 - clock * 0.7, 1.0))
 		n += 1
+	if sim.lit.has("v_pyre"):
+		# Low flames on the edge of the pyre. Its ring is dim, bright red rings belong to danger.
+		var far: float = sim.PYRE / U
+		var c: Color = _hue(sim.hue_of("v_pyre"), VIGILS.v_pyre)
+		_flat(LIGHT, here, far, Color(c, 0.3), 1.0)
+		for i in 14:
+			var a := TAU * i / 14.0 + clock * 0.25
+			_bill(FLAME, here + Vector3(cos(a), 0, sin(a)) * far * (0.93 + 0.05 * sin(clock * 3.0 + i * 1.7)) + Vector3(0, 0.3, 0), 0.42, Color(c, 0.8), 0.85, 0.12, 0.0, fposmod(i * 0.37 - clock * 0.8, 1.0))
+	if sim.shell > 0.0:
+		# Bones that turn around the hero while the shell holds.
+		for i in 7:
+			var a := TAU * i / 7.0 - clock * 1.3
+			var out := Vector3(cos(a), 0, sin(a))
+			_solid(stones, here + out * 0.95 + Vector3(0, 0.95 + 0.12 * sin(clock * 2.0 + i), 0), Basis(Vector3.UP, -a) * Basis(Vector3.FORWARD, 0.25) * Basis.from_scale(Vector3(0.07, 0.52, 0.15)), Color(0.86, 0.8, 0.68), 0.15)
 	if sim.war_t > 0.0 or sim.iron_t > 0.0 or sim.dread_n > 0:
 		_flat(LIGHT, here, 2.6, Color(1.0, 0.75, 0.38, 0.4), 1.0)
 
@@ -1585,7 +1626,8 @@ func _draw_crowd() -> void:
 		var strikes: bool = s.since < 0.4
 		_flat(RUNE, p, 1.1, Color(0.66, 0.76, 0.95, 0.5 * fade), 0.7, clock * 0.6)
 		_flat(LIGHT, p, 2.0, Color(0.5, 0.62, 0.95, 0.4 * fade), 1.0)
-		_monster(5, p, atan2(s.dir.x, s.dir.y), 1.0, Color(0.8, 1.0, 1.6, 0.6 * fade), Models.ATTACK if strikes else Models.IDLE, s.since / 0.4 if strikes else clock, not strikes)
+		# Solid and pale. A half clear body would come out as a grid of dots.
+		_monster(5, p, atan2(s.dir.x, s.dir.y), 1.0, Color(1.7, 2.0, 2.7, fade), Models.ATTACK if strikes else Models.IDLE, s.since / 0.4 if strikes else clock, not strikes)
 
 ## A thing that has to be broken in a trial, with its life above it.
 func _draw_prop(e) -> void:

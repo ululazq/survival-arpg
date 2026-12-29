@@ -117,6 +117,11 @@ func _run() -> void:
 	await fits("heroes, another one")
 	check("looking at a hero does not take it", main.hero == was and shows("Gravebinder"))
 	await _snap("1-heroes")
+	for called in ["Thornwitch", "Crow Knight", "Rot Alchemist", "The Anchorite", "Bell Crier"]:
+		await press(called)
+		await fits("heroes, " + called)
+	await _snap("1-heroes-end")
+	await press("Gravebinder")
 	await press("Back")
 	check("Back keeps the hero", main.hero == was and not shows("Gravebinder"))
 	await press("Change hero")
@@ -386,7 +391,70 @@ func _run() -> void:
 	await _snap("5c-items-few")
 	main.owned = data.UNIQUES.keys()
 	main.gear = {"helmet": "bonecrown", "belt": "lantern"}
+	# Random items: the list, the bench, and breaking what is not needed.
+	for id in main.owned:
+		main._adorn(id)
+	var luck := RandomNumberGenerator.new()
+	luck.seed = 12
+	main._keep(range(5).map(func(k): return main.Loot.roll(luck, 13, 0.0, k, "helmet")) + range(5).map(func(k): return main.Loot.roll(luck, 13, 0.0, k)))
+	var mythic: String = main.found[4]
+	main.gear.helmet = mythic
+	main.hud.item_place = "helmet"
+	main.hud.show_items()
+	check("items from the bag are listed", shows("Mythic, level 13") and shows("Common, level 13"))
+	await fits("items with random modifiers")
+	await _snap("5g-items-random")
+	await press("Change " + main.hud._item_name(mythic))
+	check("the bench shows each line", shows("Mythic power") and shows("Tier "))
+	check("a new roll needs dust", shows("Too little dust") and main.hud.panel.find_children("*", "Button", true, false).filter(func(b): return b.text.begins_with("Roll again") and b.disabled).size() == 5)
+	await fits("the bench without dust")
+	main.dust = 100
+	main.hud.show_item(mythic)
+	var old_line: Array = main.bag[mythic].lines[0]
+	await press("Roll again")
+	check("Roll again pays and changes the line", main.dust == 60 and main.bag[mythic].lines[0] != old_line)
+	await fits("the bench")
+	await _snap("5h-bench")
+	await press("Take off")
+	check("Take off works on the bench", not main.gear.has("helmet"))
+	await press("Wear")
+	check("and Wear", main.gear.helmet == mythic)
+	await press("Break for 60 dust")
+	check("breaking asks first", main.bag.has(mythic))
+	await press("Tap again")
+	check("then breaks it", not main.bag.has(mythic) and main.dust == 120 and shows("120 dust"))
+	await press("Change Bone Crown")
+	check("a unique item has a random line", shows("Tier ") and shows("From rank 3 on"))
+	await fits("the bench, unique item")
+	await _snap("5i-bench-unique")
 	await press("Back")
+	await press("Break items")
+	await fits("break items")
+	await _snap("5j-break")
+	var commons: int = main.loose(0).size()
+	await press("Break all common")
+	check("breaking many asks first", main.loose(0).size() == commons and commons > 0)
+	await fits("break items, sure")
+	await press("Tap again")
+	check("then breaks them", main.loose(0).is_empty() and main.dust == 120 + commons)
+	await press("Common after a run")
+	check("a rarity can break after every run", main.auto_break[0] and shows("0 in the bag"))
+	await press("Common after a run")
+	check("and be kept again", not main.auto_break[0])
+	await press("Back")
+	main.gear = {"helmet": "bonecrown", "belt": "lantern"}
+	# Levels in the skill screen.
+	main.skill_xp = {"skeletons": 9000, "swarm": 2000}
+	_socket("weapon", 0)
+	check("a skill shows its level", shows("Level 8.") and shows("Each level: 2.5% more damage"))
+	await fits("skill levels")
+	await _snap("3h-levels")
+	_socket("weapon", 5)
+	await press("Old Master")
+	check("Old Master says what it adds", shows("At this level: 4 levels."))
+	main.skill_xp = {}
+	main.builds.binder = main._checked("binder", {})
+	main.hud.show_title()
 	await press("Change map")
 	await fits("maps")
 	check("closed maps say what opens them", shows("Closed. First defeat"))
@@ -468,7 +536,12 @@ func _run() -> void:
 	main.owned = ["bonecrown", "lantern"]
 	main.beaten = {}
 	main.gear = {}
+	for k in 5:
+		sim.haul.append(main.Loot.roll(luck, 5, 0.0, k))
+	main.auto_break[0] = true
 	main.state_changed()
+	main.auto_break[0] = false
+	check("a run brings random items, dust and levels", main.found.size() >= 4 and main.found_dust > 0 and not main.raised.is_empty())
 	check("a win gives XP and an item", main.xp > xp and not main.dropped.is_empty())
 	check("the first win opens two maps", main.beaten == {"graveyard": 1} and main.open_level("abbey") == 1 and main.open_level("village") == 1 and main.opened == "The Ashen Abbey and Plague Village are open" and main.open_level("graveyard") == 2)
 	for i in 25:
@@ -476,6 +549,7 @@ func _run() -> void:
 	await _snap("9-bossdeath")
 	main.hud.show_end()
 	await fits("result")
+	check("the result tells of dust and levels", shows("dust from broken items") and shows("New levels"))
 	await _snap("10-end")
 	await press("Choose a map")
 	await fits("maps after a win")
@@ -522,6 +596,30 @@ func _run() -> void:
 			main.view.advance(1.0 / 60.0)
 			other.step(1.0 / 60.0, Vector2.ZERO)
 		await _snap("11-%s-%s%s" % [combo[0], other.main_id, combo[2] if combo.size() > 2 else ""])
+	# The new heroes in their own builds.
+	for id in ["witch", "crow", "alchemist", "anchorite", "crier"]:
+		main.hero = id
+		main.builds[id] = main._checked(id, {})
+		main.start(1, 5)
+		var fresh = main.sim
+		_until(func(): return fresh.boss != null or fresh.time > 40.0 and fresh.state == "run" and fresh.enemies.size() > 12 and fresh.attack_age < 0.1)
+		for i in 5:
+			main.view.advance(1.0 / 60.0)
+			fresh.step(1.0 / 60.0, Vector2.ZERO)
+		await _snap("16-%s" % id)
+	# One item of each rarity on the ground, a burning pyre, a shell of bones and brands.
+	main.hero = "anchorite"
+	main.builds.anchorite = main._checked("anchorite", {"lead": "weapon", "links": {"weapon": ["molten", "wider"], "armor": ["stormbrand", "auto"], "helmet": ["v_pyre"], "gloves": ["shell"], "shoes": ["swap"]}})
+	main.start(1, 5)
+	var pit = main.sim
+	_until(func(): return pit.boss != null or pit.state == "run" and pit.time > 25.0 and pit.zones.any(func(z): return z.kind == "brand") and pit.enemies.size() > 8)
+	for k in 5:
+		pit.spoils.append({"pos": pit.pos + Vector2(-320 + 160 * k, -170), "item": main.Loot.roll(luck, 5, 0.0, k), "t": 0.4, "pull": false})
+	pit.shell = 60.0
+	pit.shell_t = 5.0
+	for i in 3:
+		main.view.advance(1.0 / 60.0)
+	await _snap("17-drops")
 	# A shade that strikes beside the hero, and enemies under a carried hex.
 	main.hero = "sage"
 	main.start(1, 5)

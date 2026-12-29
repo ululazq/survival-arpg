@@ -12,6 +12,7 @@ var rim := Look.SEAM
 var chain_left := false  # part of the chain that joins supports to the main skill
 var chain_right := false
 var chain_up := false
+var nails := 0 # an item with random modifiers has one nail for each step of its rarity
 
 func _init() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
@@ -26,3 +27,7 @@ func _draw() -> void:
 	Look.frame(self, kind, c, r, rim)
 	var half := r * (0.5 if kind == "passive" else 0.64)
 	draw_texture_rect(icon, Rect2(c - Vector2(half, half), Vector2(half, half) * 2.0), false, tint)
+	for i in nails:
+		var at := c + Vector2((i - (nails - 1) * 0.5) * r * 0.36, r * 0.82)
+		draw_circle(at, r * 0.16, Look.EDGE)
+		draw_circle(at, r * 0.11, rim)
