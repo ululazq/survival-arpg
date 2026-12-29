@@ -2,7 +2,9 @@
 
 This is Tollgrave, an Android action RPG made with Godot 4.8.
 
-**Before anything else, read [.claude/skills/tollgrave-dev/SKILL.md](.claude/skills/tollgrave-dev/SKILL.md) to the end and follow it.** It holds how this game is developed: the way of thinking, the order of work, recipes for each kind of content, known traps, and scripts that check your work. It is written for every assistant, not only for Claude. If your program has no "skills", simply open the file.
+**Before anything else, read [.claude/skills/tollgrave-dev/SKILL.md](.claude/skills/tollgrave-dev/SKILL.md) to the end and follow it.** Then read [references/status.md](.claude/skills/tollgrave-dev/references/status.md): it says where the last assistant stopped and what comes next.
+
+The skill holds how this game is developed: the way of thinking, the order of work, recipes for each kind of content, known traps, and scripts that check your work. It is written for every assistant, not only for Claude. If your program has no "skills", simply open the file.
 
 The shortest version, in case you read nothing else:
 

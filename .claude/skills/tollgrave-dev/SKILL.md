@@ -11,7 +11,7 @@ You do not need to be brilliant to keep the quality. You need to take small step
 
 ## Start here, every session
 
-1. Read this file to the end, then `references/decisions.md` (what the owner wants and has already refused, and what comes next).
+1. Read this file to the end, then `references/status.md` (where the work stopped and what is open), then `references/decisions.md` (what the owner wants and has already refused, and what comes next).
 2. `git status`, `git log --oneline -5`, `git branch -a`, `gh run list -L 5`, `gh release list -L 3`. Is something unfinished? Finish that first.
 3. Run `python .claude/skills/tollgrave-dev/scripts/content.py`. It must print `CONTENT OK` before you change anything. If it does not, that is your first task.
 4. Read only the reference the task needs:
@@ -30,7 +30,7 @@ You do not need to be brilliant to keep the quality. You need to take small step
 - **The repository is public.** No names, email addresses, paths of a personal computer, or private messages in code, commits, logs or these files.
 - **The signing key is permanent.** Phones refuse an update signed with another one, and the owner would lose all progress. It lives in the repository's secrets. Never print, replace or delete the secrets or the owner's copy, and never commit a key file. If signing fails, stop and tell the owner.
 - **Saves must survive.** An old save and an old progress code must load in every new version. Never rename an id that can be in a save (hero, skill, item, map, stone). Changing how a build is stored needs a translation in `main.gd` and a check in `_check_old_builds` or `_check_saves`.
-- **Pushing to `main` publishes a release.** Work on a branch, and merge only what passed a full run.
+- **Pushing to `main` publishes a release.** Work on a branch, and merge only what passed a full run. Only for a commit that changes nothing but documents, write `[skip ci]` in its message, and no release is made.
 - **Names, numbers and layouts are the game's own.** Path of Exile and The World RPG are references for how systems fit together. Never copy their names, texts, art or files, and never put files from them in the repository.
 - **Every asset has a licence that is written in `CREDITS.md`.**
 
@@ -111,4 +111,4 @@ Answer in Indonesian, in plain words, because the owner is a player and not a pr
 
 ## Keep this skill alive
 
-It is only as good as its last update. After each version, add what the owner said to `references/decisions.md`, and each trap that cost you more than two attempts to `references/traps.md`. If you do the same manual step three times, make it a script here. Remove what is no longer true.
+It is only as good as its last update. After each version, and whenever you stop, rewrite `references/status.md`. Add what the owner said to `references/decisions.md`, and each trap that cost you more than two attempts to `references/traps.md`. If you do the same manual step three times, make it a script here. Remove what is no longer true.
