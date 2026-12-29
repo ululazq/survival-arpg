@@ -141,10 +141,8 @@ jobs:
             exit $code
           fi
           show tests/shots.gd > shots.log 2>&1 & a=$!
-          show tests/maps.gd -- graveyard village abbey crypt gaol wood > maps1.log 2>&1 & b=$!
-          show tests/maps.gd -- causeway ossuary forge observatory orchard night > maps2.log 2>&1 & c=$!
-          for p in $a $b $c $d $e; do wait $p || code=$?; done
-          cat maps1.log maps2.log looks.log figures.log >> shots.log
+          for p in $a $d $e; do wait $p || code=$?; done
+          cat looks.log figures.log >> shots.log
           cat shots.log
           if grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error|CLICK FAIL" import.log shots.log; then exit 1; fi
           test $code = 0
@@ -190,6 +188,81 @@ jobs:
           compression-level: 0
 
   # Each map is tested on its own machine, so everything finishes sooner.
+  # Every map played up to its boss and through his trials. Each machine draws a few of them.
+  maps:
+    needs: build
+    if: inputs.only != 'looks'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [graveyard ossuary, village forge, abbey night, crypt orchard, gaol observatory, wood causeway]
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: ~/godot
+          key: godot-${{ env.GODOT }}-android-1
+
+      - name: Download Godot
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          base=https://github.com/godotengine/godot/releases/download/$GODOT-stable
+          mkdir -p ~/godot/templates
+          curl -fsSL -o /tmp/g.zip $base/Godot_v$GODOT-stable_linux.x86_64.zip
+          curl -fsSL -o /tmp/t.tpz $base/Godot_v$GODOT-stable_export_templates.tpz
+          unzip -q /tmp/g.zip -d ~/godot
+          mv ~/godot/Godot_v* ~/godot/godot
+          unzip -qj /tmp/t.tpz 'templates/android_*.apk' 'templates/version.txt' -d ~/godot/templates
+
+      - name: Set up Godot
+        run: |
+          echo "$HOME/godot" >> "$GITHUB_PATH"
+          mkdir -p ~/.local/share/godot/export_templates ~/.config/godot
+          ln -s ~/godot/templates ~/.local/share/godot/export_templates/$GODOT.stable
+          cat > ~/.config/godot/editor_settings-$GODOT.tres <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          EOF
+
+      - name: Virtual screen
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri libxcursor1 libxinerama1 libxi6 libxrandr2 >/dev/null
+
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            assets/models
+            assets/sprites
+          key: models-${{ hashFiles('tools/bake_models.gd', 'tools/make_props.py', 'tools/make_figures.py', 'scripts/figure.gd', 'tools/get_assets.sh', 'scripts/models.gd') }}
+          fail-on-cache-miss: true
+
+      - name: Import project
+        run: godot --headless --path . --import > import.log 2>&1 || true
+
+      - name: Pictures of the maps
+        run: |
+          pids=()
+          for m in ${{ matrix.group }}; do
+            timeout 800 xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-driver opengl3 --audio-driver Dummy --resolution 1280x720 -s tests/maps.gd -- $m > maps-$m.log 2>&1 & pids+=($!)
+          done
+          bad=0; for p in "${pids[@]}"; do wait $p || bad=1; done
+          cat maps-*.log
+          if grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error|CLICK FAIL" maps-*.log; then exit 1; fi
+          test $bad = 0
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: maps ${{ matrix.group }}
+          path: shots
+          if-no-files-found: ignore
+
   bots:
     if: inputs.only != 'looks'
     runs-on: ubuntu-latest
@@ -251,7 +324,7 @@ jobs:
           test $bad = 0
 
   publish:
-    needs: [build, bots]
+    needs: [build, maps, bots]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
