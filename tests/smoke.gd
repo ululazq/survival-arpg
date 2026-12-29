@@ -698,26 +698,25 @@ func _fight(sim, seconds: float) -> String:
 		life += e.hp
 	return "%d %d %.3f %.3f %.3f" % [sim.kills, sim.enemies.size(), life, sim.hp, sim.pos.x]
 
-## Every form of every main skill has a text and changes the fight. Enemies are strong here: on low levels they fall to
-## one hit, and more damage would change nothing.
+## Every form of every main skill has a text and changes the fight. Against weak enemies more damage shows nothing, and
+## against strong ones what happens at a kill is rare, so one of two fights has to differ.
 func _check_forms() -> void:
 	var same := []
+	var bare := {}
 	for id in Data.mains():
 		if not Forms.ALL.has(id):
 			printerr("SCRIPT ERROR: no forms for ", id)
 			continue
-		var b := {"weapon": "sword", "tree": [], "passives": [], "links": _links({"weapon": [id], "shoes": ["dash"]})}
-		var plain = Sim.new(20, 5, "reaver", b, [], "graveyard", {}, [], {id: 20})
-		plain.form = {}
-		var bare := _fight(plain, 18.0)
+		for map_level in [4, 12]:
+			bare[map_level] = _with_form(id, {}, map_level)
+			if not bare[map_level].ends_with(" 22"):
+				printerr("SCRIPT ERROR: the fight of %s ended early: %s" % [id, bare[map_level]])
 		for step in 2:
 			for i in 2:
 				var form: Array = Forms.ALL[id][step][i]
 				if form[0].contains("—") or not Forms.text(id, form[1]).ends_with("."):
 					printerr("SCRIPT ERROR: text of ", form)
-				var sim = Sim.new(20, 5, "reaver", b, [], "graveyard", {}, [], {id: 20})
-				sim.form = form[1]
-				if _fight(sim, 18.0) == bare:
+				if [4, 12].all(func(n): return _with_form(id, form[1], n) == bare[n]):
 					same.append("%s/%s" % [id, form[0]])
 	if not same.is_empty():
 		printerr("SCRIPT ERROR: forms that change nothing: ", same)
@@ -725,6 +724,15 @@ func _check_forms() -> void:
 	var chosen: Dictionary = Forms.numbers("cleave", 20, [1, 0])
 	if chosen.get("dmg") != 0.35 or not chosen.has("bleed") or Forms.numbers("cleave", 9, [0, 0]) != {} or Forms.numbers("cleave", 10, [0, 0]) != {"area": 0.25}:
 		printerr("SCRIPT ERROR: forms open at the wrong level ", chosen)
+
+## A fight of a hero who cannot fall, with the seconds it took at the end.
+func _with_form(id: String, form: Dictionary, map_level: int) -> String:
+	var b := {"weapon": "sword", "tree": [], "passives": [], "links": _links({"weapon": [id], "shoes": ["dash"]})}
+	var sim = Sim.new(map_level, 5, "reaver", b, [], "graveyard", {}, [], {id: 20})
+	sim.form = form
+	sim.max_hp = 1000000.0
+	sim.hp = sim.max_hp
+	return _fight(sim, 22.0) + " %d" % roundi(sim.time)
 
 ## Each keystone and each bonus of the tree can be read and survives a fight. What changes nothing here is listed.
 func _check_keystones() -> void:
