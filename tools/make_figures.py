@@ -10,8 +10,8 @@ import os
 import random
 import sys
 
+import bpy  # first, because it brings bmesh and mathutils
 import bmesh
-import bpy
 from mathutils import Matrix, Vector, noise
 from mathutils.bvhtree import BVHTree
 
