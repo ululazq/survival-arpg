@@ -522,15 +522,20 @@ func _check_auras() -> void:
 	var make := func(rows: Dictionary, tree: Array, gear: Array, hero := "sage"):
 		return Sim.new(1, 5, hero, {"links": _links(rows), "tree": tree, "passives": ["vigor", "stone"]}, gear)
 	var plain = make.call({"weapon": ["fireball"]}, [], [])
-	var sim = make.call({"weapon": ["fireball"], "armor": ["v_fire", "heavy", "oncrit", "wider"], "helmet": ["v_haste"], "gloves": ["v_stone"], "shoes": ["dash"]}, [], [])
+	var sim = make.call({"weapon": ["fireball"], "armor": ["v_fire"], "helmet": ["v_haste"], "gloves": ["v_stone"], "shoes": ["h_lead", "bloodwick"]}, [], [])
+	want.call("spirit is enough for two, and a third on Blood Wick locks HP", sim.lit.keys() == ["v_fire", "v_haste", "h_lead"] and is_equal_approx(sim.hp_lock, 0.15))
+	sim = make.call({"weapon": ["fireball"], "armor": ["v_fire"], "helmet": ["v_haste"]}, [], [])
+	want.call("spirit leaves the HP alone", sim.hp == sim.max_hp and sim.lit.size() == 2)
+	# From here on all auras lock HP.
+	sim = make.call({"weapon": ["fireball"], "armor": ["v_fire", "heavy", "oncrit", "wider"], "helmet": ["v_haste"], "gloves": ["v_stone"], "shoes": ["dash"]}, ["0y"], [])
 	want.call("three of them lock 65%", is_equal_approx(sim.hp_lock, 0.65) and sim.hp == roundf(sim.max_hp * 0.35) and sim.low())
 	want.call("they have no button and take no other support", sim.skills == ["dash"] and sim.owner("v_fire").supports.is_empty())
 	want.call("a vigil helps its element", is_equal_approx(sim.power(1.0, ["fire"]), plain.power(1.0, ["fire"]) * 1.22) and is_equal_approx(sim.power(1.0, ["cold"]), plain.power(1.0, ["cold"])))
 	sim.heal(500.0)
 	want.call("healing stops at the lock", sim.hp == sim.cap())
-	sim = make.call({"weapon": ["fireball"], "armor": ["v_fire"], "helmet": ["v_haste"], "gloves": ["v_eye"], "shoes": ["v_phys"]}, [], [])
+	sim = make.call({"weapon": ["fireball"], "armor": ["v_fire"], "helmet": ["v_haste"], "gloves": ["v_eye"], "shoes": ["v_phys"]}, ["0y"], [])
 	want.call("the fourth finds too little life", sim.lit.size() == 3 and not sim.lit.has("v_phys") and sim.hp >= 1.0)
-	sim = make.call({"weapon": ["fireball"], "armor": ["v_fire", "thrift"], "helmet": ["v_cold", "devotion"]}, [], ["chalice"])
+	sim = make.call({"weapon": ["fireball"], "armor": ["v_fire", "thrift"], "helmet": ["v_cold", "devotion"]}, ["0y"], ["chalice"])
 	want.call("supports and items change the lock", is_equal_approx(sim.hp_lock, 0.25 * 0.65 * 0.8 + 0.25 * 1.4 * 0.8) and is_equal_approx(sim.lit.v_cold, 1.4))
 	# The soul shield.
 	sim = make.call({"weapon": ["fireball"], "armor": ["v_pale", "soulbound"]}, [], ["pall", "reliquary"])
@@ -551,7 +556,10 @@ func _check_auras() -> void:
 	# Hollow Vessel.
 	var path := ["4a", "4c", "4h", "4w1", "4w2", "4w3", "4v1", "4vn", "4z"]
 	want.call("the way to Hollow Vessel is whole", Passives.valid(path, 4))
-	sim = make.call({"weapon": ["fireball", "tax"], "armor": ["v_fire"], "helmet": ["offering"], "gloves": ["c_iron"], "shoes": ["dash"]}, path, [])
+	want.call("and the one to Blood Wax", Passives.valid(["0a", "0c", "0h", "0w1", "0w4", "0w3", "0v2", "0y"], 0))
+	sim = make.call({"weapon": ["fireball"], "armor": ["v_fire"]}, path, [])
+	want.call("spirit spares the shield", sim.lit.has("v_fire") and sim.shield == sim.max_shield)
+	sim = make.call({"weapon": ["fireball", "tax"], "armor": ["v_fire", "bloodwick"], "helmet": ["offering"], "gloves": ["c_iron"], "shoes": ["dash"]}, path, [])
 	want.call("one HP and a shield", sim.max_hp == 1.0 and sim.hp == 1.0 and sim.shield > 60.0 and sim.soul_lock > 0.0 and sim.hp_lock == 0.0 and not sim.low())
 	before = sim.shield
 	want.call("Blood Offering takes the shield", sim.use("offering") and sim.hp == 1.0 and sim.shield < before)
@@ -579,7 +587,7 @@ func _check_auras() -> void:
 	m.hero = "sage"
 	m.builds = {"sage": m._checked("sage", {"links": {"weapon": ["fireball"], "armor": ["v_fire", "thrift", "heavy"], "helmet": ["v_eye"], "gloves": ["v_haste"], "shoes": ["v_cold"]}, "lead": "weapon"})}
 	sim = Sim.new(1, 1, "sage", m.fighting_build(), [], "graveyard", {})
-	want.call("menu and run agree", m.candles().map(func(a): return [a.id, a.lock, a.lit]) == sim.auras.map(func(a): return [a.id, a.lock, a.lit]) and m.pressed().is_empty())
+	want.call("menu and run agree", m.candles().map(func(a): return [a.id, a.lock, a.lit, a.from]) == sim.auras.map(func(a): return [a.id, a.lock, a.lit, a.from]) and m.pressed().is_empty())
 	m.free()
 	print("AURAS checked")
 
@@ -588,7 +596,7 @@ func _compare_lives() -> void:
 	var low := ["0a", "0b", "0n", "0d", "0o1", "0o3", "0on", "0q"]
 	var ways := {
 		"plain": ["reaver", {}, [], []],
-		"low HP": ["reaver", {"armor": ["v_phys", "lastlight"], "helmet": ["v_stone", "lastlight"], "gloves": ["v_haste", "thrift"]}, low, ["lastblood", "locket"]],
+		"low HP": ["reaver", {"armor": ["v_phys", "bloodwick", "lastlight"], "helmet": ["h_frail"], "gloves": ["v_haste", "bloodwick"]}, low, ["lastblood", "locket"]],
 		"shield": ["sage", {"armor": ["v_pale"], "gloves": ["v_fire", "thrift"]}, ["4a", "4c", "4h", "4w1", "4w2", "4w3", "4v1", "4v2", "4vn"], ["pall", "reliquary"]],
 		"one HP": ["sage", {"armor": ["v_pale"], "gloves": ["v_stone"]}, ["4a", "4c", "4h", "4w1", "4w2", "4w3", "4v1", "4v2", "4vn", "4z"], ["pall", "reliquary"]],
 	}

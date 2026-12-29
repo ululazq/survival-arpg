@@ -245,6 +245,11 @@ func candles() -> Array:
 		out[i].place = places[i]
 	return out
 
+## Spirit of the hero's build, for auras to lock.
+func spirit() -> float:
+	var sum := Sim.totals(fighting_build(), worn(), ranks)
+	return Data.spirit(sum.mods, sum.perks)
+
 ## Places of the skills with a button, in the order of the buttons. Those past the third have none.
 func pressed() -> Array:
 	var all: Array = Data.LINKS.keys().filter(func(p): return p != build().lead and build().links[p][0] != "" and not Data.AURAS.has(build().links[p][0]) and trigger_of(p) == "")

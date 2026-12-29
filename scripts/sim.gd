@@ -363,9 +363,9 @@ func _init(map_level := 1, rng_seed := 0, hero_name := "reaver", build := {}, eq
 	max_shield = life.shield
 	auras = Data.candles(links.map(func(l): return [l.id, l.supports]), life, mods, perks)
 	for a in auras.filter(func(x): return x.lit):
-		if a.soul:
+		if a.from == "soul":
 			soul_lock += a.lock * life.shield
-		else:
+		elif a.from == "hp":
 			hp_lock += a.lock
 		if a.hex:
 			hexes[a.id] = Data.AURAS[a.id].r * area(owner(a.id))
@@ -697,7 +697,7 @@ func _player(dt: float, move: Vector2) -> void:
 		if a.lit:
 			var gives: float = (2.0 * lit.v_mend if a.id == "v_mend" else 0.0) + (0.4 if has("chalice") else 0.0)
 			if "warm" in a.supports:
-				gives += a.lock * 10.0
+				gives += 2.0
 			if gives > 0.0:
 				heal(gives * dt)
 	if has("vigor") and safe_t > 4.0:

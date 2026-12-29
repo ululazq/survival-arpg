@@ -270,20 +270,33 @@ func _kind_of(i: int) -> String:
 func _locks(p: String) -> String:
 	for a in main.candles():
 		if a.place == p and a.lit:
-			return "%d%% of max %s" % [roundi(a.lock * 100), "soul shield" if a.soul else "HP"]
+			if a.from == "spirit":
+				return "%d spirit" % a.lock
+			return "%d%% of max %s" % [roundi(a.lock * 100), "soul shield" if a.from == "soul" else "HP"]
 	return ""
 
 ## All auras of the build together.
 func _all_locks() -> String:
 	var parts := []
-	for soul in [false, true]:
+	for from in ["spirit", "hp", "soul"]:
 		var sum := 0.0
 		for a in main.candles():
-			if a.lit and a.soul == soul:
+			if a.lit and a.from == from:
 				sum += a.lock
-		if sum > 0.0:
-			parts.append("%d%% of %s" % [roundi(sum * 100), "soul shield" if soul else "HP"])
+		if sum > 0.0 and from == "spirit":
+			parts.append("%d of %d spirit" % [sum, main.spirit()])
+		elif sum > 0.0:
+			parts.append("%d%% of %s" % [roundi(sum * 100), "soul shield" if from == "soul" else "HP"])
 	return " and ".join(parts)
+
+## Why the aura of a piece does not burn.
+func _unlit(p: String) -> String:
+	for a in main.candles():
+		if a.place == p and a.from == "spirit":
+			return "it needs %d spirit, and too little of your %d is left. Blood Wick lets it lock HP instead." % [a.lock, main.spirit()]
+		if a.place == p and a.lock > 8.0:
+			return "you have no soul shield to lock."
+	return "too little is left to lock. One tenth always stays free."
 
 ## One socket of the chosen piece. A support that does nothing with its skill is dimmed.
 func _slot_tile(parent: Node, i: int, box: Vector2) -> Button:
@@ -588,7 +601,7 @@ func show_skills() -> void:
 		if works:
 			text += " Locks %s. All auras together lock %s." % [_locks(piece), _all_locks()]
 		else:
-			text += " Not lit: too little is left to lock. One tenth always stays free."
+			text += " Not lit: %s" % _unlit(piece)
 	_wrap(_label(page, text, 22, Look.BONE if works else Color("ff9d85")), 1000).custom_minimum_size.y = 32
 	# Long lists scroll. The row that is cut off at the bottom shows that there is more.
 	var scroll := ScrollContainer.new()
@@ -619,7 +632,9 @@ func show_skills() -> void:
 			var caption := ""
 			if slot == 0 and not body:
 				kind = "aura" if Data.AURAS.has(id) else "skill"
-				caption = "Locks %d%%" % roundi(Data.AURAS[id].lock * 100) if kind == "aura" else ""
+				if kind == "aura":
+					# Without spirit the price is paid in HP.
+					caption = "%d spirit" % roundi(Data.AURAS[id].lock * Data.SPIRIT_COST) if main.spirit() > 0.0 else "%d%% HP" % roundi(Data.AURAS[id].lock * 100)
 			if not elsewhere.is_empty():
 				caption = "In the " + PIECES[elsewhere[0]].to_lower()
 			var b := _tile(grid, id, pool[id].name, Vector2(122, 122), id == now, func():
@@ -653,7 +668,7 @@ func _groups(pool: Dictionary) -> Array:
 	for el in Data.Elements.NAMES:
 		out.append([Data.Elements.NAMES[el], ids.filter(func(id): return Data.element(id) == el and not id in Data.MOVES)])
 	out.append(["Movement", ids.filter(func(id): return id in Data.MOVES)])
-	out.append(["Auras: always burn and lock part of your HP", ids.filter(func(id): return Data.AURAS.has(id) and not Data.AURAS[id].has("r"))])
+	out.append(["Auras: always burn and lock spirit", ids.filter(func(id): return Data.AURAS.has(id) and not Data.AURAS[id].has("r"))])
 	out.append(["Hexes: auras that weaken enemies near you", ids.filter(func(id): return Data.AURAS.has(id) and Data.AURAS[id].has("r"))])
 	out.append(["Shouts", ids.filter(func(id): return id in Data.CRIES)])
 	out.append(["Help without damage", ids.filter(func(id): return Data.element(id) == "" and not id in Data.MOVES and not Data.AURAS.has(id) and not id in Data.CRIES)])

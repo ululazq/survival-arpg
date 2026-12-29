@@ -5,7 +5,7 @@ extends RefCounted
 ## A build is a weapon for the basic attack, two passive skills, and five pieces of equipment with sockets.
 ## The first socket of a piece holds any active skill, the others the supports that change only this skill.
 ## One of the five is the main skill and works by itself. The others have a button, or a support that casts them.
-## Auras need neither: they burn all the time and lock a part of the hero's life for it.
+## Auras need neither: they burn all the time and lock spirit for it, or HP if the build asks for that.
 const Elements = preload("res://scripts/elements.gd")
 
 const HEROES := {
@@ -153,9 +153,10 @@ const SUPPORTS := {
 	"brittle": {"name": "Brittle Bones", "need": "", "text": "+25% critical chance against slowed or frozen enemies."},
 	"devotion": {"name": "Devotion", "need": "aura", "text": "The aura is 40% stronger and locks 40% more."},
 	"thrift": {"name": "Trimmed Wick", "need": "aura", "text": "The aura locks 35% less, but is 15% weaker."},
-	"soulbound": {"name": "Soul Bound", "need": "aura", "text": "The aura locks soul shield instead of HP, the same amount."},
+	"soulbound": {"name": "Soul Bound", "need": "aura", "text": "The aura locks soul shield instead of spirit."},
+	"bloodwick": {"name": "Blood Wick", "need": "aura", "text": "The aura locks HP instead of spirit."},
 	"lastlight": {"name": "Last Light", "need": "aura", "text": "The aura is 50% stronger while you have half of your max HP or less."},
-	"warm": {"name": "Warm Candle", "need": "aura", "text": "Heals 1 HP per second for every 10% the aura locks."},
+	"warm": {"name": "Warm Candle", "need": "aura", "text": "Heals 2 HP per second while the aura burns."},
 	"shared": {"name": "Shared Vigil", "need": "aura", "text": "While the aura burns, your minions deal 15% more damage."},
 	"longcry": {"name": "Long Breath", "need": "cry", "text": "The shout lasts 60% longer, or strengthens 3 more uses."},
 }
@@ -229,7 +230,8 @@ static func linked(old: Dictionary, hero_links: Dictionary) -> Dictionary:
 
 const KINDS := {"leap": ["area"], "charge": ["area"], "hook": ["area"], "vault": ["proj"], "ward": ["area"], "golem": ["minion", "area"], "decoy": ["area"], "offering": ["area"]}
 
-## Auras burn without a button. "lock" is the part of max HP they take away while they do.
+## Auras burn without a button. They lock spirit while they do: 200 points for each 1.0 of "lock".
+## Blood Wax and Blood Wick make them lock that part of max HP instead.
 ## Those with a radius "r" are hexes: they weaken enemies around the hero instead of helping him.
 const AURAS := {
 	"v_fire": {"lock": 0.25}, "v_cold": {"lock": 0.25}, "v_light": {"lock": 0.25}, "v_poison": {"lock": 0.25}, "v_phys": {"lock": 0.25},
@@ -238,6 +240,8 @@ const AURAS := {
 	"h_frail": {"lock": 0.25, "r": 250.0}, "h_lead": {"lock": 0.15, "r": 250.0}, "h_bare": {"lock": 0.15, "r": 250.0}, "h_reap": {"lock": 0.2, "r": 230.0}, "h_eye": {"lock": 0.2, "r": 250.0},
 }
 const CRIES := ["c_war", "c_iron", "c_dread"]
+const SPIRIT := 100.0
+const SPIRIT_COST := 200.0
 const MOST_LOCKED := 0.9 # some life always stays free
 const PALE := 45.0       # soul shield of the Vigil of the Pale
 
@@ -249,30 +253,37 @@ static func body(base: float, mods: Dictionary, perks: Array) -> Dictionary:
 		return {"whole": whole, "hp": 1.0, "shield": shield + roundf(whole * 0.5)}
 	return {"whole": whole, "hp": whole, "shield": shield}
 
-## The auras of a build in the order of the equipment. Each lights if enough life is left for it.
-## rows: [skill, supports that work]. "lock" is a part of max HP, or of the soul shield if "soul" is set.
+static func spirit(mods: Dictionary, perks: Array) -> float:
+	return 0.0 if "bloodwax" in perks else SPIRIT + mods.get("spirit", 0.0)
+
+## The auras of a build in the order of the equipment. Each lights if enough is left for it.
+## rows: [skill, supports that work]. "from" says what it locks: points of "spirit", or a part of max "hp" or of the "soul" shield.
 static func candles(rows: Array, life: Dictionary, mods: Dictionary, perks: Array) -> Array:
 	var out := []
 	var hollow := "hollow" in perks
-	var hp_left := MOST_LOCKED
-	var soul_left := MOST_LOCKED
+	var left := {"spirit": spirit(mods, perks), "hp": MOST_LOCKED, "soul": MOST_LOCKED}
 	for row in rows:
 		if not AURAS.has(row[0]):
 			continue
 		var hex: bool = AURAS[row[0]].has("r")
 		var lock: float = AURAS[row[0]].lock * (1.4 if "devotion" in row[1] else 1.0) * (0.65 if "thrift" in row[1] else 1.0) * (1.0 - minf(0.5, mods.get("thrift", 0.0)))
-		var soul: bool = hollow or "soulbound" in row[1]
-		if soul and not hollow:
+		var from := "spirit"
+		if "soulbound" in row[1]:
+			from = "soul"
+			# The same amount that would be locked of HP.
 			lock = lock * life.whole / life.shield if life.shield > 0.0 else 9.0
-		var lit: bool = lock <= (soul_left if soul else hp_left) + 0.0001
-		if lit and soul:
-			soul_left -= lock
-		elif lit:
-			hp_left -= lock
+		elif "bloodwax" in perks or "bloodwick" in row[1]:
+			# One HP cannot be locked, so Hollow Vessel gives of its shield.
+			from = "soul" if hollow else "hp"
+		else:
+			lock = roundf(lock * SPIRIT_COST)
+		var lit: bool = lock <= left[from] + 0.0001
+		if lit:
+			left[from] -= lock
 		var k: float = (1.0 + mods.get("hex" if hex else "aura", 0.0)) * (1.4 if "devotion" in row[1] else 1.0) * (0.85 if "thrift" in row[1] else 1.0)
 		if "hexer" in perks:
 			k *= 1.6 if hex else 0.7
-		out.append({"id": row[0], "supports": row[1], "lock": lock, "soul": soul, "lit": lit, "hex": hex, "k": k})
+		out.append({"id": row[0], "supports": row[1], "lock": lock, "from": from, "lit": lit, "hex": hex, "k": k})
 	var burning := out.filter(func(a): return a.lit)
 	if "lonewick" in perks and burning.size() == 1:
 		burning[0].k *= 2.0
@@ -642,6 +653,6 @@ const UNIQUES := {
 	"witchlamp": {"name": "Witch's Lamp", "slot": "belt", "mods": {"hex": 0.2}, "text": "Enemies that die inside one of your hexes have a 20% chance to explode."},
 	"barefoot": {"name": "Barefoot Saint", "slot": "shoes", "mods": {"shield": 20.0}, "text": "You move 20% faster while your soul shield is full."},
 	"chalice": {"name": "Drained Chalice", "slot": "ring", "mods": {"thrift": 0.2}, "text": "Each burning aura heals you 0.4 HP per second."},
-	"horn": {"name": "Crier's Horn", "slot": "earring", "mods": {"cry": 0.15}, "text": "Shouts recharge 50% faster."},
+	"horn": {"name": "Crier's Horn", "slot": "earring", "mods": {"cry": 0.15, "spirit": 15.0}, "text": "Shouts recharge 50% faster."},
 	"reliquary": {"name": "Empty Reliquary", "slot": "necklace", "mods": {"shield": 25.0}, "text": "Your soul shield starts to refill 2 seconds after a hit instead of 4."},
 }
