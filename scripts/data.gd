@@ -706,6 +706,30 @@ const MAPS := {
 		"plan": {"shape": "arena"},
 		"text": "The final boss. Each level opens once the graveyard, abbey, crypt and wood are won on that level. Defeating him on level 10 opens levels 13 to 20 everywhere.",
 		"drops": ["collar", "locket", "sparks", "hood", "bough"]},
+	"bastion": {"name": "The Iron Bastion", "bosses": ["gaoler"], "enter": "Storm the bastion", "after": ["forge"],
+		"plan": {"shape": "cross", "open": true, "density": 0.14, "solids": [["hall_pillar", 26.0, true, 0.8], ["hall_box_stacked", 34.0, true, 0.6], ["hall_barrel_small_stack", 24.0, false, 0.85], ["hall_column", 14.0, false]]},
+		"text": "Four iron wings over burning slag. Guards hold the gates while the Gaoler waits in the keep.",
+		"drops": ["shackles", "keys", "brand", "maul", "apron", "mirror"]},
+	"belfry": {"name": "The Sunken Belfry", "bosses": ["ringer"], "enter": "Climb the belfry", "after": ["ossuary"],
+		"plan": {"shape": "rings", "open": true, "density": 0.11, "solids": [["pillar", 18.0, true, 0.8], ["coffin_decorated", 34.0, false, 0.75], ["grave_B", 26.0, false, 0.8], ["post_skull", 11.0, false, 0.8]]},
+		"text": "Ringed walkways above black water. The bell still tolls beneath the waves.",
+		"drops": ["bell", "robe", "embalm", "winter", "frostbite", "rosary"]},
+	"moor": {"name": "The Blighted Moor", "bosses": ["plaguer"], "enter": "Cross the moor", "after": ["orchard"],
+		"plan": {"shape": "isles", "parts": 8, "open": true, "density": 0.15, "solids": [["tree_dead_small", 13.0, true], ["tree_dead_medium", 13.0, true], ["pumpkin_orange", 15.0, false], ["hall_barrel_large", 25.0, false, 0.85]]},
+		"text": "Narrow bog islands where drowned rot and splitters spill across the mud.",
+		"drops": ["mask", "satchel", "ratking", "chalice", "bandolier", "sickle"]},
+	"spire": {"name": "The Fallen Spire", "bosses": ["seer"], "enter": "Ascend the spire", "after": ["observatory"],
+		"plan": {"shape": "rings", "open": true, "density": 0.12, "solids": [["hall_pillar_decorated", 26.0, true, 0.8], ["shrine", 17.0, true], ["hall_column", 14.0, false]]},
+		"text": "Broken star-rings hung over the night sky. Every angle opens you to spells.",
+		"drops": ["orrery", "monocle", "comet", "reliquary", "compass", "scholar"]},
+	"catacombs": {"name": "The Catacombs", "bosses": ["colossus"], "enter": "Enter the catacombs", "after": ["belfry"],
+		"plan": {"shape": "cross", "density": 0.16, "solids": [["ribcage", 27.0, false, 1.9], ["skull", 24.0, false, 1.5], ["coffin_decorated", 34.0, false, 0.75], ["pillar", 18.0, true, 0.8]]},
+		"text": "Four vaulted bone halls beneath the belfry. The Colossus guards the deepest pit.",
+		"drops": ["femur", "molar", "spine", "pall", "twodeaths", "patchwork"]},
+	"sanctum": {"name": "The Ashen Sanctum", "bosses": ["abbot", "matron", "seer"], "duel": true, "enter": "Enter the sanctum", "after": ["bastion", "belfry", "moor", "spire"],
+		"plan": {"shape": "arena"},
+		"text": "No horde. The Abbot, the Matron and the Astrologer wait together, one after another. You arrive with 20 upgrades.",
+		"drops": ["candelabra", "epitaph", "rod", "names", "veil", "choir"]},
 }
 
 const MAX_LEVEL := 20
@@ -728,7 +752,8 @@ const ATLAS := {
 	"graveyard": Vector2(0, 2), "abbey": Vector2(1, 1), "village": Vector2(1, 3),
 	"gaol": Vector2(2, 0), "crypt": Vector2(2, 1), "pit": Vector2(2, 2), "wood": Vector2(2, 3), "causeway": Vector2(2, 4),
 	"forge": Vector2(3, 0), "ossuary": Vector2(3, 1), "throne": Vector2(3, 2), "orchard": Vector2(3, 3), "observatory": Vector2(3, 4),
-	"night": Vector2(4, 2),
+	"bastion": Vector2(4, 0), "belfry": Vector2(4, 1), "night": Vector2(4, 2), "moor": Vector2(4, 3), "spire": Vector2(4, 4),
+	"catacombs": Vector2(5, 1), "sanctum": Vector2(5, 3),
 }
 
 ## Whether one map comes somewhere before another.
@@ -753,7 +778,54 @@ const CHIEFS := {
 	"abbey": [[7, "Sister Cinder", ["scatter", "call"]], [8, "The Flagellant", ["rush", "slam", "rush"]]],
 	"crypt": [[9, "The Ferryman", ["pool", "slam"]], [10, "Mother of Tides", ["seek", "ring"]]],
 	"wood": [[12, "The Hanged Giant", ["slam", "rush"]], [11, "The Pathless", ["ring", "scatter", "seek"]]],
+	"bastion": [[5, "Warden Hallow", ["slam", "rush"]], [8, "The Gatebreaker", ["rush", "ring", "slam"]]],
+	"belfry": [[10, "The Chime Keeper", ["seek", "ring"]], [9, "Bellringer Vane", ["pool", "slam", "seek"]]],
+	"moor": [[9, "Bogwalker Geth", ["pool", "rush"]], [12, "The Reed Mother", ["call", "pool", "scatter"]]],
+	"spire": [[2, "Starwatcher Orin", ["scatter", "seek"]], [10, "The Void Herald", ["ring", "seek", "call"]]],
+	"catacombs": [[12, "Vaultkeeper Dain", ["slam", "call"]], [3, "The Ossified", ["slam", "ring", "scatter"]]],
 }
+
+const MAX_MAPS_BAG := 30
+const MAP_MOD_COUNT := [1, 2, 2, 3, 4]
+const MAP_REROLL := 5
+const MAP_DROP_LOSS := 0.35
+
+## Modifiers carried by map items. Each changes how a run plays and lifts the chance of unique items and drops.
+const MAP_MODS := {
+	"swarming": {"name": "Swarming", "find": 0.25, "text": "35% more monsters appear on the map."},
+	"empowered": {"name": "Crowned", "find": 0.30, "text": "Elites carry one more power."},
+	"blighted": {"name": "Blighted Dead", "find": 0.25, "text": "Every 4th slain enemy leaves foul water for 2 seconds."},
+	"parched": {"name": "Parched", "find": 0.35, "text": "Healing is halved."},
+	"hasted": {"name": "Restless", "find": 0.25, "text": "Enemies move 20% faster and bosses pause less."},
+	"armored": {"name": "Ironhide", "find": 0.25, "text": "Enemies take 20% less damage."},
+	"cruel": {"name": "Merciless", "find": 0.30, "text": "Enemies deal 25% more damage."},
+	"wealthy": {"name": "Gilded", "find": 0.20, "text": "Minibosses drop an extra item, but have 40% more HP."},
+	"volatile_dead": {"name": "Unstable", "find": 0.30, "text": "Every 8th slain enemy blasts after a warning."},
+	"trial_plus": {"name": "Tested", "find": 0.30, "text": "Bosses hold one more trial, up to three."},
+}
+
+static func roll_map(rng: RandomNumberGenerator, map_id: String, level: int, kind: int) -> Dictionary:
+	var pool: Array = MAP_MODS.keys()
+	var n: int = MAP_MOD_COUNT[clampi(kind, 0, MAP_MOD_COUNT.size() - 1)]
+	var picked := []
+	while picked.size() < n and not pool.is_empty():
+		picked.append(pool.pop_at(rng.randi() % pool.size()))
+	return {"map": map_id, "level": clampi(level, 1, MAX_LEVEL), "kind": clampi(kind, 0, MAP_MOD_COUNT.size() - 1), "mods": picked}
+
+static func map_find(mods: Array, atlas_mods := {}) -> float:
+	var sum := 0.0
+	for id in mods:
+		if MAP_MODS.has(id):
+			sum += MAP_MODS[id].find
+	return sum * (1.0 + float(atlas_mods.get("mod_bonus", 0.0)))
+
+static func map_sound(item) -> bool:
+	if not (item is Dictionary) or not MAPS.has(item.get("map", "")):
+		return false
+	var mods = item.get("mods", [])
+	if not (mods is Array) or mods.any(func(id): return not MAP_MODS.has(id)):
+		return false
+	return item.get("level", 0) is int and item.get("kind", -1) is int
 
 const MAX_RANK := 5
 ## Chance of a unique item for each miniboss, elite boss and boss slain. Harder levels give 2% more of it for each level.

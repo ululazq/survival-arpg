@@ -8,6 +8,7 @@ const Hud = preload("res://scripts/hud.gd")
 const Loot = preload("res://scripts/loot.gd")
 const Audio = preload("res://scripts/audio.gd")
 const Code = preload("res://scripts/code.gd")
+const Atlas = preload("res://scripts/atlas.gd")
 const SAVE := "user://save.cfg"
 const Forms = preload("res://scripts/forms.gd")
 const MAX_POINTS := 60
@@ -29,6 +30,11 @@ var gained := 0
 var owned: Array = []
 var gear := {}  # place -> what is worn there: the id of a unique item, or "#" and a number for one from the bag
 var bag := {}   # id -> item with random modifiers, see loot.gd
+var maps_bag := {} # id -> map item {map, level, kind, mods}
+var active_map := "" # id in maps_bag loaded for the next run, "" for plain
+var next_map := 1
+var atlas_tree: Array = [] # bought stones of the Atlas map tree, see atlas.gd
+var found_map := "" # id of a map item found in the last run
 var extras := {} # unique id -> {level, lines}: its random modifiers
 var dust := 0   # from broken items, pays for new modifiers
 var auto_break := [false, false, false, false, false] # rarities that break as soon as a run ends
@@ -87,12 +93,12 @@ func _ready() -> void:
 	hud.show_title()
 
 ## Where the save file keeps each part of the progress. A progress code holds the same parts.
-const PLACES := {"progress": ["beaten", "map", "hero", "xp", "builds", "skill_xp", "presets"], "items": ["owned", "ranks", "gear", "bag", "extras", "dust", "next", "auto_break"]}
+const PLACES := {"progress": ["beaten", "map", "hero", "xp", "builds", "skill_xp", "presets", "atlas_tree"], "items": ["owned", "ranks", "gear", "bag", "extras", "dust", "next", "auto_break", "maps_bag", "next_map"]}
 
 ## Everything the player has reached, without the settings of this phone.
 func progress() -> Dictionary:
-	return {"beaten": beaten, "map": map_id, "hero": hero, "xp": xp, "builds": builds, "skill_xp": skill_xp, "presets": presets,
-		"owned": owned, "ranks": ranks, "gear": gear, "bag": bag, "extras": extras, "dust": dust, "next": next_item, "auto_break": auto_break}
+	return {"beaten": beaten, "map": map_id, "hero": hero, "xp": xp, "builds": builds, "skill_xp": skill_xp, "presets": presets, "atlas_tree": atlas_tree,
+		"owned": owned, "ranks": ranks, "gear": gear, "bag": bag, "extras": extras, "dust": dust, "next": next_item, "auto_break": auto_break, "maps_bag": maps_bag, "next_map": next_map}
 
 ## Takes over saved progress. What this version does not know is left out.
 func _take(p: Dictionary) -> void:
@@ -124,6 +130,15 @@ func _take(p: Dictionary) -> void:
 		auto_break = breaks.duplicate()
 	gear = _checked_gear(p.get("gear", {}))
 	presets = _sound_presets(p.get("presets", []))
+	maps_bag = {}
+	var saved_maps: Dictionary = p.get("maps_bag", {})
+	for id in saved_maps:
+		if Data.map_sound(saved_maps[id]):
+			maps_bag[id] = saved_maps[id].duplicate(true)
+	next_map = maxi(1, int(p.get("next_map", 1)))
+	active_map = ""
+	var saved_atlas: Array = p.get("atlas_tree", [])
+	atlas_tree = saved_atlas.duplicate() if Atlas.valid(saved_atlas) else []
 
 ## Gives unique items their modifiers and repairs the build of every hero.
 func _complete() -> void:
@@ -232,8 +247,87 @@ func break_item(id: String) -> void:
 		return
 	if gear.get(slot_of(id), "") == id:
 		gear.erase(slot_of(id))
-	dust += Loot.KINDS[bag[id].kind].dust
+	dust += roundi(Loot.KINDS[bag[id].kind].dust * (1.0 + float(atlas_mods().get("dust", 0.0))))
 	bag.erase(id)
+
+## Points earned for the Atlas map tree: one per map won at least once.
+func atlas_points() -> int:
+	return beaten.keys().filter(func(k): return beaten[k] > 0).size()
+
+func atlas_mods() -> Dictionary:
+	return Atlas.totals(atlas_tree)
+
+func toggle_atlas(id: String) -> bool:
+	if not Atlas.STONES.has(id):
+		return false
+	if id in atlas_tree:
+		var without := atlas_tree.filter(func(k): return k != id)
+		if Atlas.valid(without):
+			atlas_tree = without
+			audio.play("equip")
+			save()
+			return true
+		return false
+	if atlas_tree.size() >= atlas_points():
+		return false
+	var next := atlas_tree + [id]
+	if Atlas.valid(next):
+		atlas_tree = next
+		audio.play("equip")
+		save()
+		return true
+	return false
+
+func clear_atlas() -> void:
+	atlas_tree = []
+	audio.play("equip")
+	save()
+
+func maps_for(place: String) -> Array:
+	return maps_bag.keys().filter(func(id): return maps_bag[id].map == place)
+
+func active_map_mods() -> Array:
+	if maps_bag.has(active_map) and maps_bag[active_map].map == map_id:
+		return maps_bag[active_map].mods
+	return []
+
+func pick_map_item(id: String) -> void:
+	active_map = id if id == "" or (maps_bag.has(id) and maps_bag[id].map == map_id) else ""
+	save()
+
+func reroll_map(id: String) -> bool:
+	if not maps_bag.has(id) or dust < Data.MAP_REROLL:
+		return false
+	dust -= Data.MAP_REROLL
+	var old: Dictionary = maps_bag[id]
+	maps_bag[id] = Data.roll_map(dice, old.map, old.level, old.kind)
+	audio.play("equip")
+	save()
+	return true
+
+func break_map(id: String) -> void:
+	if not maps_bag.has(id):
+		return
+	if active_map == id:
+		active_map = ""
+	dust += roundi(Loot.KINDS[maps_bag[id].kind].dust * (1.0 + float(atlas_mods().get("dust", 0.0))))
+	maps_bag.erase(id)
+	audio.play("equip")
+	save()
+
+func _keep_map(from_place: String, level: int) -> String:
+	if maps_bag.size() >= Data.MAX_MAPS_BAG:
+		dust += 2
+		return ""
+	var open := Data.MAPS.keys().filter(func(k): return open_level(k) > 0)
+	var target: String = from_place if open.is_empty() or dice.randf() < 0.5 else open[dice.randi() % open.size()]
+	var cap_lvl := open_level(target)
+	var lvl := clampi(level, 1, maxi(1, cap_lvl))
+	var kind := Loot.pick_kind(dice, lvl, 0.3)
+	var id := "m%d" % next_map
+	next_map += 1
+	maps_bag[id] = Data.roll_map(dice, target, lvl, kind)
+	return id
 
 ## Items of one rarity that nobody wears and no saved build needs.
 func loose(kind: int) -> Array:
@@ -636,13 +730,15 @@ func leave() -> void:
 		get_tree().quit()
 
 func start(map_level: int, rng_seed := 0) -> void:
-	sim = Sim.new(map_level, rng_seed, hero, fighting_build(), worn(), map_id, ranks, worn_loot(), skill_levels())
+	var m_mods := active_map_mods()
+	var lvl := int(maps_bag[active_map].level) if not m_mods.is_empty() and maps_bag.has(active_map) else map_level
+	sim = Sim.new(lvl, rng_seed, hero, fighting_build(), worn(), map_id, ranks, worn_loot(), skill_levels(), m_mods, atlas_mods())
 	sim.main_on = not hold_main
 	ending = 0.0
 	save()
 	view.show_sim(sim)
 	hud.begin()
-	audio.music("music_hunt" if map_id in ["abbey", "crypt", "pit", "gaol", "causeway", "forge", "night"] else "music_fight")
+	audio.music("music_hunt" if map_id in ["abbey", "crypt", "pit", "gaol", "causeway", "forge", "night", "bastion", "belfry", "sanctum"] else "music_fight")
 
 func _process(dt: float) -> void:
 	if sim == null:
@@ -681,15 +777,24 @@ func state_changed() -> void:
 	if not sim.state in ["won", "dead"]:
 		return
 	var won: bool = sim.state == "won"
-	gained = reward(sim.kills, won, sim.level_map)
+	var am := atlas_mods()
+	gained = roundi(reward(sim.kills, won, sim.level_map) * (1.0 + am.get("xp", 0.0)))
 	# The sockets that were open during the run learn, not those the new XP opens.
-	train(gained)
+	train(roundi(gained * (1.0 + am.get("skill_xp", 0.0))))
 	xp += gained
 	_keep(sim.haul)
 	dropped = []
+	found_map = ""
 	opened = ""
+	var find_bonus := Data.map_find(sim.map_mods, am)
+	if active_map != "" and maps_bag.has(active_map) and maps_bag[active_map].map == sim.map_id:
+		maps_bag.erase(active_map)
+		active_map = ""
 	var first: bool = won and beaten.get(sim.map_id, 0) == 0
 	if won:
+		found_map = _keep_map(sim.map_id, sim.level_map)
+		if randf() < am.get("map_extra", 0.0):
+			_keep_map(sim.map_id, sim.level_map)
 		var before := {}
 		var fresh := []
 		for id in Data.MAPS:
@@ -705,11 +810,13 @@ func state_changed() -> void:
 			opened = " and ".join(fresh) + (" is open" if fresh.size() == 1 else " are open")
 		if sim.map_id == "throne" and sim.level_map >= Data.KING_LEVEL and kings < Data.KING_LEVEL:
 			opened = "Levels above %d are open everywhere" % Data.FREE_LEVEL
+	elif not sim.trophies.is_empty() and randf() < Data.MAP_DROP_LOSS:
+		found_map = _keep_map(sim.map_id, sim.level_map)
 	# What was slain is kept even when the hero falls later. The throne always gives twice.
 	if first:
 		_drop_item(sim.map_id)
 	for what in sim.trophies + (["boss"] if won and sim.map_id == "throne" else []):
-		if randf() < find_chance(what, sim.map_id, sim.level_map):
+		if randf() < find_chance(what, sim.map_id, sim.level_map, find_bonus, am):
 			_drop_item(sim.map_id)
 	save()
 	audio.play("win" if won else "lose")
@@ -717,9 +824,14 @@ func state_changed() -> void:
 	ending = 1.5
 
 ## How likely something slain leaves a unique item.
-static func find_chance(what: String, place: String, level: int) -> float:
+static func find_chance(what: String, place: String, level: int, bonus := 0.0, atlas := {}) -> float:
 	var row: bool = what == "boss" and Data.MAPS[place].bosses.size() > 1
-	return (Data.FINDS_ROW if row else Data.FINDS[what]) * (1.0 + 0.02 * (level - 1))
+	var extra: float = bonus + atlas.get("find", 0.0)
+	if what == "boss":
+		extra += atlas.get("boss_find", 0.0)
+	elif what in ["mini", "elite"]:
+		extra += atlas.get("chief_find", 0.0)
+	return (Data.FINDS_ROW if row else Data.FINDS[what]) * (1.0 + 0.02 * (level - 1)) * (1.0 + extra)
 
 ## New items come first. Found again, an item gains a rank.
 func _drop_item(from: String) -> void:

@@ -50,6 +50,8 @@ func _init(plan: Dictionary, dice_: RandomNumberGenerator) -> void:
 		"spiral": start = _spiral(plan)
 		"isles": start = _isles(plan)
 		"fork": start = _fork(plan)
+		"cross": start = _cross(plan)
+		"rings": start = _rings(plan)
 		_: start = _arena()
 	_disc(start, 3.4)
 	_disc(goal, BOSS_CELLS)
@@ -262,6 +264,54 @@ func _fork(plan: Dictionary) -> Vector2:
 		_line(p, meet, wide)
 	goal = meet + Vector2(BOSS_CELLS + 7.0, 0)
 	_line(meet, goal, 2.2)
+	return Vector2.ZERO
+
+## A grand central hall with four wings: two hold side prizes, one starts, one leads to the boss.
+func _cross(plan: Dictionary) -> Vector2:
+	var hub := Vector2(36, 0)
+	_disc(Vector2.ZERO, 4.6)
+	_line(Vector2.ZERO, hub, 3.2)
+	_disc(hub, 8.2)
+	for side in [-1.0, 1.0]:
+		var wing := hub + Vector2(dice.randf_range(-3.0, 3.0), side * dice.randf_range(24.0, 29.0))
+		_line(hub, wing, 2.7)
+		_disc(wing, 5.4)
+		ends.append(wing)
+	var mid := hub + Vector2(34.0, dice.randf_range(-5.0, 5.0))
+	_line(hub, mid, 3.0)
+	_disc(mid, 6.2)
+	for side in [-1.0, 1.0]:
+		var arm := mid + Vector2(dice.randf_range(2.0, 6.0), side * dice.randf_range(17.0, 21.0))
+		_line(mid, arm, 2.2)
+		_disc(arm, 4.4)
+		ends.append(arm)
+	goal = mid + Vector2(BOSS_CELLS + 20.0, 0)
+	_line(mid, goal, 2.8)
+	return Vector2.ZERO
+
+## Concentric stone rings joined by bridges, leading from the outer rim to the boss beyond.
+func _rings(plan: Dictionary) -> Vector2:
+	var mid := Vector2(38, 0)
+	var outer := 22.0
+	var inner := 12.0
+	_disc(Vector2.ZERO, 4.8)
+	for r in [outer, inner]:
+		var steps := 16 if r > 15.0 else 12
+		for i in steps:
+			var a := TAU * i / steps
+			var b := TAU * (i + 1) / steps
+			_line(mid + Vector2.from_angle(a) * r, mid + Vector2.from_angle(b) * r, 2.5 if r > 15.0 else 2.2)
+	for a in [0.0, PI * 0.5, PI, PI * 1.5]:
+		_line(mid + Vector2.from_angle(a) * outer, mid + Vector2.from_angle(a) * inner, 2.0)
+	for side in [-1.0, 1.0]:
+		var alcove := mid + Vector2(0, side * (outer + 11.0))
+		_line(mid + Vector2(0, side * outer), alcove, 1.9)
+		_disc(alcove, 4.4)
+		ends.append(alcove)
+	_disc(mid, 4.4)
+	_line(Vector2.ZERO, mid + Vector2(-outer, 0), 2.5)
+	goal = mid + Vector2(outer + BOSS_CELLS + 10.0, 0)
+	_line(mid + Vector2(outer, 0), goal, 2.5)
 	return Vector2.ZERO
 
 ## Only a short approach, for maps that are nothing but a duel.

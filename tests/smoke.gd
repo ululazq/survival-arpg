@@ -142,6 +142,8 @@ func _init() -> void:
 		_check_auras()
 		_check_loot()
 		_check_levels()
+		_check_map_mods()
+		_check_atlas_tree()
 		_check_outfits()
 		_check_forms()
 		_check_keystones()
@@ -588,6 +590,20 @@ func _check_saves() -> void:
 	m.builds = {"monk": {"weapon": "fists"}}
 	if m.weapon_of("monk") != "bow":
 		printerr("SCRIPT ERROR: a unique weapon should set the basic attack")
+	# Old saves without maps_bag or atlas_tree load cleanly, and new ones round-trip.
+	var old_data := {"beaten": {"graveyard": 2, "abbey": 1}, "map": "abbey", "hero": "reaver"}
+	m._take(old_data)
+	if not m.maps_bag.is_empty() or not m.atlas_tree.is_empty():
+		printerr("SCRIPT ERROR: old save should start with empty map bag and atlas tree")
+	m.maps_bag = {"m1": Data.roll_map(dice, "graveyard", 2, 4)}
+	m.next_map = 2
+	m.atlas_tree = ["root", "h1"]
+	var saved_p: Dictionary = m.progress().duplicate(true)
+	m.maps_bag = {}
+	m.atlas_tree = []
+	m._take(saved_p)
+	if not m.maps_bag.has("m1") or m.atlas_tree != ["root", "h1"] or m.next_map != 2:
+		printerr("SCRIPT ERROR: map bag or atlas tree did not survive save round-trip")
 	m.free()
 	_check_code()
 
@@ -1108,6 +1124,132 @@ func _check_levels() -> void:
 	want.call("levels are the same for the next hero", m.skill_levels().fireball == 20)
 	m.free()
 	print("LEVELS checked")
+
+## Every modifier on a map item changes a fight, and a run with none stays identical.
+func _check_map_mods() -> void:
+	var want := func(what: String, ok: bool) -> void:
+		if not ok:
+			printerr("SCRIPT ERROR: map mods: ", what)
+	for id in Data.MAP_MODS:
+		var md: Dictionary = Data.MAP_MODS[id]
+		want.call(id + " has text and find bonus", md.text != "" and md.find > 0.0)
+	# Same seed without modifiers behaves identically.
+	var a = Sim.new(1, 9, "reaver", {}, [], "graveyard")
+	var b = Sim.new(1, 9, "reaver", {}, [], "graveyard", {}, [], {}, [])
+	for i in 60:
+		a.step(1.0 / 60.0, Vector2.RIGHT)
+		b.step(1.0 / 60.0, Vector2.RIGHT)
+	want.call("empty map_mods matches plain run", a.pos == b.pos and a.hp == b.hp and a.kills == b.kills)
+	# Parched halves healing.
+	var p0 = Sim.new(1, 3, "reaver", {}, [], "graveyard")
+	var p1 = Sim.new(1, 3, "reaver", {}, [], "graveyard", {}, [], {}, ["parched"])
+	p0.hp = 50.0
+	p1.hp = 50.0
+	p0.heal(40.0)
+	p1.heal(40.0)
+	want.call("parched halves healing", is_equal_approx(p0.hp - 50.0, (p1.hp - 50.0) * 2.0))
+	# Cruel raises incoming damage by 25%.
+	var c0 = Sim.new(1, 3, "reaver", {}, [], "graveyard")
+	var c1 = Sim.new(1, 3, "reaver", {}, [], "graveyard", {}, [], {}, ["cruel"])
+	c0.hurt_player(20.0)
+	c1.hurt_player(20.0)
+	want.call("cruel raises incoming damage", (c1.max_hp - c1.hp) > (c0.max_hp - c0.hp) * 1.2)
+	# Armored lowers damage dealt to enemies by 20%.
+	var ar0 = Sim.new(1, 3, "reaver", {}, [], "graveyard")
+	var ar1 = Sim.new(1, 3, "reaver", {}, [], "graveyard", {}, [], {}, ["armored"])
+	var e0 = ar0._enemy(ar0.HUSK, ar0.pos + Vector2(80, 0))
+	var e1 = ar1._enemy(ar1.HUSK, ar1.pos + Vector2(80, 0))
+	e0.hp = 200.0
+	e1.hp = 200.0
+	ar0._hurt(e0, 50.0, Vector2.ZERO, true)
+	ar1._hurt(e1, 50.0, Vector2.ZERO, true)
+	want.call("armored lowers enemy damage taken", is_equal_approx(200.0 - e1.hp, 40.0) and is_equal_approx(200.0 - e0.hp, 50.0))
+	# Empowered adds another elite power up to three.
+	var em = Sim.new(11, 3, "reaver", {}, [], "graveyard", {}, [], {}, ["empowered"])
+	var em_e = em._enemy(em.HUSK, em.pos + Vector2(120, 0))
+	em._make_elite(em_e)
+	want.call("empowered adds a third power", em_e.elite != "" and em_e.also != "" and em_e.third != "" and em_e.third != em_e.elite and em_e.third != em_e.also)
+	# Blighted drops foul water every 4th kill.
+	var bl = Sim.new(1, 3, "reaver", {}, [], "graveyard", {}, [], {}, ["blighted"])
+	for i in 4:
+		var be = bl._enemy(bl.HUSK, bl.pos + Vector2(80, 0))
+		bl._hurt(be, 9999.0, Vector2.ZERO, true)
+	want.call("blighted leaves foul water", bl.pools.size() >= 1)
+	# Volatile dead spawns a red warning every 8th kill.
+	var vo = Sim.new(1, 3, "reaver", {}, [], "graveyard", {}, [], {}, ["volatile_dead"])
+	for i in 8:
+		var ve = vo._enemy(vo.HUSK, vo.pos + Vector2(80, 0))
+		vo._hurt(ve, 9999.0, Vector2.ZERO, true)
+	want.call("volatile_dead spawns a blast warning", vo.telegraphs.size() >= 1)
+	# Swarming raises spawn progress faster.
+	var sw0 = Sim.new(1, 3, "reaver", {}, [], "graveyard")
+	var sw1 = Sim.new(1, 3, "reaver", {}, [], "graveyard", {}, [], {}, ["swarming"])
+	sw0._spawn(0.5)
+	sw1._spawn(0.5)
+	want.call("swarming spawns faster", sw1.spawn_acc > sw0.spawn_acc * 1.3)
+	# Hasted moves enemies faster.
+	var ha0 = Sim.new(1, 3, "reaver", {}, [], "graveyard")
+	var ha1 = Sim.new(1, 3, "reaver", {}, [], "graveyard", {}, [], {}, ["hasted"])
+	var he0 = ha0._enemy(ha0.HUSK, ha0.pos + Vector2(200, 0))
+	var he1 = ha1._enemy(ha1.HUSK, ha1.pos + Vector2(200, 0))
+	ha0._enemies(0.1)
+	ha1._enemies(0.1)
+	want.call("hasted moves enemies faster", he1.pos.distance_to(ha1.pos) < he0.pos.distance_to(ha0.pos))
+	# Wealthy raises miniboss HP by 40% and drops an extra item.
+	var w0 = Sim.new(1, 3, "reaver", {}, [], "graveyard")
+	var w1 = Sim.new(1, 3, "reaver", {}, [], "graveyard", {}, [], {}, ["wealthy"])
+	w0._chief_comes(Data.CHIEFS.graveyard[0], false, w0.pos + Vector2(200, 0))
+	w1._chief_comes(Data.CHIEFS.graveyard[0], false, w1.pos + Vector2(200, 0))
+	want.call("wealthy raises miniboss hp", is_equal_approx(w1.enemies[0].max_hp, w0.enemies[0].max_hp * 1.4))
+	w1._chief_falls(w1.enemies[0])
+	want.call("wealthy drops an extra item", w1.spoils.size() == 1)
+	# Trial plus adds a trial gate.
+	var tp0 = Sim.new(1, 3, "reaver", {}, [], "graveyard")
+	var tp1 = Sim.new(1, 3, "reaver", {}, [], "graveyard", {}, [], {}, ["trial_plus"])
+	want.call("trial_plus adds another trial gate", tp1.Trials.gates(0, 1, false, 1).size() > tp0.Trials.gates(0, 1, false, 0).size())
+	# A worst-case 4-mod map run steps cleanly.
+	var worst = Sim.new(1, 7, "reaver", {}, [], "graveyard", {}, [], {}, ["swarming", "parched", "cruel", "armored"])
+	worst.main_on = true
+	for i in 180:
+		worst.step(1.0 / 60.0, Vector2.RIGHT)
+	want.call("worst-case 4-mod map steps without error", worst.state in ["run", "levelup", "dead", "won"])
+	# Reroll and find bonus helpers.
+	var m = Main.new()
+	m.dust = 20
+	m.maps_bag["m1"] = {"map": "graveyard", "level": 2, "kind": 4, "mods": ["swarming", "parched", "cruel", "armored"]}
+	want.call("map_find sums modifier bonuses", is_equal_approx(Data.map_find(m.maps_bag.m1.mods), 1.2))
+	want.call("find_chance applies map bonus", Main.find_chance("boss", "graveyard", 1, 1.0) > Main.find_chance("boss", "graveyard", 1, 0.0) * 1.9)
+	want.call("reroll_map spends dust and stays valid", m.reroll_map("m1") and m.dust == 15 and Data.map_sound(m.maps_bag.m1))
+	m.free()
+	print("MAP MODS checked")
+
+## The Atlas map tree validates connected paths, awards points per beaten map, and applies bonuses.
+func _check_atlas_tree() -> void:
+	var AtlasScript = preload("res://scripts/atlas.gd")
+	var want := func(what: String, ok: bool) -> void:
+		if not ok:
+			printerr("SCRIPT ERROR: atlas tree: ", what)
+	want.call("empty tree is valid", AtlasScript.valid([]))
+	want.call("root alone is valid", AtlasScript.valid(["root"]))
+	want.call("disconnected node is rejected", not AtlasScript.valid(["h1"]))
+	want.call("connected branch is valid", AtlasScript.valid(["root", "h1", "h2", "h4"]))
+	want.call("removing bridge invalidates branch", not AtlasScript.valid(["root", "h2"]))
+	var m = Main.new()
+	m.beaten = {"graveyard": 2, "abbey": 1, "crypt": 1}
+	want.call("one point per beaten map", m.atlas_points() == 3)
+	want.call("cannot take h1 before root", not m.toggle_atlas("h1"))
+	want.call("can take root", m.toggle_atlas("root"))
+	want.call("can take h1 after root", m.toggle_atlas("h1"))
+	want.call("cannot remove root while h1 taken", not m.toggle_atlas("root"))
+	want.call("can take l1", m.toggle_atlas("l1"))
+	want.call("cannot exceed points", not m.toggle_atlas("s1"))
+	var am: Dictionary = m.atlas_mods()
+	want.call("atlas bonuses sum properly", is_equal_approx(am.get("find", 0.0), 0.2) and is_equal_approx(am.get("spawn", 0.0), 0.15))
+	want.call("mod_bonus lifts map_find", Data.map_find(["parched"], {"mod_bonus": 0.25}) > Data.map_find(["parched"]))
+	m.clear_atlas()
+	want.call("clear_atlas empties tree", m.atlas_tree.is_empty())
+	m.free()
+	print("ATLAS TREE checked")
 
 ## Three ways to live beside the plain one: locked down to little HP, a soul shield, and Hollow Vessel.
 ## All wear nine items of the same rank, so only the way of living differs. Each way runs in its own process.

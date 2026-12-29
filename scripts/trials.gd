@@ -12,12 +12,13 @@ const STAR := 58.0
 const ROUNDS := ["sanctuary", "bands", "lanes", "memory"]
 
 ## Parts of the boss's life at which a trial begins.
-static func gates(tier: int, bosses: int, last := false) -> Array:
+static func gates(tier: int, bosses: int, last := false, extra := 0) -> Array:
 	if last:
-		return [0.66, 0.33] if tier < 2 else [0.75, 0.5, 0.25]
+		return [0.66, 0.33] if tier < 2 and extra == 0 else [0.75, 0.5, 0.25]
 	if bosses > 1:
-		return [0.5] if tier < 2 else [0.66, 0.33]
-	return [[0.5], [0.7, 0.35], [0.75, 0.5, 0.25], [0.8, 0.55, 0.3]][tier]
+		return [0.5] if tier < 2 and extra == 0 else [0.66, 0.33]
+	var at := mini(3, tier + extra)
+	return [[0.5], [0.7, 0.35], [0.75, 0.5, 0.25], [0.8, 0.55, 0.3]][at]
 
 static func make(kind: String) -> Dictionary:
 	return {"kind": kind, "t": 0.0, "wait": 1.0, "warn": 1.0, "pause": 0.0, "round": 0, "rounds": 0, "flash": 0.0, "fails": 0,

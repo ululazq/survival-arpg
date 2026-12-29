@@ -23,6 +23,7 @@ const NEEDS := {"": "a skill that deals damage", "proj": "a projectile skill", "
 	"button": "a skill with a button", "other": "a skill that is neither the main skill nor an aura", "long": "a skill that lasts for a while", "iron": "a physical skill that no rite has changed",
 	"restless": "a skill that deals damage in single casts and that no rite has changed", "farhand": "a melee skill other than Flicker Strike"}
 const Loot = preload("res://scripts/loot.gd")
+const Atlas = preload("res://scripts/atlas.gd")
 const STICK := 85.0
 
 var main
@@ -35,6 +36,9 @@ var stick := Vector2.ZERO
 const TAP := 88.0 # 44 dp on a phone whose short side is 360 dp
 var map_level := 0
 var map_read := ""     # the map that is read on the map screen, which may still be closed
+var map_seen := ""     # map item being inspected in show_map_items
+var map_break := ""    # map item waiting for a second tap to break
+var atlas_seen := "root" # selected stone on the Atlas map tree screen
 var item_place := ""   # the place the storage is limited to, empty for all of them
 var item_seen := ""    # the item that is read beside the storage
 var item_newest := false
@@ -666,22 +670,35 @@ func _closed(id: String) -> String:
 		return "Closed. %d bosses before it still stand." % left.size()
 	return "Closed. First defeat %s." % " and ".join(left.map(func(k): return Data.BOSSES[Data.MAPS[k].bosses[0]].name))
 
-const ATLAS_STEP := Vector2(125, 114)
+const ATLAS_STEP := Vector2(118, 108)
 
-## All maps as places on a road, from the graveyard on the left to the Long Night on the right. The chosen one is read on the
-## right. Closed maps can be read as well, but not entered.
+## All maps as places on a road, from the graveyard on the left to the deepest maps on the right. The chosen one is read
+## on the right. Closed maps can be read as well, but not entered.
 func show_maps() -> void:
-	var page := _col(_open(show_title), 16)
-	_heading(page, "Choose a map", show_title)
-	var row := _row(page, 16)
+	var page := _col(_open(show_title), 12)
+	var head := _row(page, 12)
+	_button(head, "Back", show_title, Vector2(110, 88))
+	var title := _label(head, "Choose a map", 44, Look.BONE, Look.title)
+	title.size_flags_horizontal = SIZE_EXPAND_FILL
+	title.size_flags_vertical = SIZE_SHRINK_CENTER
+	var pts: int = main.atlas_points()
+	var left_pts: int = maxi(0, pts - main.atlas_tree.size())
+	_button(head, "Map tree (%d/%d)" % [main.atlas_tree.size(), pts] if left_pts == 0 else "Map tree, %d left" % left_pts, show_atlas_tree, Vector2(240, 88), false, left_pts > 0, "open")
+	var row := _row(page, 14)
 	row.size_flags_vertical = SIZE_EXPAND_FILL
 	if map_read == "" or main.open_level(map_read) > 0:
 		map_read = main.map_id
 	var here := map_read
+	var scroll := ScrollContainer.new()
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	scroll.custom_minimum_size = Vector2(656, 0)
+	scroll.size_flags_vertical = SIZE_EXPAND_FILL
+	row.add_child(scroll)
 	var field := Control.new()
-	field.custom_minimum_size = Vector2(ATLAS_STEP.x * 5, ATLAS_STEP.y * 5)
-	field.mouse_filter = MOUSE_FILTER_IGNORE
-	row.add_child(field)
+	field.custom_minimum_size = Vector2(ATLAS_STEP.x * 6, ATLAS_STEP.y * 5)
+	field.mouse_filter = MOUSE_FILTER_PASS
+	scroll.add_child(field)
 	var spot := func(id: String) -> Vector2: return (Data.ATLAS[id] + Vector2(0.5, 0.36)) * ATLAS_STEP
 	field.draw.connect(func():
 		for id in Data.MAPS:
@@ -697,8 +714,11 @@ func show_maps() -> void:
 			if top > 0:
 				main.map_id = id
 				map_level = top
+				if main.active_map != "" and (not main.maps_bag.has(main.active_map) or main.maps_bag[main.active_map].map != id):
+					main.active_map = ""
 				main.save()
 			show_maps(), ATLAS_STEP - Vector2(4, 4), false, false, "open")
+		b.mouse_filter = MOUSE_FILTER_PASS
 		Look.bare(b)
 		b.position = Data.ATLAS[id] * ATLAS_STEP + Vector2(2, 0)
 		b.size = b.custom_minimum_size
@@ -708,13 +728,17 @@ func show_maps() -> void:
 		var frame := SlotArt.new()
 		frame.kind = "map"
 		frame.icon = _icon("p_" + id)
+		var stocked: bool = not main.maps_for(id).is_empty()
 		frame.tint = Look.CANDLE if id == here else (Look.BONE if top > 0 else Look.SEAM)
 		frame.rim = Look.CANDLE if id == here else (Look.BONE if top > 0 else Look.SEAM)
 		frame.size_flags_vertical = SIZE_EXPAND_FILL
 		t.add_child(frame)
 		var won: int = main.beaten.get(id, 0)
-		for says in [[Data.MAPS[id].name.trim_prefix("The "), 17, Look.BONE if top > 0 else Look.ASH], ["Level %d won" % won if won > 0 else ("Not won yet" if top > 0 else "Closed"), 16, Look.ASH]]:
-			var l := _label(t, says[0], says[1], says[2], Look.strong if says[1] == 17 else Look.body)
+		var sub: String = "Lv %d won" % won if won > 0 else ("Not won" if top > 0 else "Closed")
+		if stocked and top > 0:
+			sub = "%s (%d)" % [sub, main.maps_for(id).size()]
+		for says in [[Data.MAPS[id].name.trim_prefix("The "), 16, Look.BONE if top > 0 else Look.ASH], [sub, 15, Look.CANDLE if stocked and id != here else Look.ASH]]:
+			var l := _label(t, says[0], says[1], says[2], Look.strong if says[1] == 16 else Look.body)
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			l.add_theme_color_override("font_outline_color", Look.NIGHT)
 			l.add_theme_constant_override("outline_size", 8)
@@ -722,19 +746,19 @@ func show_maps() -> void:
 	var top_level: int = main.open_level(here)
 	var stone := PanelContainer.new()
 	stone.add_theme_stylebox_override("panel", Look.slab(Look.STONE, Look.EDGE, 5, 1))
-	stone.get_theme_stylebox("panel").set_content_margin_all(18)
+	stone.get_theme_stylebox("panel").set_content_margin_all(14)
 	stone.size_flags_horizontal = SIZE_EXPAND_FILL
 	row.add_child(stone)
-	var c := _col(stone, 6)
+	var c := _col(stone, 5)
 	var wide := 500.0
-	_label(c, place.name, 42, Look.BONE, Look.title)
-	_label(c, _bosses(here), 25, Look.BONE, Look.strong)
-	_wrap(_label(c, place.text, 21, Look.ASH), wide)
+	_label(c, place.name, 38, Look.BONE, Look.title)
+	_label(c, _bosses(here), 22, Look.BONE, Look.strong)
+	_wrap(_label(c, place.text, 19, Look.ASH), wide)
 	var found: int = place.drops.filter(func(k): return k in main.owned).size()
 	# One line for both, because the throne has the longest rules of all maps below it.
 	var weak: String = Data.Elements.about(Data.BOSSES[place.bosses[0]]) + ". " if place.bosses.size() == 1 else ""
-	_wrap(_label(c, "%sUnique items: %d of %d." % [weak, found, place.drops.size()], 21), wide)
-	var rules := _wrap(_label(c, "", 21), wide)
+	_wrap(_label(c, "%sUnique items: %d of %d." % [weak, found, place.drops.size()], 19), wide)
+	var rules := _wrap(_label(c, "", 19), wide)
 	rules.size_flags_vertical = SIZE_EXPAND_FILL
 	rules.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	if top_level == 0:
@@ -743,9 +767,34 @@ func show_maps() -> void:
 			map_read = main.map_id
 			show_maps(), Vector2(0, 88)).grab_focus()
 		return
+	var has_item: bool = main.active_map != "" and main.maps_bag.has(main.active_map) and main.maps_bag[main.active_map].map == here
+	var stocked_here: Array = main.maps_for(here)
+	var mod_label := "Modifiers: Plain"
+	if has_item:
+		var mi: Dictionary = main.maps_bag[main.active_map]
+		var pct := roundi(Data.map_find(mi.mods, main.atlas_mods()) * 100.0)
+		mod_label = "Modifiers: %s (+%d%% finds)" % [Loot.KINDS[mi.kind].name, pct]
+	elif not stocked_here.is_empty():
+		mod_label = "Modifiers: Plain (%d waiting)" % stocked_here.size()
+	_button(c, mod_label, func():
+		map_seen = main.active_map if has_item else ""
+		map_break = ""
+		show_map_items(here), Vector2(0, 88), false, has_item, "open")
+	if has_item:
+		var mi: Dictionary = main.maps_bag[main.active_map]
+		var names: Array = mi.mods.map(func(k): return Data.MAP_MODS[k].name)
+		_wrap(_label(c, ", ".join(names), 18, Look.CANDLE), wide)
 	var levels := _row(c, 9)
 	var shown: Array = []
 	var change := func(by: int) -> void:
+		if has_item:
+			var mi: Dictionary = main.maps_bag[main.active_map]
+			var hard: Dictionary = Data.TIERS[Data.tier(mi.level)]
+			shown[0].text = "%s, level %d (map item)" % [hard.name, mi.level]
+			shown[1].disabled = true
+			shown[2].disabled = true
+			rules.text = hard.text
+			return
 		map_level = clampi(map_level + by, 1, top_level)
 		var hard: Dictionary = Data.TIERS[Data.tier(map_level)]
 		shown[0].text = "%s, level %d" % [hard.name, map_level]
@@ -761,7 +810,7 @@ func show_maps() -> void:
 				next = "Defeat the Hollow King on level %d to open levels %d to %d." % [Data.KING_LEVEL, Data.FREE_LEVEL + 1, Data.MAX_LEVEL]
 			rules.text = (hard.text + "\n" + next).strip_edges()
 	var less := _button(levels, "-", change.bind(-1), Vector2(88, 88))
-	var l := _label(levels, "", 28, Look.BONE, Look.strong)
+	var l := _label(levels, "", 25, Look.BONE, Look.strong)
 	l.size_flags_horizontal = SIZE_EXPAND_FILL
 	l.size_flags_vertical = SIZE_SHRINK_CENTER
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -769,6 +818,174 @@ func show_maps() -> void:
 	shown.append_array([l, less, plus])
 	change.call(0)
 	_button(c, place.enter, func(): main.start(map_level), Vector2(0, 88), true, false, "bell").grab_focus()
+
+## Pick, inspect, reroll or break map items carrying modifiers for a chosen map.
+func show_map_items(place_id: String) -> void:
+	var page := _col(_open(show_maps), 12)
+	var head := _row(page, 12)
+	_button(head, "Back", show_maps, Vector2(110, 88))
+	var title := _label(head, "%s modifiers" % Data.MAPS[place_id].name, 40, Look.BONE, Look.title)
+	title.size_flags_horizontal = SIZE_EXPAND_FILL
+	title.size_flags_vertical = SIZE_SHRINK_CENTER
+	_label(head, "%d dust" % main.dust, 26, Look.BONE, Look.strong).size_flags_vertical = SIZE_SHRINK_CENTER
+	var row := _row(page, 14)
+	row.size_flags_vertical = SIZE_EXPAND_FILL
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.custom_minimum_size = Vector2(540, 0)
+	scroll.size_flags_vertical = SIZE_EXPAND_FILL
+	row.add_child(scroll)
+	var list := _col(scroll, 8)
+	list.size_flags_horizontal = SIZE_EXPAND_FILL
+	var plain_on: bool = map_seen == ""
+	var pb := _button(list, "Plain (no modifiers)", func():
+		map_seen = ""
+		map_break = ""
+		main.pick_map_item("")
+		show_map_items(place_id), Vector2(0, 88), false, plain_on and main.active_map == "")
+	pb.mouse_filter = MOUSE_FILTER_PASS
+	var mine: Array = main.maps_for(place_id)
+	var others: Array = main.maps_bag.keys().filter(func(id): return main.maps_bag[id].map != place_id)
+	for id in mine + others:
+		var mi: Dictionary = main.maps_bag[id]
+		var pct := roundi(Data.map_find(mi.mods, main.atlas_mods()) * 100.0)
+		var tag := "%s, Lv %d (+%d%%)" % [Loot.KINDS[mi.kind].name, mi.level, pct]
+		if mi.map != place_id:
+			tag = "%s: %s" % [Data.MAPS[mi.map].name.trim_prefix("The "), tag]
+		var b := _button(list, tag, func():
+			map_seen = id
+			map_break = ""
+			show_map_items(place_id), Vector2(0, 88), false, map_seen == id)
+		b.mouse_filter = MOUSE_FILTER_PASS
+	var stone := PanelContainer.new()
+	stone.add_theme_stylebox_override("panel", Look.slab(Look.STONE, Look.EDGE, 5, 1))
+	stone.get_theme_stylebox("panel").set_content_margin_all(18)
+	stone.size_flags_horizontal = SIZE_EXPAND_FILL
+	row.add_child(stone)
+	var c := _col(stone, 8)
+	var wide := 600.0
+	if map_seen == "" or not main.maps_bag.has(map_seen):
+		_label(c, "Plain map", 36, Look.BONE, Look.title)
+		_wrap(_label(c, "No extra danger, normal finds. Win maps to collect modified map items.", 22, Look.ASH), wide)
+		var empty_note := _wrap(_label(c, "Map items are spent when a run ends, whether you win or fall. Plain maps are always free." if mine.is_empty() else "Pick a map item on the left to inspect its modifiers.", 21), wide)
+		empty_note.size_flags_vertical = SIZE_EXPAND_FILL
+		empty_note.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+		_button(c, "Done", show_maps, Vector2(0, 88), true).grab_focus()
+		return
+	var mi: Dictionary = main.maps_bag[map_seen]
+	var pct := roundi(Data.map_find(mi.mods, main.atlas_mods()) * 100.0)
+	_label(c, "%s %s" % [Loot.KINDS[mi.kind].name, Data.MAPS[mi.map].name], 34, Look.BONE, Look.title)
+	_label(c, "Level %d, +%d%% unique finds. Spent when the run ends." % [mi.level, pct], 21, Look.CANDLE, Look.strong)
+	for mod_id in mi.mods:
+		var md: Dictionary = Data.MAP_MODS[mod_id]
+		_wrap(_label(c, "%s: %s" % [md.name, md.text], 20, Look.BONE), wide)
+	var spacer := Control.new()
+	spacer.size_flags_vertical = SIZE_EXPAND_FILL
+	spacer.mouse_filter = MOUSE_FILTER_IGNORE
+	c.add_child(spacer)
+	var actions := _row(c, 10)
+	var dust_gain: int = roundi(Loot.KINDS[mi.kind].dust * (1.0 + float(main.atlas_mods().get("dust", 0.0))))
+	var rr := _button(actions, "Reroll (%d dust)" % Data.MAP_REROLL, func():
+		main.reroll_map(map_seen)
+		map_break = ""
+		show_map_items(place_id), Vector2(0, 88))
+	rr.disabled = main.dust < Data.MAP_REROLL
+	rr.size_flags_horizontal = SIZE_EXPAND_FILL
+	var br := _button(actions, "Tap again to break" if map_break == map_seen else "Break (+%d dust)" % dust_gain, func():
+		if map_break == map_seen:
+			var doomed := map_seen
+			map_seen = ""
+			map_break = ""
+			main.break_map(doomed)
+		else:
+			map_break = map_seen
+		show_map_items(place_id), Vector2(0, 88))
+	br.size_flags_horizontal = SIZE_EXPAND_FILL
+	if mi.map == place_id:
+		_button(c, "Use for next run", func():
+			main.pick_map_item(map_seen)
+			show_maps(), Vector2(0, 88), true).grab_focus()
+	else:
+		_wrap(_label(c, "This map item belongs to %s." % Data.MAPS[mi.map].name, 20, Look.ASH), wide)
+
+const ATLAS_TREE_STEP := Vector2(120, 108)
+
+## PoE-style Atlas map tree: 17 connected stones across 4 branches, unlocked with 1 point per beaten map.
+func show_atlas_tree() -> void:
+	var page := _col(_open(show_maps), 12)
+	var head := _row(page, 12)
+	_button(head, "Back", show_maps, Vector2(110, 88))
+	var title := _label(head, "Map tree", 44, Look.BONE, Look.title)
+	title.size_flags_horizontal = SIZE_EXPAND_FILL
+	title.size_flags_vertical = SIZE_SHRINK_CENTER
+	var pts: int = main.atlas_points()
+	var spent: int = main.atlas_tree.size()
+	var left_pts: int = maxi(0, pts - spent)
+	_label(head, "%d of %d points (%d left)" % [spent, pts, left_pts], 24, Look.CANDLE if left_pts > 0 else Look.ASH, Look.strong).size_flags_vertical = SIZE_SHRINK_CENTER
+	var clear_b := _button(head, "Clear tree", func():
+		main.clear_atlas()
+		show_atlas_tree(), Vector2(150, 88))
+	clear_b.disabled = spent == 0
+	var row := _row(page, 16)
+	row.size_flags_vertical = SIZE_EXPAND_FILL
+	var field := Control.new()
+	field.custom_minimum_size = Vector2(ATLAS_TREE_STEP.x * 5, ATLAS_TREE_STEP.y * 5)
+	field.mouse_filter = MOUSE_FILTER_IGNORE
+	row.add_child(field)
+	var spot := func(id: String) -> Vector2: return (Atlas.STONES[id].at + Vector2(0.5, 0.5)) * ATLAS_TREE_STEP
+	field.draw.connect(func():
+		for e in Atlas.EDGES:
+			var a: bool = e[0] in main.atlas_tree
+			var b: bool = e[1] in main.atlas_tree
+			var col := Look.CANDLE if a and b else (Look.BONE if a or b else Look.SEAM)
+			field.draw_line(spot.call(e[0]), spot.call(e[1]), Look.EDGE, 12.0)
+			field.draw_line(spot.call(e[0]), spot.call(e[1]), col, 5.0 if a and b else 3.0))
+	for id in Atlas.STONES:
+		var st: Dictionary = Atlas.STONES[id]
+		var taken: bool = id in main.atlas_tree
+		var reach: bool = (id == Atlas.START) if main.atlas_tree.is_empty() else Atlas.neighbors(id).any(func(k): return k in main.atlas_tree)
+		var b := _button(field, "", func():
+			atlas_seen = id
+			show_atlas_tree(), Vector2(92, 92), false, false, "open")
+		Look.bare(b)
+		b.position = spot.call(id) - Vector2(46, 46)
+		b.size = Vector2(92, 92)
+		b.tooltip_text = st.name
+		var frame := SlotArt.new()
+		frame.kind = "skill" if st.notable else "passive"
+		frame.icon = _icon(st.icon)
+		frame.tint = Look.CANDLE if taken else (Look.BONE if reach else Look.SEAM)
+		frame.rim = Look.CANDLE if id == atlas_seen else (Look.CANDLE if taken else (Look.BONE if reach else Look.SEAM))
+		frame.set_anchors_and_offsets_preset(PRESET_FULL_RECT, PRESET_MODE_MINSIZE, 4)
+		b.add_child(frame)
+	if not Atlas.STONES.has(atlas_seen):
+		atlas_seen = Atlas.START
+	var sel: Dictionary = Atlas.STONES[atlas_seen]
+	var taken: bool = atlas_seen in main.atlas_tree
+	var can_add: bool = not taken and left_pts > 0 and Atlas.valid(main.atlas_tree + [atlas_seen])
+	var can_drop: bool = taken and Atlas.valid(main.atlas_tree.filter(func(k): return k != atlas_seen))
+	var stone := PanelContainer.new()
+	stone.add_theme_stylebox_override("panel", Look.slab(Look.STONE, Look.EDGE, 5, 1))
+	stone.get_theme_stylebox("panel").set_content_margin_all(18)
+	stone.size_flags_horizontal = SIZE_EXPAND_FILL
+	row.add_child(stone)
+	var c := _col(stone, 10)
+	var wide := 520.0
+	_label(c, sel.name, 38, Look.BONE, Look.title)
+	_label(c, "Notable stone" if sel.notable else "Atlas stone", 21, Look.CANDLE if sel.notable else Look.ASH, Look.strong)
+	_wrap(_label(c, sel.text, 23, Look.BONE), wide)
+	var note := "Active." if taken else ("Ready to take." if can_add else ("Win a new map for another point." if left_pts == 0 else "Take a stone connected to it first."))
+	if taken and not can_drop:
+		note = "Active. Remove outer stones before this one."
+	var nl := _wrap(_label(c, note, 20, Look.ASH), wide)
+	nl.size_flags_vertical = SIZE_EXPAND_FILL
+	nl.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	var act := _button(c, "Remove stone" if taken else "Take stone", func():
+		main.toggle_atlas(atlas_seen)
+		show_atlas_tree(), Vector2(0, 88), not taken and can_add)
+	act.disabled = not (can_drop if taken else can_add)
+	if not act.disabled:
+		act.grab_focus()
 
 func show_skills() -> void:
 	var page := _col(_open(show_title), 12)
@@ -1561,6 +1778,9 @@ func show_end() -> void:
 					main.toggle(id)
 				show_items(), "gear", _grade(id))
 	var gains := []
+	if main.found_map != "" and main.maps_bag.has(main.found_map):
+		var mi: Dictionary = main.maps_bag[main.found_map]
+		gains.append("Map found: %s %s" % [Loot.KINDS[mi.kind].name, Data.MAPS[mi.map].name])
 	if main.found_dust > 0:
 		gains.append("%d dust from broken items" % main.found_dust)
 	if not main.raised.is_empty():

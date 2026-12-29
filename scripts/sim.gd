@@ -51,7 +51,12 @@ const HORDE := {
 	"ossuary": [[SPLITTER, 25.0, 0.14], [BRUTE, 60.0, 0.24], [CALLER, 70.0, 0.29], [SPITTER, 40.0, 0.39], [BOMBER, 90.0, 0.44]],
 	"forge": [[BOMBER, 15.0, 0.16], [ZEALOT, 30.0, 0.31], [WARDEN, 60.0, 0.40], [BRUTE, 75.0, 0.48]],
 	"observatory": [[SPITTER, 15.0, 0.16], [SIREN, 45.0, 0.26], [CALLER, 65.0, 0.31], [ACOLYTE, 50.0, 0.37], [STALKER, 80.0, 0.45]],
-	"pit": [], "night": [], "throne": [],
+	"bastion": [[WARDEN, 15.0, 0.18], [ZEALOT, 35.0, 0.30], [BRUTE, 60.0, 0.40], [STALKER, 70.0, 0.46], [BOMBER, 85.0, 0.52]],
+	"belfry": [[DROWNED, 10.0, 0.28], [SIREN, 35.0, 0.38], [CALLER, 65.0, 0.43], [WARDEN, 50.0, 0.50], [BOMBER, 80.0, 0.55]],
+	"moor": [[DROWNED, 10.0, 0.26], [SPLITTER, 35.0, 0.37], [SPITTER, 45.0, 0.46], [BOMBER, 65.0, 0.53], [RUNNER, 20.0, 0.62]],
+	"spire": [[SPITTER, 15.0, 0.20], [SIREN, 35.0, 0.30], [ZEALOT, 50.0, 0.40], [CALLER, 65.0, 0.45], [STALKER, 75.0, 0.52]],
+	"catacombs": [[SPLITTER, 20.0, 0.16], [DROWNED, 15.0, 0.28], [CALLER, 60.0, 0.33], [BRUTE, 55.0, 0.43], [STALKER, 70.0, 0.49]],
+	"pit": [], "night": [], "throne": [], "sanctum": [],
 }
 const HEAL_R := 170.0
 const PYRE := 190.0         # reach of the Living Pyre
@@ -100,6 +105,7 @@ class Enemy:
 	var rush := 0.0       # zealot: seconds of rush left
 	var elite := ""       # its power, a key of Data.ELITES
 	var also := ""        # the second one on later levels
+	var third := ""       # the third one with the Crowned map modifier
 	var act := 1.5        # elite: seconds until its power works again
 	var r := 17.0
 	var chief := []       # miniboss: his row in Data.CHIEFS
@@ -132,7 +138,7 @@ class Enemy:
 	var hit_t := 0.0
 
 	func bears(id: String) -> bool:
-		return elite == id or also == id
+		return elite == id or also == id or third == id
 
 class Minion:
 	var kind := "skeleton" # skeleton, golem, totem
@@ -311,6 +317,10 @@ var zones: Array = []      # snares on the ground
 var fx: Array = []         # visual only
 var spawn_acc := 0.0
 var tier := 0
+var map_mods: Array = []   # modifiers carried by the map item, keys of Data.MAP_MODS
+var atlas_mods := {}       # totals from the Atlas map tree, see atlas.gd
+var volatile_n := 0        # kill counter for the Unstable map modifier
+var blighted_n := 0        # kill counter for the Blighted Dead map modifier
 var duel := false          # a map without a horde
 var queue: Array = []      # bosses still to come
 var wait := 0.0            # seconds until the next boss of a duel map
@@ -381,8 +391,10 @@ var pace_n := 0
 var basics := 0
 var grid := {}
 
-func _init(map_level := 1, rng_seed := 0, hero_name := "reaver", build := {}, equipped: Array = [], map := "graveyard", ranks := {}, loot: Array = [], skill_levels := {}) -> void:
+func _init(map_level := 1, rng_seed := 0, hero_name := "reaver", build := {}, equipped: Array = [], map := "graveyard", ranks := {}, loot: Array = [], skill_levels := {}, map_mods_ := [], atlas_mods_ := {}) -> void:
 	map_id = map
+	map_mods = map_mods_.duplicate()
+	atlas_mods = atlas_mods_.duplicate()
 	hero_id = hero_name
 	hero = Data.HEROES[hero_id]
 	var b: Dictionary = hero.build.duplicate(true)
@@ -533,7 +545,7 @@ func danger() -> bool:
 	return shield < shield_cap() * 0.3 and (has("hollow") or hp < cap() * 0.3)
 
 func heal(x: float) -> void:
-	x *= 1.0 + m("mend")
+	x *= (1.0 + m("mend")) * (0.5 if has_map_mod("parched") else 1.0)
 	if has("palethirst"):
 		shield = minf(shield_cap(), shield + x)
 		return
@@ -570,6 +582,12 @@ func up(id: String) -> int:
 
 func has(id: String) -> bool:
 	return id in perks
+
+func has_map_mod(id: String) -> bool:
+	return id in map_mods
+
+func am(key: String) -> float:
+	return atlas_mods.get(key, 0.0)
 
 func m(key: String) -> float:
 	return mods.get(key, 0.0) + lent_mods.get(key, 0.0)
@@ -2718,6 +2736,8 @@ func _led(e: Enemy, by: Array) -> bool:
 func _hurt(e: Enemy, dmg: float, push: Vector2, plain := false) -> void:
 	if e.hp <= 0.0:
 		return
+	if has_map_mod("armored"):
+		dmg *= 0.8
 	if e.frozen > 0.0 and up("shatter") > 0:
 		dmg *= 1.6
 	if not plain:
@@ -2832,6 +2852,14 @@ func _hurt(e: Enemy, dmg: float, push: Vector2, plain := false) -> void:
 		elif e.kind == SPLITTER:
 			for i in 3:
 				later.append([RUNNER, e.pos + Vector2.from_angle(TAU * i / 3.0) * 26.0])
+		if e.prop == "" and has_map_mod("blighted"):
+			blighted_n += 1
+			if blighted_n % 4 == 0 and pools.size() < 40:
+				_pool_at(e.pos, 42.0, 2.0)
+		if e.prop == "" and has_map_mod("volatile_dead"):
+			volatile_n += 1
+			if volatile_n % 8 == 0 and telegraphs.size() < 12:
+				telegraphs.append({"pos": e.pos, "follow": false, "r": 78.0, "wait": 0.0, "t": 0.95, "life": 0.95, "dmg": 16.0})
 		if e.chief:
 			_chief_falls(e)
 		if has("y_rise") and (e.elite != "" or e.chief) and minions.size() < 10:
@@ -2880,11 +2908,13 @@ func _heralds(e: Enemy) -> void:
 func _drops_of(e: Enemy) -> void:
 	if e.voice > 0.0 or e.ends > 0.0:
 		return
-	var more: float = (1.0 + m("find")) * (1.6 if by_main and sup("robber") else 1.0)
+	var mod_more: float = 1.0 + Data.map_find(map_mods, atlas_mods) * 0.5
+	var more: float = (1.0 + m("find")) * (1.6 if by_main and sup("robber") else 1.0) * mod_more
+	var shift_more: float = am("shift") + Data.map_find(map_mods, atlas_mods) * 0.25
 	if e.chief:
-		_leave(e.pos, 1.0 if e.big else 0.5)
-	elif luck.randf() < (1.0 if e.elite != "" and has("sack") else ((0.4 if e.also != "" else 0.25) if e.elite != "" else 0.0025) * more):
-		_leave(e.pos, 0.3 if e.elite != "" else 0.0)
+		_leave(e.pos, (1.0 if e.big else 0.5) + shift_more)
+	elif luck.randf() < (1.0 if e.elite != "" and has("sack") else ((0.4 if e.also != "" else 0.25) * (1.0 + am("elite_find")) if e.elite != "" else 0.0025) * more):
+		_leave(e.pos, (0.3 if e.elite != "" else 0.0) + shift_more)
 
 func _leave(at: Vector2, shift: float, kind := -1) -> void:
 	if spoils.size() < 30:
@@ -2921,7 +2951,7 @@ func _hurt_boss(dmg: float, plain := false) -> void:
 	if not trial.is_empty():
 		return
 	# His rage after 75 seconds also leaves him open, so even a weak build ends the duel.
-	dmg *= (1.0 + m("bossdmg")) * (0.55 if choir() > 0 else 1.0) * (1.4 if boss.mode == "stun" else 1.0) * (1.0 + 0.05 * maxf(0.0, boss.age - 75.0))
+	dmg *= (0.8 if has_map_mod("armored") else 1.0) * (1.0 + m("bossdmg") + am("bossdmg")) * (0.55 if choir() > 0 else 1.0) * ((1.4 + am("stun_dmg")) if boss.mode == "stun" else 1.0) * (1.0 + 0.05 * maxf(0.0, boss.age - 75.0))
 	if not plain:
 		dmg = _final(dmg, boss)
 		_on_hit(boss, dmg)
@@ -2984,7 +3014,7 @@ func hurt_player(dmg: float) -> void:
 		_drop(pos, 0.01, 165.0, 0.8, 60.0, "cold", 1.5)
 	if has("thorns"):
 		strikes.append(_strike(pos, 0.01, 150.0, 3.0, 160.0))
-	var left := (dmg * dmg_scale() * (1.0 - 0.02 * mini(10, minions.size()) if has("kin") else 1.0) * (0.6 if rage_t > 0.0 else 1.0)
+	var left := (dmg * dmg_scale() * (1.25 if has_map_mod("cruel") else 1.0) * (1.0 + am("boss_hurt") if boss != null else 1.0) * (1.0 - 0.02 * mini(10, minions.size()) if has("kin") else 1.0) * (0.6 if rage_t > 0.0 else 1.0)
 		* (0.4 if ward_t > 0.0 else 1.0) * (0.8 if hero_id == "oath" else 1.0) * (1.0 - clampf(m("armor"), 0.0, 0.6)) * (0.7 if has("ironwill") else 1.0) * (1.2 if has("glassedge") else 1.0)
 		* (1.0 - minf(0.6, 0.22 * lit.get("v_stone", 0.0))) * (1.0 - (iron_k if iron_t > 0.0 else 0.0))
 		* (0.85 if guard_t > 0.0 else 1.0) * (1.0 - minf(0.4, 0.14 * lit.get("h_weak", 0.0)) if weak_near and lit.has("h_weak") else 1.0)
@@ -3019,7 +3049,7 @@ func hurt_player(dmg: float) -> void:
 	_fx("hurt", pos, 40.0, 0.25)
 
 func _spawn(dt: float) -> void:
-	spawn_acc += dt * (1.0 + minf(time, 300.0) / 36.0)
+	spawn_acc += dt * (1.0 + minf(time, 300.0) / 36.0) * (1.35 if has_map_mod("swarming") else 1.0) * (1.0 + am("spawn"))
 	while spawn_acc >= 1.0:
 		spawn_acc -= 1.0
 		if enemies.size() >= MAX_ENEMIES:
@@ -3029,7 +3059,7 @@ func _spawn(dt: float) -> void:
 		if at == Vector2.INF or at.distance_to(land.goal) < BOSS_ARENA + 60.0:
 			continue
 		var e := _enemy(kind, at)
-		if time > 50.0 and rng.randf() < (0.024 if tier > 0 else 0.012) and kind != BOMBER:
+		if time > 50.0 and rng.randf() < (0.024 if tier > 0 else 0.012) * (1.0 + am("elite")) and kind != BOMBER:
 			_make_elite(e)
 
 func _kind() -> int:
@@ -3058,7 +3088,7 @@ func _packs() -> void:
 func _make_elite(e: Enemy) -> void:
 	if e.kind == BOMBER:
 		return
-	_empower(e, 2 if tier >= 2 else 1)
+	_empower(e, mini(3, (2 if tier >= 2 else 1) + (1 if has_map_mod("empowered") else 0)))
 	e.hp *= 12.0 if e.bears("stout") else 6.0
 	e.max_hp = e.hp
 
@@ -3067,6 +3097,8 @@ func _empower(e: Enemy, n: int) -> void:
 	e.elite = left.pop_at(rng.randi() % left.size())
 	if n > 1:
 		e.also = left.pop_at(rng.randi() % left.size())
+	if n > 2:
+		e.third = left.pop_at(rng.randi() % left.size())
 
 ## What elites do besides their usual attacks, every few seconds while the hero is near.
 func _elite_acts(e: Enemy, dt: float, d: float) -> void:
@@ -3105,11 +3137,11 @@ func _prizes() -> void:
 				tell("A chest. Take two" if has("keys") else "A chest. Take one")
 				sfx("loot")
 			"might":
-				might_t = 60.0 if has("veil") else 30.0
+				might_t = (60.0 if has("veil") else 30.0) * (1.0 + am("shrine"))
 				tell("Shrine of Might, 40% more damage")
 				sfx("rage")
 			"haste":
-				haste_t = 60.0 if has("veil") else 30.0
+				haste_t = (60.0 if has("veil") else 30.0) * (1.0 + am("shrine"))
 				tell("Shrine of Haste, 35% faster")
 				sfx("ward")
 			"well":
@@ -3167,9 +3199,9 @@ func _chief_comes(row: Array, big: bool, at: Vector2) -> void:
 	e.chief = row
 	e.big = big
 	e.r = 34.0 if big else 30.0
-	e.hp = (3800.0 if big else 1200.0) * _grow(1.3, 1.2)
+	e.hp = (3800.0 if big else 1200.0) * _grow(1.3, 1.2) * (1.4 if has_map_mod("wealthy") else 1.0) * (1.0 + am("chief_hp"))
 	if big or tier > 0:
-		_empower(e, 1)
+		_empower(e, mini(3, 1 + (1 if has_map_mod("empowered") else 0)))
 	if e.bears("stout"):
 		e.hp *= 1.35
 	e.max_hp = e.hp
@@ -3179,6 +3211,8 @@ func _chief_falls(e: Enemy) -> void:
 	trophies.append("elite" if e.big else "mini")
 	if e.elite == "":
 		champions += 1
+	if has_map_mod("wealthy"):
+		_leave(e.pos, 0.3 + am("shift"))
 	heal(full() * (1.0 if has("molar") else 0.25))
 	tell(e.chief[1] + " is slain")
 	jolt = maxf(jolt, 8.0)
@@ -3436,7 +3470,7 @@ func _enemies(dt: float) -> void:
 			dir *= 1.25 if e.chief else 1.6
 		if not drivers.is_empty() and e.rush <= 0.0 and _led(e, drivers):
 			dir *= 1.3
-		var v: Vector2 = dir * k.speed * (0.65 if d < 200.0 and has("chill") else 1.0) * (1.0 - minf(0.6, 0.3 * _hex("h_lead", e))) * (0.55 if e.slow_t > 0.0 else (0.72 if e.chill_t > 0.0 else 1.0)) * (0.7 if d < 170.0 and has("shackles") else 1.0) * (1.12 if tier >= 3 else 1.0)
+		var v: Vector2 = dir * k.speed * (0.65 if d < 200.0 and has("chill") else 1.0) * (1.0 - minf(0.6, 0.3 * _hex("h_lead", e))) * (0.55 if e.slow_t > 0.0 else (0.72 if e.chill_t > 0.0 else 1.0)) * (0.7 if d < 170.0 and has("shackles") else 1.0) * (1.12 if tier >= 3 else 1.0) * (1.2 if has_map_mod("hasted") else 1.0)
 		var cell = grid.get(Vector2i((e.pos / CELL).floor()))
 		if cell != null:
 			for i in mini(cell.size(), 6):
@@ -3582,9 +3616,10 @@ func _boss_falls() -> void:
 	champions += 1
 	trophies.append("boss")
 	# A boss always leaves something good, and one who stands alone something more.
-	_leave(boss.pos, 1.0, maxi(2, Loot.pick_kind(luck, level_map, 1.0)))
+	var bshift: float = 1.0 + am("shift") + am("boss_shift") + Data.map_find(map_mods, atlas_mods) * 0.25
+	_leave(boss.pos, bshift, maxi(2, Loot.pick_kind(luck, level_map, bshift)))
 	if Data.MAPS[map_id].bosses.size() == 1:
-		_leave(boss.pos, 1.0)
+		_leave(boss.pos, bshift)
 	if queue.is_empty():
 		state = "won"
 		# Nothing is left behind after a won run.
@@ -3610,7 +3645,7 @@ func _boss_falls() -> void:
 
 ## Part of the boss bar at which his next trial begins, 0 if none is left.
 func next_gate() -> float:
-	var gates := Trials.gates(tier, Data.MAPS[map_id].bosses.size(), map_id == "throne")
+	var gates := Trials.gates(tier, Data.MAPS[map_id].bosses.size(), map_id == "throne", 1 if has_map_mod("trial_plus") else 0)
 	return gates[boss.tried] if boss.tried < gates.size() else 0.0
 
 ## Part of the boss bar at which he becomes enraged.
@@ -3643,7 +3678,7 @@ func _boss(dt: float) -> void:
 		if l[0] <= 0.0:
 			_shoot(l[1], l[2], 11.0)
 	walls = walls.filter(func(l): return l[0] > 0.0)
-	boss.t -= dt * (1.35 if tier >= 3 and boss.mode == "idle" else 1.0)
+	boss.t -= dt * (1.35 if tier >= 3 and boss.mode == "idle" else 1.0) * (1.25 if has_map_mod("hasted") and boss.mode == "idle" else 1.0)
 	var to := pos - boss.pos
 	match boss.mode:
 		"stun":

@@ -643,11 +643,30 @@ func _run() -> void:
 	await press("The Ashen Abbey")
 	check("a map can be chosen", main.map_id == "abbey" and shows("Shields that must be flanked"))
 	main.beaten = {"graveyard": 12, "abbey": 11, "crypt": 11, "wood": 11, "throne": 10}
+	main.maps_bag = {"m1": {"map": "throne", "level": 10, "kind": 4, "mods": ["swarming", "parched", "cruel", "armored"]}}
+	main.active_map = "m1"
+	main.dust = 50
 	main.hud.show_maps()
 	await fits("maps, all open")
 	await press("The Hollow Throne")
-	await fits("maps, throne")
+	await fits("maps, throne mythic")
 	await _snap("5d-maps-late")
+	await press("Modifiers:")
+	await fits("map items")
+	await _snap("5g-map-items")
+	await press("Reroll")
+	await press("Use for next run")
+	await press("Map tree")
+	await fits("map tree")
+	await press("Atlas Gate")
+	await press("Take stone")
+	await press("Crowded Roads")
+	await press("Take stone")
+	await _snap("5h-map-tree")
+	await press("Back")
+	main.maps_bag = {}
+	main.active_map = ""
+	main.atlas_tree = []
 	main.beaten = {"graveyard": 2, "abbey": 1}
 	main.map_id = "graveyard"
 	main.hud.map_read = ""
