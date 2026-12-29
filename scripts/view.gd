@@ -25,9 +25,18 @@ const MAX_MOTES := 360
 enum { TONGUE, PUFF, ICE }
 const MAX_FORMS := 130
 const GHOST := Color(0.62, 0.5, 1.0)
-## The graveyard's own models, used from medium graphics on: [model, size beside the one it replaces].
+## The game's own models, used from medium graphics on: [model, size beside the one it replaces]. A map can swap some for others.
 const FINE := {"gravestone": ["goth_stone_a", 1.0], "gravemarker_A": ["goth_stone_b", 0.95], "gravemarker_B": ["goth_cross", 0.85], "coffin": ["goth_tomb", 1.05], "grave_A": ["goth_obelisk", 1.0],
-	"grave_B": ["goth_mourner", 1.0], "tree_dead_medium": ["goth_tree_b", 1.0], "tree_dead_large": ["goth_tree_a", 1.15], "fence": ["goth_fence", 1.0], "fence_broken": ["goth_fence_broken", 1.0], "crypt": ["goth_chapel", 0.95]}
+	"grave_B": ["goth_mourner", 1.0], "tree_dead_medium": ["goth_tree_b", 1.0], "tree_dead_large": ["goth_tree_a", 1.15], "fence": ["goth_fence", 1.0], "fence_broken": ["goth_fence_broken", 1.0], "crypt": ["goth_chapel", 0.95],
+	"tree_dead_small": ["goth_tree_b", 0.78], "tree_dead_large_decorated": ["goth_tree_a", 1.2], "tree_pine_orange_large": ["goth_weep_a", 1.2], "tree_pine_orange_medium": ["goth_weep_a", 0.95], "tree_pine_yellow_large": ["goth_weep_b", 1.25], "tree_pine_yellow_medium": ["goth_weep_b", 1.0],
+	"hall_wall": ["goth_wall", 1.0], "hall_wall_window_closed": ["goth_wall_blind", 1.0], "hall_wall_archedwindow_open": ["goth_wall_window", 1.0], "hall_wall_broken": ["goth_wall_broken", 1.0], "hall_wall_cracked": ["goth_wall_cracked", 1.0],
+	"hall_wall_gated": ["goth_wall_gate", 1.0], "hall_wall_pillar": ["goth_wall_king", 1.0], "hall_barrier": ["goth_rail", 1.0], "hall_barrier_column": ["goth_rail_post", 1.0], "hall_rubble_large": ["goth_rubble", 1.0],
+	"hall_pillar": ["goth_pillar", 1.0], "hall_pillar_decorated": ["goth_pillar_rich", 1.0], "pillar": ["goth_pier", 1.0], "hall_column": ["goth_stump", 1.0], "fence_pillar_broken": ["goth_stump", 0.75],
+	"hall_barrel_large": ["goth_barrel", 1.0], "hall_barrel_small_stack": ["goth_barrels", 1.0], "hall_keg": ["goth_keg", 0.95], "hall_crates_stacked": ["goth_crates", 1.0], "hall_box_stacked": ["goth_crates", 1.5], "hall_bed_frame": ["goth_bed", 1.0],
+	"hall_table_medium_broken": ["goth_table", 1.1], "bench": ["goth_pew", 1.0], "coffin_decorated": ["goth_coffin", 1.0], "shrine_candles": ["goth_candles", 1.0], "candle_triple": ["goth_candle", 1.0], "post_lantern": ["goth_lamp", 1.0],
+	"lantern_standing": ["goth_lantern", 1.0], "skull": ["goth_skull", 1.0], "skull_candle": ["goth_skull_candle", 1.0], "post_skull": ["goth_skull_post", 1.0], "ribcage": ["goth_ribs", 1.1],
+	"pumpkin_orange": ["goth_pumpkin", 1.0], "pumpkin_orange_jackolantern": ["goth_pumpkin_face", 1.0], "shrine": ["goth_shrine", 1.0], "plaque_candles": ["goth_altar", 1.0], "hall_chest_gold": ["goth_chest", 1.0]}
+
 ## Walk speed of the baked cycle for each kind, in cycles per second.
 const PACE := [1.0, 1.7, 1.0, 0.85, 0.9, 1.0, 1.0, 1.5]
 const SIZE := [0.82, 0.8, 0.86, 1.2, 0.92, 0.8, 0.86, 0.86]
@@ -53,39 +62,71 @@ const BOSS_LOOK := {
 }
 ## Look of each map. "edge" stands on the border of the floor, "low" on the side of the camera, "" leaves a gap. "beyond" grows
 ## outside, "near" where tall things would hide the hero. "deep" is what lies there: 0 dark earth, 1 water, 2 abyss, 3 lava, 4 stars.
+## The rest is for medium and high graphics. "tint" colours the props, "swap" uses other models here, "big" is [model, how often] and stands alone.
+## "tile" is a paved floor: width, depth, shift of each row and how different the dark tiles are. "moss" grows on it, its alpha is how much.
+## "pools" is how much of it is wet, "ember" glows in the cracks. "cover" is what grows: two colours, height, how many, and if it grows outside.
+## "mist" has its thickness in alpha. "air" drifts by: colour, size, fall, 1 for leaves or 0 for sparks.
 const STYLE := {
-	"graveyard": {"fine": true, "tone": Vector3(0.8, 0.86, 1.08), "dirt": 0.55, "deep": 0, "edge": ["fence", "fence", "fence", "fence_broken"], "low": ["fence", "fence_broken"],
+	"graveyard": {"big": ["goth_ruin", 0.09], "tone": Vector3(0.8, 0.86, 1.08), "dirt": 0.55, "deep": 0, "edge": ["fence", "fence", "fence", "fence_broken"], "low": ["fence", "fence_broken"],
 		"beyond": ["tree_dead_large", "tree_pine_orange_large", "grave_A", "grave_B", "gravestone"], "near": ["gravestone", "gravemarker_A", "gravemarker_B"], "fill": 0.34,
-		"small": ["bone_A", "path_A", "path_B", "bone_C"], "lamp": ["post_lantern", 0.8, 2.3]},
+		"small": ["bone_A", "path_A", "path_B", "bone_C"], "lamp": ["post_lantern", 0.8, 2.3],
+		"moss": Color(0.62, 0.98, 0.5, 0.62), "pools": 1.0,
+		"cover": [Color(0.32, 0.47, 0.36), Color(0.72, 0.64, 0.42), 1.0, 1.0, true], "mist": Color(0.075, 0.095, 0.17, 0.5), "air": []},
 	"village": {"tone": Vector3(0.92, 0.96, 0.8), "dirt": 0.42, "deep": 0, "edge": ["fence", "fence_broken", "hall_barrier", ""], "low": ["hall_barrier", "fence_broken", ""],
 		"beyond": ["tree_pine_yellow_large", "tree_dead_medium", "pumpkin_orange", "hall_crates_stacked", "hall_barrel_large"], "near": ["pumpkin_orange", "pumpkin_orange_jackolantern", "hall_keg"], "fill": 0.3,
-		"small": ["path_A", "path_B", "path_C", "bone_B"], "lamp": ["post_lantern", 0.8, 2.3]},
+		"small": ["path_A", "path_B", "path_C", "bone_B"], "lamp": ["post_lantern", 0.8, 2.3],
+		"tint": Color(1.0, 0.96, 0.84), "big": ["goth_house", 0.2], "moss": Color(0.8, 0.9, 0.38, 0.6), "pools": 0.8,
+		"cover": [Color(0.5, 0.48, 0.26), Color(0.78, 0.66, 0.36), 0.95, 0.9, true], "mist": Color(0.1, 0.115, 0.06, 0.45), "air": [Color(0.55, 0.62, 0.3, 0.5), 0.05, 0.12, 0]},
 	"abbey": {"tone": Vector3(1.0, 0.88, 0.86), "dirt": 0.68, "deep": 0, "edge": ["hall_wall", "hall_wall", "hall_wall_archedwindow_open", "hall_wall_window_closed", "hall_wall_broken"], "low": ["hall_barrier"],
-		"beyond": [], "near": [], "fill": 0.0, "small": ["bone_A", "candle_triple"], "lamp": ["shrine_candles", 0.8, 1.2]},
+		"beyond": [], "near": [], "fill": 0.0, "small": ["bone_A", "candle_triple"], "lamp": ["shrine_candles", 0.8, 1.2],
+		"tint": Color(1.02, 0.93, 0.92), "tile": Vector4(1.9, 1.25, 0.5, 0.0), "moss": Color(0.95, 0.85, 0.8, 0.3), "pools": 0.0,
+		"cover": [], "mist": Color(0.12, 0.09, 0.1, 0.35), "air": [Color(0.8, 0.72, 0.66, 0.5), 0.045, 0.3, 0]},
 	"gaol": {"tone": Vector3(0.74, 0.8, 0.86), "dirt": 0.6, "deep": 0, "edge": ["hall_wall_gated", "hall_wall", "hall_wall_cracked", "hall_wall_gated"], "low": ["hall_barrier", "hall_barrier_column"],
-		"beyond": [], "near": [], "fill": 0.0, "small": ["bone_A", "bone_C", "bone_C"], "lamp": ["candle_triple", 1.3, 0.9]},
+		"beyond": [], "near": [], "fill": 0.0, "small": ["bone_A", "bone_C", "bone_C"], "lamp": ["candle_triple", 1.3, 0.9],
+		"tint": Color(0.82, 0.88, 0.94), "swap": {"candle_triple": ["goth_brazier", 0.85], "hall_box_stacked": ["goth_cage", 1.25]}, "tile": Vector4(1.25, 1.25, 0.0, 0.0), "moss": Color(0.55, 0.8, 0.6, 0.5), "pools": 1.0,
+		"cover": [], "mist": Color(0.06, 0.085, 0.1, 0.35), "air": []},
 	"crypt": {"tone": Vector3(0.62, 0.92, 0.98), "dirt": 0.72, "deep": 1, "edge": ["", "", "", "hall_barrier"], "low": ["", "", "hall_barrier"],
-		"beyond": ["pillar", "grave_B", "coffin"], "near": ["coffin"], "fill": 0.05, "small": ["bone_A", "bone_C"], "lamp": ["shrine_candles", 0.8, 1.2]},
+		"beyond": ["pillar", "grave_B", "coffin"], "near": ["coffin"], "fill": 0.05, "small": ["bone_A", "bone_C"], "lamp": ["shrine_candles", 0.8, 1.2],
+		"tint": Color(0.72, 0.98, 1.0), "tile": Vector4(1.6, 1.1, 0.5, 0.0), "moss": Color(0.4, 0.95, 0.7, 0.75), "pools": 1.5,
+		"cover": [Color(0.2, 0.42, 0.36), Color(0.42, 0.56, 0.4), 1.5, 0.35, true], "mist": Color(0.045, 0.13, 0.14, 0.6), "air": [Color(0.4, 1.0, 0.85, 0.5), 0.045, -0.12, 0]},
 	"wood": {"tone": Vector3(0.86, 0.9, 0.76), "dirt": 0.36, "deep": 0, "edge": [""], "low": [""],
 		"beyond": ["tree_dead_large", "tree_dead_large_decorated", "tree_dead_medium", "tree_dead_large"], "near": ["tree_dead_small", "gravemarker_B"], "fill": 0.62,
-		"small": ["bone_A", "path_C", "bone_B"], "lamp": ["post_lantern", 0.8, 2.3]},
+		"small": ["bone_A", "path_C", "bone_B"], "lamp": ["post_lantern", 0.8, 2.3],
+		"tint": Color(0.9, 0.92, 0.84), "big": ["goth_gallows", 0.05], "moss": Color(0.5, 0.9, 0.36, 0.95), "pools": 0.6,
+		"cover": [Color(0.2, 0.34, 0.2), Color(0.42, 0.46, 0.24), 1.35, 1.1, true], "mist": Color(0.08, 0.11, 0.1, 0.75), "air": [Color(0.42, 0.33, 0.2, 0.9), 0.11, 0.55, 1]},
 	"orchard": {"tone": Vector3(1.0, 0.86, 0.68), "dirt": 0.34, "deep": 0, "edge": ["fence_broken", "", ""], "low": ["", "", "fence_broken"],
 		"beyond": ["tree_pine_orange_large", "tree_pine_yellow_large", "tree_pine_yellow_medium"], "near": ["pumpkin_orange", "tree_dead_small"], "fill": 0.55,
-		"small": ["path_A", "path_B", "bone_A"], "lamp": ["post_lantern", 0.8, 2.3]},
+		"small": ["path_A", "path_B", "bone_A"], "lamp": ["post_lantern", 0.8, 2.3],
+		"tint": Color(1.05, 0.95, 0.84), "moss": Color(1.25, 0.72, 0.3, 0.85), "pools": 0.7,
+		"cover": [Color(0.66, 0.42, 0.18), Color(0.8, 0.62, 0.28), 0.8, 1.1, true], "mist": Color(0.13, 0.095, 0.075, 0.45), "air": [Color(0.85, 0.42, 0.14, 0.95), 0.13, 0.7, 1]},
 	"causeway": {"tone": Vector3(0.86, 0.86, 0.94), "dirt": 0.82, "deep": 2, "edge": ["hall_barrier", "hall_barrier_column", "hall_barrier", ""], "low": ["hall_barrier", "hall_barrier_column", ""],
-		"beyond": [], "near": [], "fill": 0.0, "small": ["bone_A", "path_B"], "lamp": ["lantern_standing", 1.1, 0.7]},
+		"beyond": [], "near": [], "fill": 0.0, "small": ["bone_A", "path_B"], "lamp": ["lantern_standing", 1.1, 0.7],
+		"tint": Color(0.92, 0.92, 1.0), "tile": Vector4(2.1, 1.0, 0.5, 0.0), "moss": Color(0.6, 0.75, 0.6, 0.35), "pools": 0.8,
+		"cover": [], "mist": Color(0.1, 0.11, 0.15, 0.85), "air": [Color(0.8, 0.85, 1.0, 0.45), 0.04, 0.5, 0]},
 	"ossuary": {"tone": Vector3(1.08, 0.98, 0.84), "dirt": 0.4, "deep": 0, "edge": ["hall_rubble_large"], "low": ["hall_rubble_large"], "size": 0.42, "out": 0.5,
-		"beyond": ["ribcage", "bone_C"], "near": ["ribcage", "bone_B"], "fill": 0.2, "small": ["bone_A", "bone_B", "bone_C", "bone_C"], "lamp": ["skull_candle", 1.0, 1.1]},
+		"beyond": ["ribcage", "bone_C"], "near": ["ribcage", "bone_B"], "fill": 0.2, "small": ["bone_A", "bone_B", "bone_C", "bone_C"], "lamp": ["skull_candle", 1.0, 1.1],
+		"tint": Color(1.12, 1.0, 0.86), "swap": {"skull": ["goth_skulls", 1.0]}, "big": ["goth_ribs_big", 0.14], "moss": Color(1.1, 1.0, 0.78, 0.6), "pools": 0.0,
+		"cover": [], "mist": Color(0.13, 0.11, 0.075, 0.4), "air": [Color(0.8, 0.7, 0.5, 0.45), 0.045, 0.15, 0]},
 	"forge": {"tone": Vector3(1.02, 0.78, 0.7), "dirt": 0.7, "deep": 3, "edge": ["hall_barrier_column", "", "", "hall_barrier"], "low": ["", "", "hall_barrier"],
-		"beyond": [], "near": [], "fill": 0.0, "small": ["bone_A", "bone_C"], "lamp": ["candle_triple", 1.3, 0.9]},
+		"beyond": [], "near": [], "fill": 0.0, "small": ["bone_A", "bone_C"], "lamp": ["candle_triple", 1.3, 0.9],
+		"tint": Color(0.86, 0.66, 0.62), "swap": {"candle_triple": ["goth_brazier", 0.85], "hall_barrel_small_stack": ["goth_anvil", 1.15]}, "tile": Vector4(2.2, 2.2, 0.5, 0.0), "moss": Color(0.5, 0.4, 0.4, 0.5), "pools": 0.0, "ember": Vector3(1.5, 0.34, 0.04),
+		"cover": [], "mist": Color(0.13, 0.045, 0.02, 0.4), "air": [Color(1.0, 0.42, 0.1, 0.9), 0.05, -0.9, 0]},
 	"observatory": {"tone": Vector3(0.82, 0.82, 1.14), "dirt": 0.86, "deep": 4, "edge": ["hall_wall_broken", "hall_wall_archedwindow_open", "", "", ""], "low": ["", "", "hall_barrier"],
-		"beyond": [], "near": [], "fill": 0.0, "small": ["candle_triple", "path_A"], "lamp": ["shrine_candles", 0.8, 1.2]},
+		"beyond": [], "near": [], "fill": 0.0, "small": ["candle_triple", "path_A"], "lamp": ["shrine_candles", 0.8, 1.2],
+		"tint": Color(0.86, 0.86, 1.14), "swap": {"shrine": ["goth_sphere", 1.0]}, "tile": Vector4(1.6, 1.6, 0.0, 0.42), "moss": Color(0.7, 0.7, 1.2, 0.3), "pools": 0.7,
+		"cover": [], "mist": Color(0.07, 0.06, 0.17, 0.45), "air": [Color(0.7, 0.78, 1.0, 0.8), 0.04, -0.1, 0]},
 	"pit": {"tone": Vector3(1.06, 0.92, 0.8), "dirt": 0.45, "deep": 0, "edge": ["hall_rubble_large"], "low": ["hall_rubble_large"], "size": 0.42, "out": 0.5,
-		"beyond": ["ribcage", "post_skull"], "near": ["ribcage"], "fill": 0.3, "small": ["bone_A", "bone_C", "bone_B"], "lamp": ["post_lantern", 0.8, 2.3]},
+		"beyond": ["ribcage", "post_skull"], "near": ["ribcage"], "fill": 0.3, "small": ["bone_A", "bone_C", "bone_B"], "lamp": ["post_lantern", 0.8, 2.3],
+		"tint": Color(1.08, 0.96, 0.84), "big": ["goth_ribs_big", 0.16], "moss": Color(1.0, 0.85, 0.62, 0.5), "pools": 0.0,
+		"cover": [Color(0.46, 0.36, 0.24), Color(0.66, 0.54, 0.36), 0.7, 0.4, true], "mist": Color(0.13, 0.095, 0.065, 0.4), "air": [Color(0.8, 0.65, 0.45, 0.45), 0.045, 0.2, 0]},
 	"night": {"tone": Vector3(0.7, 0.74, 1.1), "dirt": 0.8, "deep": 4, "edge": ["hall_barrier_column", "hall_barrier", ""], "low": ["hall_barrier_column", ""],
-		"beyond": [], "near": [], "fill": 0.0, "small": ["bone_A"], "lamp": ["shrine_candles", 0.8, 1.2]},
+		"beyond": [], "near": [], "fill": 0.0, "small": ["bone_A"], "lamp": ["shrine_candles", 0.8, 1.2],
+		"tint": Color(0.8, 0.84, 1.14), "tile": Vector4(1.9, 1.9, 0.5, 0.2), "moss": Color(0.6, 0.65, 1.1, 0.35), "pools": 1.1,
+		"cover": [], "mist": Color(0.05, 0.06, 0.16, 0.6), "air": [Color(0.75, 0.82, 1.0, 0.7), 0.04, 0.25, 0]},
 	"throne": {"tone": Vector3(0.86, 0.76, 0.98), "dirt": 0.85, "deep": 0, "edge": ["hall_wall_pillar", "hall_wall_archedwindow_open", "hall_wall_archedwindow_open"], "low": ["hall_barrier_column"],
-		"beyond": [], "near": [], "fill": 0.0, "small": ["bone_A"], "lamp": ["shrine_candles", 0.8, 1.2]},
+		"beyond": [], "near": [], "fill": 0.0, "small": ["bone_A"], "lamp": ["shrine_candles", 0.8, 1.2],
+		"tint": Color(0.94, 0.84, 1.0), "tile": Vector4(1.7, 1.7, 0.0, 0.5), "moss": Color(0.9, 0.7, 0.9, 0.25), "pools": 0.8,
+		"cover": [], "mist": Color(0.1, 0.06, 0.12, 0.4), "air": [Color(1.0, 0.78, 0.4, 0.6), 0.04, -0.15, 0]},
 }
 const CHUNK := 12.0 # metres
 const ELITE := Color(0.8, 0.45, 1.0)
@@ -120,7 +161,8 @@ var see_through: Array = [] # materials that open where they would hide the hero
 var lanterns: Array = []
 var shade: Texture2D
 var wild := Wild.new() # grass and mist
-var fine := false      # this map has the new look, and the setting allows it
+var fine := false      # the setting allows the new look
+var dress: Dictionary = STYLE.graveyard # of the map that is shown
 var looks := 2         # copy of the setting, see main.gd
 var tongues: Batch
 var puffs: Batch
@@ -222,7 +264,7 @@ func _ready() -> void:
 	add_child(wild)
 	var fog := _shader("mist", true)
 	fog.set_shader_parameter("noise", noise)
-	wild.setup(_shader("grass", true), fog)
+	wild.setup(_shader("grass", true), fog, _shader("air"))
 	for id in Models.PROPS + Models.GOTHIC:
 		var paint := _shader("solid", true)
 		see_through.append(paint)
@@ -362,9 +404,10 @@ func _calm() -> bool:
 
 ## Puts one thing where only the chunks around the camera are looked through when drawing.
 func _put(id: String, p: Vector3, yaw: float, size: Vector3) -> void:
-	if fine and FINE.has(id):
-		size *= FINE[id][1]
-		id = FINE[id][0]
+	if fine and (dress.get("swap", {}).has(id) or FINE.has(id)):
+		var better: Array = dress.get("swap", {}).get(id, FINE.get(id))
+		size *= better[1]
+		id = better[0]
 	var key := Vector2i(floori(p.x / CHUNK), floori(p.z / CHUNK))
 	if not props.has(key):
 		props[key] = []
@@ -376,8 +419,9 @@ func _lay_out() -> void:
 	lanterns.clear()
 	var land = sim.land
 	var style: Dictionary = STYLE[sim.map_id]
-	fine = looks > 0 and style.get("fine", false)
-	wild.start(looks if fine else 0, land, style.dirt)
+	dress = style
+	fine = looks > 0
+	wild.start(looks, land, style)
 	var dice := RandomNumberGenerator.new()
 	dice.seed = sim.seed_n
 	var cell: float = land.CELL / U
@@ -411,8 +455,8 @@ func _lay_out() -> void:
 						behind = behind or (dy < 0 and absi(dx) < 2)
 			if close:
 				var pool: Array = style.near if behind else style.beyond
-				if fine and not behind and dice.randf() < 0.09 and not _floor_beside(land, x, y):
-					_put("goth_ruin", here, dice.randf_range(-0.25, 0.25), Vector3.ONE * dice.randf_range(0.7, 0.85))
+				if fine and style.has("big") and not behind and dice.randf() < style.big[1] and not _floor_beside(land, x, y):
+					_put(style.big[0], here, dice.randf_range(-0.25, 0.25), Vector3.ONE * dice.randf_range(0.7, 0.85))
 					continue
 				_put(pool[dice.randi() % pool.size()], here + Vector3(dice.randf_range(-0.35, 0.35), -0.6 if style.deep == 1 else 0.0, dice.randf_range(-0.35, 0.35)), dice.randf_range(-0.6, 0.6), Vector3.ONE * dice.randf_range(0.7, 0.95))
 	for s in land.solids:
@@ -434,10 +478,19 @@ func _lay_out() -> void:
 	paint.set_shader_parameter("plan_at", land.base / U)
 	paint.set_shader_parameter("plan_size", Vector2(land.w, land.h) * cell)
 	paint.set_shader_parameter("planned", 1.0)
-	paint.set_shader_parameter("rich", looks if fine else 0)
+	_pave(style)
 	paint.set_shader_parameter("deep", style.deep)
 	paint.set_shader_parameter("tone", style.tone)
 	paint.set_shader_parameter("dirt_from", style.dirt)
+
+## The floor of the new look.
+func _pave(style: Dictionary) -> void:
+	var paint: ShaderMaterial = ground.material_override
+	paint.set_shader_parameter("rich", looks)
+	paint.set_shader_parameter("tile", style.get("tile", Vector4.ZERO))
+	paint.set_shader_parameter("moss", Vector4(style.moss.r, style.moss.g, style.moss.b, style.moss.a))
+	paint.set_shader_parameter("pools", style.pools)
+	paint.set_shader_parameter("ember", style.get("ember", Vector3.ZERO))
 
 func _floor_beside(land, x: int, y: int) -> bool:
 	for dx in [-1, 1]:
@@ -448,8 +501,9 @@ func _floor_beside(land, x: int, y: int) -> bool:
 ## The corner of the graveyard behind the title.
 func _lay_out_title() -> void:
 	fine = looks > 0
-	wild.start(looks, null, 0.55)
-	ground.material_override.set_shader_parameter("rich", looks)
+	dress = STYLE.graveyard
+	wild.start(looks, null, dress)
+	_pave(dress)
 	props.clear()
 	lanterns.clear()
 	for p in [["gravestone", -1.9, -1.8, 0.3, 0.9], ["gravemarker_A", 2.2, -1.0, -0.4, 1.0], ["shrine_candles", 1.7, 0.5, -0.5, 0.9], ["tree_dead_large", -3.9, -4.6, 0.4, 1.2],
@@ -1023,9 +1077,9 @@ func _ice(p: Vector3, way: Vector3, long: float, thick: float, c: Color) -> void
 func _tongue(p: Vector3, way: Vector3, long: float, thick: float, c: Color, seed: float, heat := 0.25, age := 0.0) -> void:
 	tongues.add(Basis(Quaternion(Vector3.UP, way.normalized())) * Basis.from_scale(Vector3(thick, long, thick)), p, Color(c, 1.0), Color(age, seed, 0.0, heat))
 
-## Fireflies over the graves.
+## Fireflies, where nothing else drifts in the air.
 func _step_night(dt: float) -> void:
-	if randf() < dt * 5.0:
+	if not wild.airy and randf() < dt * 5.0:
 		mote(focus + Vector3(randf_range(-15, 15), randf_range(0.3, 1.6), randf_range(-11, 7)), Vector3(randf_range(-0.4, 0.4), randf_range(0.05, 0.3), randf_range(-0.3, 0.3)), randf_range(2.0, 3.5), 0.07, Color(0.75, 0.95, 0.5, 0.8), LIGHT, 1.0)
 
 ## A blade trail. ang is where the blade is now, sweep how much of the ring glows, side which way it turned.
@@ -1057,10 +1111,11 @@ func _seen(p: Vector2) -> bool:
 
 func _draw_all() -> void:
 	_aim_camera()
+	var tint: Color = dress.get("tint", Color.WHITE) if fine else Color.WHITE
 	for x in range(floori((focus.x - 30.0) / CHUNK), floori((focus.x + 30.0) / CHUNK) + 1):
 		for y in range(floori((focus.z - 32.0) / CHUNK), floori((focus.z + 16.0) / CHUNK) + 1):
 			for p in props.get(Vector2i(x, y), []):
-				prop_batches[p[0]].add(p[2], p[1], Color.WHITE, Color(0, 0, 0, 0))
+				prop_batches[p[0]].add(p[2], p[1], tint, Color(0, 0, 0, 0))
 	if sim:
 		_draw_floor()
 		_draw_crowd()
@@ -1071,6 +1126,7 @@ func _draw_all() -> void:
 	_draw_forms()
 	_light()
 	wild.step(focus, hero_node.position, 0.3 if _calm() else 1.0, sim == null or clock < 0.1 or wild.pieces.is_empty())
+	wild.breathe(focus, right, up, not _calm())
 	for b in crowd + [tongues, puffs, crystals, cuts, marks_below, glows, arcs, domes, solids, stones, blades, axes] + prop_batches.values():
 		b.flush()
 

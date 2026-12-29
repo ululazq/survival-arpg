@@ -91,14 +91,14 @@ func _winding(plan: Dictionary) -> Vector2:
 	var p := Vector2.ZERO
 	var turn := _side()
 	for i in plan.get("parts", 7):
-		var q := p + Vector2.from_angle(turn * dice.randf_range(0.35, 1.15)) * dice.randf_range(12.0, 16.0)
-		var wide: float = plan.get("wide", 3.0) * dice.randf_range(0.85, 1.15)
+		var q := p + Vector2.from_angle(turn * dice.randf_range(0.35, 1.15)) * dice.randf_range(14.0, 19.0)
+		var wide: float = plan.get("wide", 3.9) * dice.randf_range(0.85, 1.15)
 		_line(p, q, wide)
 		_disc(q, wide + dice.randf_range(0.8, 2.4))
 		if i % 2 == 1:
-			var out := q + (q - p).normalized().rotated(turn * dice.randf_range(0.9, 1.3)) * dice.randf_range(9.0, 11.0)
-			_line(q, out, 2.0)
-			_disc(out, 3.6)
+			var out := q + (q - p).normalized().rotated(turn * dice.randf_range(0.9, 1.3)) * dice.randf_range(11.0, 14.0)
+			_line(q, out, 2.4)
+			_disc(out, 4.4)
 			ends.append(out)
 		p = q
 		turn = -turn
@@ -112,18 +112,18 @@ func _cave(plan: Dictionary) -> Vector2:
 	var way := 0.0
 	for i in plan.get("parts", 8):
 		way = clampf(way + dice.randf_range(-1.2, 1.2), -1.25, 1.25)
-		var q := p + Vector2.from_angle(way) * dice.randf_range(11.0, 14.0)
-		_line(p, q, 1.9)
+		var q := p + Vector2.from_angle(way) * dice.randf_range(14.0, 17.5)
+		_line(p, q, 2.4)
 		for k in 3:
-			_disc(q + Vector2.from_angle(dice.randf() * TAU) * dice.randf_range(1.0, 3.2), dice.randf_range(3.0, 4.6))
+			_disc(q + Vector2.from_angle(dice.randf() * TAU) * dice.randf_range(1.5, 4.2), dice.randf_range(3.7, 5.6))
 		if i % 2 == 0:
 			for x in 2:
 				cells.erase(Vector2i(q.round()) + Vector2i(x, 0))
 				cells.erase(Vector2i(q.round()) + Vector2i(x, 1))
 		elif i < plan.get("parts", 8) - 1:
-			var out := q + Vector2.from_angle(way + _side() * 1.5) * dice.randf_range(10.0, 12.0)
-			_line(q, out, 1.7)
-			_disc(out, 3.4)
+			var out := q + Vector2.from_angle(way + _side() * 1.5) * dice.randf_range(12.0, 15.0)
+			_line(q, out, 2.1)
+			_disc(out, 4.2)
 			ends.append(out)
 		p = q
 	goal = p + Vector2(BOSS_CELLS + 4.0, 0)
@@ -134,7 +134,7 @@ func _cave(plan: Dictionary) -> Vector2:
 func _halls(plan: Dictionary) -> Vector2:
 	var cols: int = plan.get("cols", 4)
 	var rows := 3
-	var pitch := Vector2(17, 15)
+	var pitch := Vector2(20, 18)
 	var y := dice.randi() % rows
 	var way: Array = [Vector2i(0, y)]
 	for x in cols:
@@ -149,7 +149,7 @@ func _halls(plan: Dictionary) -> Vector2:
 	for i in way.size():
 		_room(Vector2(way[i]) * pitch)
 		if i > 0:
-			_line(Vector2(way[i - 1]) * pitch, Vector2(way[i]) * pitch, 1.6)
+			_line(Vector2(way[i - 1]) * pitch, Vector2(way[i]) * pitch, 2.1)
 	for x in cols:
 		for r in rows:
 			var room := Vector2i(x, r)
@@ -159,7 +159,7 @@ func _halls(plan: Dictionary) -> Vector2:
 			var doors := [Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 0)].filter(func(d): return room + d in way)
 			if doors.is_empty():
 				continue
-			_line(Vector2(room) * pitch, Vector2(room + doors[dice.randi() % doors.size()]) * pitch, 1.4)
+			_line(Vector2(room) * pitch, Vector2(room + doors[dice.randi() % doors.size()]) * pitch, 1.8)
 			ends.append(Vector2(room) * pitch)
 	var last := Vector2(way[-1]) * pitch
 	goal = last + Vector2(pitch.x + 3.0, 0)
@@ -167,12 +167,12 @@ func _halls(plan: Dictionary) -> Vector2:
 	return Vector2(way[0]) * pitch
 
 func _room(c: Vector2) -> void:
-	var size := Vector2i(dice.randi_range(10, 13), dice.randi_range(8, 11))
+	var size := Vector2i(dice.randi_range(12, 16), dice.randi_range(10, 14))
 	_rect(Vector2i(c.round()) - size / 2, size)
 
 ## A wide field cut into lanes by blocks of buildings.
 func _streets(plan: Dictionary) -> Vector2:
-	var size := Vector2i(plan.get("long", 74), 32)
+	var size := Vector2i(plan.get("long", 94), 42)
 	_rect(Vector2i.ZERO, size)
 	for x in range(8, size.x - 6, 11):
 		for y in range(3, size.y - 4, 9):
@@ -180,11 +180,11 @@ func _streets(plan: Dictionary) -> Vector2:
 			if dice.randf() < 0.86:
 				_rect(at, Vector2i(dice.randi_range(4, 7), dice.randi_range(3, 5)), false)
 	# Bites out of the border, so the edge is never a straight line.
-	for i in 22:
+	for i in size.x / 3:
 		var x := dice.randi_range(6, size.x - 6)
 		var deep := dice.randi_range(1, 4)
 		_rect(Vector2i(x, 0 if i % 2 == 0 else size.y - deep), Vector2i(dice.randi_range(4, 9), deep), false)
-	for x in [0.3, 0.62]:
+	for x in [0.25, 0.5, 0.74]:
 		ends.append(Vector2(size.x * x, 2.0 if dice.randf() < 0.5 else size.y - 3.0))
 		_line(ends[-1], Vector2(size.x * x, size.y * 0.5), 1.4)
 	var start := Vector2(2, size.y * dice.randf_range(0.25, 0.75))
@@ -195,24 +195,23 @@ func _streets(plan: Dictionary) -> Vector2:
 ## A way that winds around the boss and ends at him in the middle.
 func _spiral(plan: Dictionary) -> Vector2:
 	var side := _side()
-	var turns: float = plan.get("turns", 1.15)
-	var n := 60
+	var turns: float = plan.get("turns", 1.3)
+	var n := 80
 	var a0 := dice.randf() * TAU
 	var last := Vector2.ZERO
 	var first := Vector2.ZERO
 	for i in n + 1:
 		var k := float(i) / n
-		var p := Vector2.from_angle(a0 + side * TAU * turns * k) * lerpf(32.0, 17.0, k)
+		var p := Vector2.from_angle(a0 + side * TAU * turns * k) * lerpf(43.0, 18.0, k)
 		if i == 0:
 			first = p
 		else:
-			_line(last, p, 2.7 + 0.8 * sin(k * 19.0))
-		if i in [16, 34, 47]:
+			_line(last, p, 3.4 + 0.9 * sin(k * 19.0))
+		if i in [14, 30, 45]:
 			var out := p * (1.0 + 10.0 / p.length())
-			if i < 20 or k < 0.6:
-				_line(p, out, 1.6)
-				_disc(out, 3.0)
-				ends.append(out)
+			_line(p, out, 1.8)
+			_disc(out, 3.4)
+			ends.append(out)
 		last = p
 	goal = Vector2.ZERO
 	_line(last, goal, 2.2)
@@ -224,14 +223,14 @@ func _isles(plan: Dictionary) -> Vector2:
 	var turn := _side()
 	_disc(p, 5.0)
 	for i in plan.get("parts", 7):
-		var q := p + Vector2.from_angle(turn * dice.randf_range(0.2, 1.1)) * dice.randf_range(14.0, 17.0)
-		_line(p, q, 1.25)
-		_disc(q, dice.randf_range(4.4, 6.2))
-		_disc(q + Vector2.from_angle(dice.randf() * TAU) * 3.0, 3.6)
+		var q := p + Vector2.from_angle(turn * dice.randf_range(0.2, 1.1)) * dice.randf_range(17.0, 21.0)
+		_line(p, q, 1.6)
+		_disc(q, dice.randf_range(5.6, 7.6))
+		_disc(q + Vector2.from_angle(dice.randf() * TAU) * 3.8, 4.4)
 		if i % 2 == 0:
-			var out := q + (q - p).normalized().rotated(turn * 1.35) * 14.0
-			_line(q, out, 1.2)
-			_disc(out, 4.2)
+			var out := q + (q - p).normalized().rotated(turn * 1.35) * 17.0
+			_line(q, out, 1.5)
+			_disc(out, 5.0)
 			ends.append(out)
 		p = q
 		turn = -turn
@@ -241,23 +240,23 @@ func _isles(plan: Dictionary) -> Vector2:
 
 ## Two roads leave the start and meet again before the boss.
 func _fork(plan: Dictionary) -> Vector2:
-	var wide: float = plan.get("wide", 2.7)
+	var wide: float = plan.get("wide", 3.4)
 	var split := Vector2(12, 0)
-	var meet := Vector2(68, dice.randf_range(-8.0, 8.0))
+	var meet := Vector2(88, dice.randf_range(-8.0, 8.0))
 	_line(Vector2.ZERO, split, wide)
 	_disc(split, 5.0)
 	_disc(meet, 5.4)
 	for side in [-1.0, 1.0]:
 		var p := split
-		for i in range(1, 5):
-			var k := i / 5.0
-			var q := split.lerp(meet, k) + Vector2(dice.randf_range(-2.0, 2.0), side * (sin(k * PI) * 17.0 + dice.randf_range(-2.5, 2.5)))
+		for i in range(1, 7):
+			var k := i / 7.0
+			var q := split.lerp(meet, k) + Vector2(dice.randf_range(-2.0, 2.0), side * (sin(k * PI) * 21.0 + dice.randf_range(-2.5, 2.5)))
 			_line(p, q, wide)
 			if i % 2 == 0:
 				_disc(q, wide + 2.0)
-				var out := q + Vector2(dice.randf_range(-3.0, 3.0), side * 10.0)
-				_line(q, out, 1.6)
-				_disc(out, 3.2)
+				var out := q + Vector2(dice.randf_range(-3.0, 3.0), side * 12.0)
+				_line(q, out, 1.9)
+				_disc(out, 4.0)
 				ends.append(out)
 			p = q
 		_line(p, meet, wide)

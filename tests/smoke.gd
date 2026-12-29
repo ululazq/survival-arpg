@@ -556,15 +556,19 @@ func _check_saves() -> void:
 	want.call("new game", "graveyard", 1)
 	want.call("new game", "abbey", 0)
 	m.beaten = {"graveyard": 5, "abbey": 5, "crypt": 5, "wood": 4}
-	want.call("before the king", "graveyard", 5)
+	want.call("before the king", "graveyard", 6)
 	want.call("before the king", "pit", 1)
 	want.call("before the king", "village", 1)
 	want.call("before the king", "night", 0)
 	want.call("before the king", "throne", 4)
 	m.beaten.wood = 5
 	m.beaten.throne = 5
-	want.call("after the king", "graveyard", 6)
-	want.call("after the king", "throne", 5)
+	want.call("a king of level 5", "throne", 5)
+	m.beaten = {"graveyard": 12, "abbey": 12, "crypt": 12, "wood": 10, "throne": 9}
+	want.call("twelve levels without the king", "graveyard", 12)
+	want.call("twelve levels without the king", "wood", 11)
+	m.beaten.throne = 10
+	want.call("after the king", "graveyard", 13)
 	m.beaten = {"graveyard": 20, "abbey": 20, "crypt": 20, "wood": 20, "throne": 20}
 	want.call("the end", "graveyard", 20)
 	want.call("the end", "throne", 20)
@@ -573,6 +577,48 @@ func _check_saves() -> void:
 	if m.weapon_of("monk") != "bow":
 		printerr("SCRIPT ERROR: a unique weapon should set the basic attack")
 	m.free()
+	_check_code()
+
+## A progress code gives back everything, survives a chat app, and says so when it is broken.
+func _check_code() -> void:
+	var want := func(what: String, ok: bool) -> void:
+		if not ok:
+			printerr("SCRIPT ERROR: progress code: ", what)
+	var luck := RandomNumberGenerator.new()
+	luck.seed = 4
+	var a = Main.new()
+	a.saving = false
+	a.beaten = {"graveyard": 12, "abbey": 3, "village": 2}
+	a.map_id = "abbey"
+	a.hero = "witch"
+	a.xp = 48000
+	a.owned = ["glass", "bonecrown", "longbow"]
+	a.ranks = {"glass": 3}
+	a.dust = 77
+	a.next_item = 121
+	for i in Loot.BAG:
+		a.bag["#%d" % (i + 1)] = Loot.roll(luck, 1 + i % 20, 0.0)
+	a.gear = {"weapon": "longbow", "helmet": "glass"}
+	a.skill_xp = {"cleave": 5000}
+	a._complete()
+	var text: String = Main.Code.write(a.progress())
+	print("CODE with a full bag has %d letters" % text.length())
+	var broken := ""
+	for i in range(0, text.length(), 76):
+		broken += text.substr(i, 76) + "\n"
+	for form in [text, "my save: " + text + "\nsee you", broken]:
+		var got: Array = Main.Code.read(form)
+		want.call("is found in a message", got[1] == "")
+		var b = Main.new()
+		b.saving = false
+		if got[1] == "":
+			b.load_progress(got[0])
+			want.call("gives back the same progress", b.progress() == a.progress())
+		b.free()
+	for bad in ["", "hello", text.left(text.length() - 9), text.replace("TOLL1", "TOLL9"), text.left(40) + ("A" if text[40] != "A" else "B") + text.substr(41), Main.Code.write({"xp": 5}), Main.Code.write({})]:
+		var got: Array = Main.Code.read(bad)
+		want.call("a broken one is refused: " + bad.left(20), got[0].is_empty() and got[1] != "")
+	a.free()
 
 ## Every skill, support, passive and item takes part in a short fight, horde and boss.
 func _use_everything() -> void:

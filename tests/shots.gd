@@ -162,6 +162,25 @@ func _run() -> void:
 	await press("Off")
 	check("less motion turns on", main.calm)
 	await _snap("2-settings")
+	main.xp = 3000
+	main.dust = 41
+	await press("Progress code")
+	await fits("progress code")
+	await press("Copy my code")
+	check("the code is copied", shows("Copied"))
+	var code: String = main.Code.write(main.progress())
+	main.hud.show_code("hello")
+	check("other text is refused", shows("holds no progress code"))
+	await fits("progress code, refused")
+	main.xp = 0
+	main.dust = 0
+	main.hud.show_code(code)
+	check("a code is looked at before it is loaded", shows("In this code") and main.dust == 0)
+	await fits("progress code, found")
+	await _snap("2-code")
+	await press("Replace my progress")
+	check("the code brings the progress back", main.dust == 41 and main.xp == 3000 and shows("Progress loaded"))
+	await press("Back")
 	await press("Quit game")
 	check("Quit game leaves the game", main.leaving)
 	await press("On")

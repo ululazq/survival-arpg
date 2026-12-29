@@ -7,6 +7,7 @@ const View = preload("res://scripts/view.gd")
 const Hud = preload("res://scripts/hud.gd")
 const Loot = preload("res://scripts/loot.gd")
 const Audio = preload("res://scripts/audio.gd")
+const Code = preload("res://scripts/code.gd")
 const SAVE := "user://save.cfg"
 const MAX_POINTS := 45
 
@@ -54,38 +55,21 @@ func _ready() -> void:
 		beaten = cfg.get_value("progress", "beaten", {})
 		if not cfg.has_section_key("progress", "beaten"):
 			beaten = beaten_from(cfg.get_value("progress", "unlocked", 1))
-		map_id = cfg.get_value("progress", "map", map_id)
-		if not Data.MAPS.has(map_id) or open_level(map_id) == 0:
-			map_id = "graveyard"
-		hero = cfg.get_value("progress", "hero", hero)
-		if not Data.HEROES.has(hero):
-			hero = "monk"
-		xp = cfg.get_value("progress", "xp", 0)
-		builds = cfg.get_value("progress", "builds", {})
-		owned = cfg.get_value("items", "owned", []).filter(func(id): return Data.UNIQUES.has(id))
-		ranks = cfg.get_value("items", "ranks", {})
-		extras = cfg.get_value("items", "extras", {})
-		dust = cfg.get_value("items", "dust", 0)
-		next_item = cfg.get_value("items", "next", 1)
-		var saved: Dictionary = cfg.get_value("items", "bag", {})
-		for id in saved:
-			if Loot.sound(saved[id]):
-				bag[id] = saved[id]
-		var breaks: Array = cfg.get_value("items", "auto_break", [])
-		if breaks.size() == auto_break.size():
-			auto_break = breaks
-		skill_xp = cfg.get_value("progress", "skill_xp", {})
-		gear = _checked_gear(cfg.get_value("items", "gear", cfg.get_value("items", "equipped", [])))
+		var saved := {"beaten": beaten}
+		for part in PLACES:
+			for key in PLACES[part]:
+				if cfg.has_section_key(part, key):
+					saved[key] = cfg.get_value(part, key)
+		if not saved.has("gear"):
+			saved.gear = cfg.get_value("items", "equipped", [])
+		_take(saved)
 		audio.sound_level = cfg.get_value("settings", "sound", 0.8)
 		audio.music_level = cfg.get_value("settings", "music", 0.6)
 		calm = cfg.get_value("settings", "calm", false)
 		hold_main = cfg.get_value("settings", "hold_main", false)
 		looks = clampi(cfg.get_value("settings", "looks", looks), 0, 2)
 	dice.randomize()
-	for id in owned:
-		_adorn(id)
-	for id in Data.HEROES:
-		builds[id] = _checked(id, builds.get(id, {}))
+	_complete()
 	view = View.new()
 	view.main = self
 	add_child(view)
@@ -95,6 +79,60 @@ func _ready() -> void:
 	hud.main = self
 	layer.add_child(hud)
 	hud.show_title()
+
+## Where the save file keeps each part of the progress. A progress code holds the same parts.
+const PLACES := {"progress": ["beaten", "map", "hero", "xp", "builds", "skill_xp"], "items": ["owned", "ranks", "gear", "bag", "extras", "dust", "next", "auto_break"]}
+
+## Everything the player has reached, without the settings of this phone.
+func progress() -> Dictionary:
+	return {"beaten": beaten, "map": map_id, "hero": hero, "xp": xp, "builds": builds, "skill_xp": skill_xp,
+		"owned": owned, "ranks": ranks, "gear": gear, "bag": bag, "extras": extras, "dust": dust, "next": next_item, "auto_break": auto_break}
+
+## Takes over saved progress. What this version does not know is left out.
+func _take(p: Dictionary) -> void:
+	beaten = {}
+	for id in p.get("beaten", {}):
+		if Data.MAPS.has(id) and p.beaten[id] is int:
+			beaten[id] = clampi(p.beaten[id], 0, Data.MAX_LEVEL)
+	map_id = p.get("map", "graveyard")
+	if not Data.MAPS.has(map_id) or open_level(map_id) == 0:
+		map_id = "graveyard"
+	hero = p.get("hero", "monk")
+	if not Data.HEROES.has(hero):
+		hero = "monk"
+	xp = maxi(0, p.get("xp", 0))
+	builds = p.get("builds", {}).duplicate(true)
+	skill_xp = p.get("skill_xp", {}).duplicate()
+	owned = p.get("owned", []).filter(func(id): return Data.UNIQUES.has(id))
+	ranks = p.get("ranks", {}).duplicate()
+	extras = p.get("extras", {}).duplicate(true)
+	dust = maxi(0, p.get("dust", 0))
+	next_item = p.get("next", 1)
+	bag = {}
+	var saved: Dictionary = p.get("bag", {})
+	for id in saved:
+		if Loot.sound(saved[id]):
+			bag[id] = saved[id].duplicate(true)
+	var breaks: Array = p.get("auto_break", [])
+	if breaks.size() == auto_break.size():
+		auto_break = breaks.duplicate()
+	gear = _checked_gear(p.get("gear", {}))
+
+## Gives unique items their modifiers and repairs the build of every hero.
+func _complete() -> void:
+	for id in owned:
+		_adorn(id)
+	for id in Data.HEROES:
+		builds[id] = _checked(id, builds.get(id, {}))
+
+## Replaces all progress with that of a code, see Code.read.
+func load_progress(p: Dictionary) -> void:
+	_take(p)
+	_complete()
+	dropped = []
+	found = []
+	raised = []
+	save()
 
 ## Saves from before v0.8 kept the highest open level: first one number, later one per map.
 static func beaten_from(unlocked) -> Dictionary:
@@ -124,8 +162,7 @@ func open_level(id: String) -> int:
 	if id == "throne":
 		# The king waits on a level only after all four bosses fell on it.
 		return maxi(done, needs.min())
-	# Each difficulty opens when the king falls on the last level of the one before.
-	return clampi(done + 1, 1, maxi(done, mini(Data.MAX_LEVEL, 5 * (1 + int(beaten.get("throne", 0)) / 5))))
+	return clampi(done + 1, 1, maxi(done, Data.MAX_LEVEL if beaten.get("throne", 0) >= Data.KING_LEVEL else Data.FREE_LEVEL))
 
 ## The unique items the hero wears.
 func worn() -> Array:
@@ -463,20 +500,10 @@ func save() -> void:
 	if not saving:
 		return
 	var cfg := ConfigFile.new()
-	cfg.set_value("progress", "beaten", beaten)
-	cfg.set_value("progress", "map", map_id)
-	cfg.set_value("progress", "hero", hero)
-	cfg.set_value("progress", "xp", xp)
-	cfg.set_value("progress", "builds", builds)
-	cfg.set_value("items", "owned", owned)
-	cfg.set_value("items", "ranks", ranks)
-	cfg.set_value("items", "gear", gear)
-	cfg.set_value("items", "bag", bag)
-	cfg.set_value("items", "extras", extras)
-	cfg.set_value("items", "dust", dust)
-	cfg.set_value("items", "next", next_item)
-	cfg.set_value("items", "auto_break", auto_break)
-	cfg.set_value("progress", "skill_xp", skill_xp)
+	var all := progress()
+	for part in PLACES:
+		for key in PLACES[part]:
+			cfg.set_value(part, key, all[key])
 	cfg.set_value("settings", "sound", audio.sound_level)
 	cfg.set_value("settings", "music", audio.music_level)
 	cfg.set_value("settings", "calm", calm)
@@ -549,6 +576,7 @@ func state_changed() -> void:
 		var fresh := []
 		for id in Data.MAPS:
 			before[id] = open_level(id)
+		var kings: int = beaten.get("throne", 0)
 		beaten[sim.map_id] = maxi(beaten.get(sim.map_id, 0), sim.level_map)
 		for id in Data.MAPS:
 			if before[id] == 0 and open_level(id) > 0:
@@ -557,8 +585,8 @@ func state_changed() -> void:
 				opened = "The king waits, level %d" % open_level(id)
 		if not fresh.is_empty():
 			opened = " and ".join(fresh) + (" is open" if fresh.size() == 1 else " are open")
-		if sim.map_id == "throne" and sim.level_map % 5 == 0 and open_level("graveyard") > before.graveyard:
-			opened = "%s is open" % Data.TIERS[Data.tier(sim.level_map + 1)].name
+		if sim.map_id == "throne" and sim.level_map >= Data.KING_LEVEL and kings < Data.KING_LEVEL:
+			opened = "Levels above %d are open everywhere" % Data.FREE_LEVEL
 	# What was slain is kept even when the hero falls later. The throne always gives twice.
 	for what in sim.trophies + (["boss"] if won and sim.map_id == "throne" else []):
 		if randf() < {"mini": 0.35, "elite": 0.7, "boss": {"pit": 0.4, "night": 0.3}.get(sim.map_id, 1.0)}[what]:

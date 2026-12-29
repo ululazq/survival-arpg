@@ -1,13 +1,18 @@
 extends Node3D
-## Grass and mist of a map. Grass grows piece by piece around the camera, so a run starts without a wait.
+## What grows, drifts and lies in the air of a map. Grass grows piece by piece around the camera, so a run starts without a wait.
 
 const Models = preload("res://scripts/models.gd")
 const U := 32.0
 const PIECE := 4 # cells along one side of a piece
 const PER_CELL := 17
+const BITS := 54 # sparks, leaves or dust around the camera
 
 var blades: ShaderMaterial
 var haze: ShaderMaterial
+var breeze: ShaderMaterial
+var air := MultiMeshInstance3D.new()
+var cover: Array = [] # see STYLE in view.gd, empty where nothing grows
+var airy := false
 var mist := MeshInstance3D.new()
 var tuft: ArrayMesh
 var pieces := {} # place -> MultiMeshInstance3D, or null where nothing grows
@@ -17,7 +22,8 @@ var cell := 2.5
 var dirt_from := 0.55
 var level := 0
 
-func setup(paint: ShaderMaterial, fog: ShaderMaterial) -> void:
+func setup(paint: ShaderMaterial, fog: ShaderMaterial, bits: ShaderMaterial) -> void:
+	breeze = bits
 	blades = paint
 	haze = fog
 	tuft = _tuft()
@@ -33,10 +39,27 @@ func setup(paint: ShaderMaterial, fog: ShaderMaterial) -> void:
 	mist.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	haze.render_priority = -7
 	add_child(mist)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = QuadMesh.new()
+	mm.instance_count = BITS
+	# The shader moves them, so they must never be left out as out of sight.
+	mm.custom_aabb = AABB(Vector3(-9999, -99, -9999), Vector3(19998, 198, 19998))
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 7
+	for i in BITS:
+		mm.set_instance_transform(i, Transform3D.IDENTITY)
+		mm.set_instance_custom_data(i, Color(dice.randf(), dice.randf(), dice.randf(), dice.randf()))
+	air.multimesh = mm
+	air.material_override = breeze
+	air.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	breeze.render_priority = 4
+	add_child(air)
 	visible = false
 
 ## how is 0 for none, 1 for half of the grass, 2 for all of it.
-func start(how: int, plan, from: float) -> void:
+func start(how: int, plan, look: Dictionary) -> void:
 	for key in pieces:
 		if pieces[key]:
 			remove_child(pieces[key])
@@ -44,8 +67,25 @@ func start(how: int, plan, from: float) -> void:
 	pieces.clear()
 	level = how
 	land = plan
-	dirt_from = from
+	dirt_from = look.dirt
 	visible = how > 0
+	cover = look.cover
+	haze.set_shader_parameter("tint", Vector3(look.mist.r, look.mist.g, look.mist.b))
+	haze.set_shader_parameter("dense", look.mist.a)
+	airy = not look.air.is_empty()
+	if airy:
+		breeze.set_shader_parameter("tint", look.air[0])
+		breeze.set_shader_parameter("size", look.air[1])
+		breeze.set_shader_parameter("fall", look.air[2])
+		breeze.set_shader_parameter("leaf", float(look.air[3]))
+
+## Moves the air with the camera.
+func breathe(focus: Vector3, right: Vector3, up: Vector3, moving: bool) -> void:
+	air.visible = airy and moving
+	if visible and air.visible:
+		breeze.set_shader_parameter("focus", focus)
+		breeze.set_shader_parameter("right", right)
+		breeze.set_shader_parameter("up", up)
 
 func step(focus: Vector3, hero: Vector3, wind: float, all := false) -> void:
 	if not visible:
@@ -53,6 +93,8 @@ func step(focus: Vector3, hero: Vector3, wind: float, all := false) -> void:
 	mist.position = Vector3(snappedf(focus.x, 2.0), 0.5, snappedf(focus.z - 4.0, 2.0))
 	for m in [blades, haze]:
 		m.set_shader_parameter("hero_at", Vector4(hero.x, 0.0, hero.z, wind))
+	if cover.is_empty():
+		return
 	var base: Vector2 = land.base / U if land else Vector2.ZERO
 	var size := cell * PIECE
 	var from := Vector2i(((Vector2(focus.x - 23.0, focus.z - 21.0) - base) / size).floor())
@@ -85,9 +127,9 @@ func _grow(key: Vector2i, base: Vector2) -> MultiMeshInstance3D:
 			var inside := true
 			if land:
 				inside = _open(x, y)
-				if not inside and not _by_the_floor(x, y):
+				if not inside and not (cover[4] and _by_the_floor(x, y)):
 					continue
-			for i in (PER_CELL if level > 1 else PER_CELL / 2):
+			for i in roundi(PER_CELL * cover[3] * (1.0 if level > 1 else 0.5)):
 				var p := base + (Vector2(x, y) + Vector2(dice.randf(), dice.randf())) * cell
 				var earth := _speck(p, 61.0) + (_speck(p, 9.0) - 0.5) * 0.22 - dirt_from
 				# On the floor it only grows on bare earth and stays low, so feet and marks can be seen.
@@ -95,11 +137,11 @@ func _grow(key: Vector2i, base: Vector2) -> MultiMeshInstance3D:
 					continue
 				if land and inside and p.distance_to(land.goal / U) < 14.0:
 					continue
-				var tall := dice.randf_range(0.24, 0.44) if inside else dice.randf_range(0.4, 0.75)
+				var tall: float = (dice.randf_range(0.24, 0.44) if inside else dice.randf_range(0.4, 0.75) * cover[2])
 				var wide := dice.randf_range(0.8, 1.3)
 				var turn := dice.randf() * TAU
 				var dry := dice.randf()
-				var c := Color(0.32, 0.47, 0.36).lerp(Color(0.72, 0.64, 0.42), dry * dry)
+				var c: Color = cover[0].lerp(cover[1], dry * dry)
 				if not inside:
 					c = c.darkened(0.3)
 				buf.append_array(PackedFloat32Array([cos(turn) * wide, 0, sin(turn) * wide, p.x, 0, tall, 0, 0, -sin(turn) * wide, 0, cos(turn) * wide, p.y, c.r, c.g, c.b, 1, dice.randf(), 0, 0, 0]))

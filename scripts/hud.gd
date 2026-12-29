@@ -606,6 +606,14 @@ func show_maps() -> void:
 		shown[1].disabled = map_level <= 1
 		shown[2].disabled = map_level >= top_level
 		rules.text = hard.text
+		# On the highest open level, say what opens the next one.
+		if map_level == top_level and top_level < Data.MAX_LEVEL:
+			var next := "Win here to open level %d of %d." % [top_level + 1, Data.MAX_LEVEL]
+			if here == "throne":
+				next = "Win level %d in the graveyard, abbey, crypt and wood to meet him there." % (top_level + 1)
+			elif main.beaten.get(here, 0) >= top_level:
+				next = "Defeat the Hollow King on level %d to open levels %d to %d." % [Data.KING_LEVEL, Data.FREE_LEVEL + 1, Data.MAX_LEVEL]
+			rules.text = (hard.text + "\n" + next).strip_edges()
 	var less := _button(levels, "-", change.bind(-1), Vector2(88, 88))
 	var l := _label(levels, "", 28, Look.BONE, Look.strong)
 	l.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -1000,10 +1008,53 @@ func show_breaking(sure := -1) -> void:
 			show_breaking(), Vector2(290, 88), false, sure == i)
 		b.disabled = n == 0
 
+## What a set of progress is worth, in a few lines. Used to compare a code with the progress on this phone.
+func _reached(p: Dictionary) -> String:
+	var won: Array = p.beaten.keys().filter(func(id): return Data.MAPS.has(id))
+	var best := "No map won yet"
+	if not won.is_empty():
+		won.sort_custom(func(a, b): return p.beaten[a] > p.beaten[b])
+		best = "%d of %d maps won, best: %s, level %d" % [won.size(), Data.MAPS.size(), Data.MAPS[won[0]].name, p.beaten[won[0]]]
+	return "%s\n%d points for the tree\n%d unique items, %d other items, %d dust" % [best, main.points_for(p.xp), p.owned.size(), p.bag.size(), p.dust]
+
+## Keeps progress outside the game. text is what was pasted, news what has just happened.
+func show_code(text = null, news := "") -> void:
+	var page := _col(_open(show_settings), 14)
+	_heading(page, "Progress code", show_settings)
+	_wrap(_label(page, "A code holds everything you have reached: levels, points, builds, items and skill levels. Keep it in a note or a message to yourself, or load it on another phone.", 23, Look.ASH), 1100)
+	var row := _row(page, 40)
+	row.size_flags_vertical = SIZE_EXPAND_FILL
+	var mine := _col(row, 10)
+	mine.size_flags_horizontal = SIZE_EXPAND_FILL
+	_label(mine, "On this phone", 34, Look.BONE, Look.title)
+	_wrap(_label(mine, _reached(main.progress()), 23), 500)
+	var said := _label(mine, news, 23, Look.CANDLE, Look.strong)
+	_button(mine, "Copy my code", func():
+		var code: String = main.Code.write(main.progress())
+		DisplayServer.clipboard_set(code)
+		said.text = "Copied. %d letters, so paste it, do not type it." % code.length(), Vector2(300, 88), text == null).grab_focus()
+	var other := _col(row, 10)
+	other.size_flags_horizontal = SIZE_EXPAND_FILL
+	var found: Array = [{}, ""] if text == null else main.Code.read(text)
+	_label(other, "Load a code" if found[0].is_empty() else "In this code", 34, Look.BONE, Look.title)
+	if found[0].is_empty():
+		_wrap(_label(other, "Copy a code in another app, then paste it here. You see what is in it before anything changes." if found[1] == "" else found[1], 23, Look.ASH if found[1] == "" else Look.BONE), 500)
+		_button(other, "Paste a code", func(): show_code(DisplayServer.clipboard_get()), Vector2(300, 88))
+		return
+	_wrap(_label(other, _reached(found[0]), 23), 500)
+	_wrap(_label(other, "This replaces the progress on this phone. Copy your own code first if you want to keep it.", 23, Look.ASH), 500)
+	var choice := _row(other, 12)
+	_button(choice, "Replace my progress", func():
+		main.load_progress(found[0])
+		map_level = 0
+		show_code(null, "Progress loaded."), Vector2(300, 88), true, false, "equip")
+	_button(choice, "Keep mine", func(): show_code(), Vector2(170, 88))
+
 func show_settings() -> void:
 	var page := _col(_open(show_title), 12)
 	var top := _heading(page, "Settings", show_title)
 	_label(top, "Progress is saved.", 23, Look.ASH).size_flags_vertical = SIZE_SHRINK_CENTER
+	_button(top, "Progress code", show_code, Vector2(220, 88))
 	_button(top, "Quit game", main.leave, Vector2(190, 88))
 	for part in [["Sound", "sound_level"], ["Music", "music_level"]]:
 		var r := _row(page, 24)

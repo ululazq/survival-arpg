@@ -651,19 +651,19 @@ const BOSSES := {
 ## A "duel" map has no horde: the bosses wait there, one after another.
 const MAPS := {
 	"graveyard": {"name": "The Graveyard", "bosses": ["keeper"], "enter": "Enter the graveyard", "after": [],
-		"plan": {"shape": "streets", "long": 70, "density": 0.24, "solids": [["gravestone", 18.0, false, 0.9], ["gravemarker_A", 13.0, false], ["gravemarker_B", 13.0, false], ["tree_dead_medium", 13.0, true, 0.9], ["coffin", 34.0, false, 0.75], ["post_skull", 11.0, false, 0.8]]},
+		"plan": {"shape": "streets", "long": 92, "density": 0.24, "solids": [["gravestone", 18.0, false, 0.9], ["gravemarker_A", 13.0, false], ["gravemarker_B", 13.0, false], ["tree_dead_medium", 13.0, true, 0.9], ["coffin", 34.0, false, 0.75], ["post_skull", 11.0, false, 0.8]]},
 		"text": "Fast skeletons, walking bombs and a keeper who charges through everything.",
 		"drops": ["tempo", "glass", "lantern", "debt", "coil", "breath", "oath", "bonecrown", "still", "ballast"]},
 	"abbey": {"name": "The Ashen Abbey", "bosses": ["abbot"], "enter": "Enter the abbey", "after": ["graveyard"],
-		"plan": {"shape": "halls", "cols": 4, "pillars": true, "density": 0.09, "solids": [["hall_pillar", 26.0, true, 0.8], ["bench", 25.0, false, 0.9], ["hall_table_medium_broken", 30.0, false, 0.8], ["hall_column", 14.0, false]]},
+		"plan": {"shape": "halls", "cols": 5, "pillars": true, "density": 0.09, "solids": [["hall_pillar", 26.0, true, 0.8], ["bench", 25.0, false, 0.9], ["hall_table_medium_broken", 30.0, false, 0.8], ["hall_column", 14.0, false]]},
 		"text": "Shields that must be flanked, healers and callers that hide behind the crowd. The Abbot is hard to hurt while his choir stands.",
 		"drops": ["censer", "blindfold", "choir", "hand", "wick", "thorns", "bell", "rosary", "gavel"]},
 	"crypt": {"name": "The Drowned Crypt", "bosses": ["ringer"], "enter": "Enter the crypt", "after": ["abbey"],
-		"plan": {"shape": "isles", "parts": 6, "open": true, "density": 0.13, "solids": [["coffin_decorated", 34.0, false, 0.75], ["pillar", 18.0, true, 0.8], ["grave_B", 26.0, false, 0.8]]},
+		"plan": {"shape": "isles", "parts": 7, "open": true, "density": 0.13, "solids": [["coffin_decorated", 34.0, false, 0.75], ["pillar", 18.0, true, 0.8], ["grave_B", 26.0, false, 0.8]]},
 		"text": "The drowned leave foul water where they fall, and sirens send orbs that follow you. Slip through the gap in the Ringer's waves.",
 		"drops": ["robe", "embalm", "eye", "winter", "longbow", "fang", "shroud", "frostbite"]},
 	"wood": {"name": "The Gallows Wood", "bosses": ["huntress"], "enter": "Enter the wood", "after": ["village"],
-		"plan": {"shape": "winding", "parts": 7, "density": 0.2, "solids": [["tree_dead_small", 13.0, true], ["tree_dead_medium", 13.0, true], ["tree_dead_large", 17.0, true, 0.85], ["post_skull", 11.0, false, 0.8]]},
+		"plan": {"shape": "winding", "parts": 8, "density": 0.2, "solids": [["tree_dead_small", 13.0, true], ["tree_dead_medium", 13.0, true], ["tree_dead_large", 17.0, true, 0.85], ["post_skull", 11.0, false, 0.8]]},
 		"text": "Stalkers aim before they shoot, and brutes break apart into runners. The Huntress never stands still.",
 		"drops": ["harvest", "grip", "noose", "runaway", "moth", "tear", "claws", "antlers", "quill"]},
 	"village": {"name": "Plague Village", "bosses": ["plaguer"], "enter": "Enter the village", "after": ["graveyard"],
@@ -671,19 +671,19 @@ const MAPS := {
 		"text": "Two roads lead through the sick houses, and both are full of walking bombs. The Doctor poisons the ground faster than it dries.",
 		"drops": ["mask", "satchel", "ratking", "chalice", "bandolier", "sickle"]},
 	"gaol": {"name": "The Black Gaol", "bosses": ["gaoler"], "enter": "Enter the gaol", "after": ["abbey"],
-		"plan": {"shape": "halls", "cols": 5, "density": 0.13, "solids": [["hall_pillar", 26.0, true, 0.8], ["hall_box_stacked", 34.0, true, 0.6], ["hall_barrel_small_stack", 24.0, false, 0.85], ["hall_bed_frame", 32.0, false, 0.75]]},
+		"plan": {"shape": "halls", "cols": 6, "density": 0.13, "solids": [["hall_pillar", 26.0, true, 0.8], ["hall_box_stacked", 34.0, true, 0.6], ["hall_barrel_small_stack", 24.0, false, 0.85], ["hall_bed_frame", 32.0, false, 0.75]]},
 		"text": "Cell after cell, held by shields. The Gaoler sends walls of iron across the yard: find the opening.",
 		"drops": ["shackles", "keys", "brand", "cantor", "whisper", "sack"]},
 	"orchard": {"name": "The Weeping Orchard", "bosses": ["matron"], "enter": "Enter the orchard", "after": ["wood"],
-		"plan": {"shape": "fork", "wide": 3.2, "density": 0.24, "solids": [["tree_pine_yellow_medium", 17.0, true, 0.7], ["tree_pine_orange_medium", 17.0, true, 0.7], ["tree_dead_small", 13.0, true], ["pumpkin_orange", 15.0, false]]},
+		"plan": {"shape": "fork", "wide": 4.0, "density": 0.24, "solids": [["tree_pine_yellow_medium", 17.0, true, 0.7], ["tree_pine_orange_medium", 17.0, true, 0.7], ["tree_dead_small", 13.0, true], ["pumpkin_orange", 15.0, false]]},
 		"text": "Trees in the way of every shot. The Matron never stands alone for long.",
 		"drops": ["veil", "cradle", "thimble", "witchlamp", "puppet", "wax"]},
 	"causeway": {"name": "The Broken Causeway", "bosses": ["duelist"], "enter": "Cross the causeway", "after": ["village"],
-		"plan": {"shape": "winding", "parts": 8, "wide": 2.2, "open": true, "density": 0.1, "solids": [["hall_column", 14.0, false], ["fence_pillar_broken", 9.0, false], ["hall_barrel_large", 24.0, false, 0.8]]},
+		"plan": {"shape": "winding", "parts": 9, "wide": 2.9, "open": true, "density": 0.1, "solids": [["hall_column", 14.0, false], ["fence_pillar_broken", 9.0, false], ["hall_barrel_large", 24.0, false, 0.8]]},
 		"text": "A narrow road above nothing, and the fast ones love it. The Duelist is always closer than you think.",
 		"drops": ["rapier", "sash", "spurs", "barefoot", "crowfeather", "moon"]},
 	"ossuary": {"name": "The Ossuary", "bosses": ["colossus"], "enter": "Enter the ossuary", "after": ["crypt"],
-		"plan": {"shape": "cave", "parts": 8, "density": 0.16, "solids": [["ribcage", 27.0, false, 1.9], ["skull", 24.0, false, 1.5], ["pillar", 18.0, true, 0.8], ["post_skull", 11.0, false, 0.8]]},
+		"plan": {"shape": "cave", "parts": 9, "density": 0.16, "solids": [["ribcage", 27.0, false, 1.9], ["skull", 24.0, false, 1.5], ["pillar", 18.0, true, 0.8], ["post_skull", 11.0, false, 0.8]]},
 		"text": "Caves packed with bones that stand up again. The Colossus is slow, but the ground is not.",
 		"drops": ["femur", "molar", "spine", "pall", "twodeaths", "patchwork"]},
 	"forge": {"name": "The Cinder Forge", "bosses": ["smith"], "enter": "Enter the forge", "after": ["gaol"],
@@ -691,7 +691,7 @@ const MAPS := {
 		"text": "One road winds around the furnace and ends inside it. The Smith pulls you in by the chain.",
 		"drops": ["maul", "apron", "ember", "lastblood", "mirror"]},
 	"observatory": {"name": "The Observatory", "bosses": ["seer"], "enter": "Enter the observatory", "after": ["causeway"],
-		"plan": {"shape": "cave", "parts": 9, "open": true, "density": 0.12, "solids": [["hall_pillar_decorated", 26.0, true, 0.8], ["shrine", 17.0, true], ["hall_column", 14.0, false]]},
+		"plan": {"shape": "cave", "parts": 10, "open": true, "density": 0.12, "solids": [["hall_pillar_decorated", 26.0, true, 0.8], ["shrine", 17.0, true], ["hall_column", 14.0, false]]},
 		"text": "Casters keep their distance here. The Astrologer cannot see you, but the stars can.",
 		"drops": ["orrery", "monocle", "comet", "reliquary", "compass", "scholar"]},
 	"pit": {"name": "The Bone Pit", "bosses": ["keeper", "abbot", "ringer", "huntress"], "duel": true, "enter": "Enter the pit", "after": ["wood", "crypt"],
@@ -704,11 +704,14 @@ const MAPS := {
 		"drops": ["hourglass", "candelabra", "epitaph", "rod"]},
 	"throne": {"name": "The Hollow Throne", "bosses": ["king"], "duel": true, "enter": "Face the king", "after": ["graveyard", "abbey", "crypt", "wood"],
 		"plan": {"shape": "arena"},
-		"text": "The final boss. Each level opens once the graveyard, abbey, crypt and wood are won on that level. Defeating him on level 5, 10 and 15 opens the next difficulty everywhere.",
+		"text": "The final boss. Each level opens once the graveyard, abbey, crypt and wood are won on that level. Defeating him on level 10 opens levels 13 to 20 everywhere.",
 		"drops": ["collar", "locket", "sparks", "hood", "bough"]},
 }
 
 const MAX_LEVEL := 20
+## Levels open one after another up to this one. The rest wait until the king falls on KING_LEVEL.
+const FREE_LEVEL := 12
+const KING_LEVEL := 10
 ## Five levels each. Every difficulty keeps the rules of the ones before it.
 const TIERS := [
 	{"name": "Dusk", "text": ""},
