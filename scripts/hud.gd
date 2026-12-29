@@ -1253,7 +1253,9 @@ func show_end() -> void:
 		found.add_theme_constant_override("v_separation", 10)
 		box.add_child(found)
 		for id in best.slice(0, 4):
-			_line(found, _item_art(id), _item_name(id), _item_text(id), Vector2(560, 116), false, func():
+			# About 50 letters fit in a row here. The longest mythic items need five rows, and two such lines still fit the screen.
+			var says := _item_text(id)
+			_line(found, _item_art(id), _item_name(id), says, Vector2(600, maxi(116, 46 + 24 * ceili(says.length() / 50.0))), false, func():
 				item_place = main.slot_of(id)
 				if main.gear.get(item_place, "") != id:
 					main.toggle(id)

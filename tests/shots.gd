@@ -62,6 +62,10 @@ func _in_list(c: Node) -> bool:
 		c = c.get_parent()
 	return false
 
+## Letters in the text of a random item.
+func _wordy(item: Dictionary) -> int:
+	return main.hud.TreeView.Passives.describe(main.Loot.mods(item)).length() + main.Loot.POWERS[item.power].length()
+
 ## Every visible control must stay on the screen and be big enough to tap.
 func fits(where: String) -> void:
 	for i in 3:
@@ -600,6 +604,22 @@ func _run() -> void:
 	await fits("result")
 	check("the result tells of dust and levels", shows("dust from broken items") and shows("New levels"))
 	await _snap("10-end")
+	# The longest texts a run can bring, because rolled items are short in most runs.
+	var rolls: Array = range(400).map(func(_k): return main.Loot.roll(luck, 20, 0.0, 4))
+	rolls.sort_custom(func(a, b): return _wordy(a) > _wordy(b))
+	var kept := [main.found, main.dropped]
+	main.dropped = []
+	main.found = ["long0", "long1", "long2", "long3"]
+	for k in 4:
+		main.bag[main.found[k]] = rolls[k]
+	main.hud.show_end()
+	await fits("result with the longest items")
+	await _snap("10-end-long")
+	for id in main.found:
+		main.bag.erase(id)
+	main.found = kept[0]
+	main.dropped = kept[1]
+	main.hud.show_end()
 	await press("Choose a map")
 	await fits("maps after a win")
 	await press("Back")
