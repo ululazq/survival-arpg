@@ -430,7 +430,7 @@ def sniper():
 
 
 def sage():
-    ash = (0.33, 0.29, 0.31)
+    ash = (0.42, 0.36, 0.38)
     ember = (1.0, 0.45, 0.12)
     body(ash, ash, ash, VOID, ash, IRON, 0.92, VOID)
     robe(ash, 0.16, 0.42, 8)

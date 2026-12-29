@@ -986,5 +986,6 @@ func _backdrop() -> void:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(Look.NIGHT, 0.93))
 	else:
 		# Night behind the hero's name at the top left.
-		draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0), Vector2(size.x, 230), Vector2(0, 230)]),
+		var low := 360.0 if back.is_valid() else 230.0 # the heroes page has one line more
+		draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0), Vector2(size.x, low), Vector2(0, low)]),
 			PackedColorArray([Color(Look.NIGHT, 0.9), Color(Look.NIGHT, 0.9), Color(Look.NIGHT, 0.0), Color(Look.NIGHT, 0.0)]))
