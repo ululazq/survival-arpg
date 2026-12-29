@@ -244,8 +244,8 @@ func _ready() -> void:
 	rock.radius = 1.0
 	rock.height = 2.0
 	stones = Batch.new(self, rock, _shader("solid", true), 80)
-	blades = Batch.new(self, load(Models.DIR + "weapon_sword.res"), _shader("solid", true), 90)
-	axes = Batch.new(self, load(Models.DIR + "weapon_hatchet.res"), _shader("solid", true), 60)
+	blades = Batch.new(self, Actor.Outfit.weapon("sword"), _shader("solid", true), 90)
+	axes = Batch.new(self, Actor.Outfit.weapon("hatchet"), _shader("solid", true), 60)
 	var blaze := _shader("blaze")
 	blaze.set_shader_parameter("noise", noise)
 	tongues = Batch.new(self, _tongue_mesh(), blaze, 150)
@@ -513,14 +513,15 @@ func _lay_out_title() -> void:
 	lanterns = [[Vector3(-2.6, 1.7, 0.3), 0.0], [Vector3(1.7, 0.9, 0.6), 1.0], [Vector3(2.6, 1.6, -8.6), 2.0]]
 
 func _hero(id: String, weapon: String) -> void:
-	var key := id + weapon
+	var worn: Dictionary = main.outfit(weapon) if main else {}
+	var key := id + weapon + str(worn)
 	if key != hero_key:
 		if hero_node:
 			remove_child(hero_node)
 			hero_node.free()
 		hero_node = Actor.new()
 		add_child(hero_node)
-		hero_node.setup(id, weapon)
+		hero_node.setup(id, weapon, 0.02, worn)
 		hero_key = key
 	hero_node.visible = true
 	# A little larger than life, so the hero is found at once in a crowd.

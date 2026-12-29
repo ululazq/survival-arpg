@@ -3,6 +3,7 @@ extends Control
 
 const Data = preload("res://scripts/data.gd")
 const Look = preload("res://scripts/look.gd")
+const Forms = preload("res://scripts/forms.gd")
 const TreeView = preload("res://scripts/tree_view.gd")
 const RunHud = preload("res://scripts/run_hud.gd")
 ## Buttons during a run, movement first. They follow sim.skills.
@@ -657,6 +658,8 @@ func show_skills() -> void:
 		_button(chain, "Make it the main skill", func():
 			main.lead_with(now)
 			show_skills(), Vector2(236, 88)).size_flags_vertical = SIZE_SHRINK_CENTER
+	if lead:
+		_button(chain, "Changes, %d of 2 open" % Forms.AT.filter(func(n): return _level(now) >= n).size(), show_forms.bind(now), Vector2(236, 88), false, false, "open").size_flags_vertical = SIZE_SHRINK_CENTER
 	if not body and now != "" and not lead:
 		_button(chain, "Take out", func():
 			main.equip(piece, slot, "")
@@ -788,6 +791,36 @@ func _groups(pool: Dictionary) -> Array:
 	out.append(["Shouts", ids.filter(func(id): return id in Data.CRIES)])
 	out.append(["Help without damage", ids.filter(func(id): return Data.element(id) == "" and not id in Data.MOVES and not Data.AURAS.has(id) and not id in Data.CRIES)])
 	return out.filter(func(g): return not g[1].is_empty())
+
+## The two steps at which the main skill takes one of two forms. A choice may be made before its step opens.
+func show_forms(id: String, focus := -1) -> void:
+	var page := _col(_open(show_skills), 14)
+	var top := _heading(page, "Changes of %s" % Data.SKILLS[id].name, show_skills)
+	_label(top, "Level %d" % _level(id), 25, Look.BONE, Look.strong).size_flags_vertical = SIZE_SHRINK_CENTER
+	var picked: Array = main.forms(id)
+	for step in Forms.AT.size():
+		var open: bool = _level(id) >= Forms.AT[step]
+		var line := _row(page, 16)
+		_label(line, "From level %d" % Forms.AT[step], 32, Look.CANDLE if open else Look.ASH, Look.title)
+		_label(line, "Works now" if open else "Closed until the skill reaches this level. You can choose ahead.", 22, Look.ASH).size_flags_vertical = SIZE_SHRINK_CENTER
+		var pair := _row(page, 14)
+		pair.size_flags_vertical = SIZE_EXPAND_FILL
+		for i in 2:
+			var form: Array = Forms.ALL[id][step][i]
+			var mine: bool = picked[step] == i
+			var b := _button(pair, "", func():
+				main.take_form(id, step, i)
+				show_forms(id, step), Vector2(0, 170), false, mine, "equip")
+			b.size_flags_horizontal = SIZE_EXPAND_FILL
+			b.tooltip_text = form[0]
+			var words := _col(b, 2)
+			words.set_anchors_and_offsets_preset(PRESET_FULL_RECT, PRESET_MODE_MINSIZE, 18)
+			words.alignment = BoxContainer.ALIGNMENT_CENTER
+			_label(words, form[0] + (", chosen" if mine else ""), 30, Look.CANDLE if mine else Look.BONE, Look.title)
+			_label(words, Forms.text(id, form[1]), 23).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			if mine and step == maxi(focus, 0):
+				b.grab_focus()
+	_wrap(_label(page, "One of the two works at a time. Changing it is free. These work only while the skill is your main skill.", 21, Look.ASH), 900)
 
 ## Level of a skill or support of the build, with what items and Old Master add.
 func _level(id: String) -> int:
@@ -1058,14 +1091,15 @@ func show_settings() -> void:
 	_label(top, "Progress is saved.", 23, Look.ASH).size_flags_vertical = SIZE_SHRINK_CENTER
 	_button(top, "Progress code", show_code, Vector2(220, 88))
 	_button(top, "Quit game", main.leave, Vector2(190, 88))
-	for part in [["Sound", "sound_level"], ["Music", "music_level"]]:
-		var r := _row(page, 24)
-		_label(r, part[0], 28).custom_minimum_size.x = 160
+	var loud := _row(page, 24)
+	for part in [["Sound", "sound_level", 160], ["Music", "music_level", 90]]:
+		var r := loud
+		_label(r, part[0], 28).custom_minimum_size.x = part[2]
 		var s := HSlider.new()
 		s.max_value = 1.0
 		s.step = 0.1
 		s.value = main.audio.get(part[1])
-		s.custom_minimum_size = Vector2(460, TAP)
+		s.custom_minimum_size = Vector2(320, TAP)
 		s.tooltip_text = part[0]
 		var track := Look.slab(Look.STONE, Look.SEAM, 1)
 		track.set_content_margin_all(6)
@@ -1076,6 +1110,8 @@ func show_settings() -> void:
 		s.add_theme_stylebox_override("grabber_area_highlight", filled)
 		r.add_child(s)
 		var shown := _label(r, "%d%%" % roundi(s.value * 100), 28)
+		# Wide enough for 100%, so the row does not jump.
+		shown.custom_minimum_size.x = 84
 		s.value_changed.connect(func(v: float):
 			main.audio.set(part[1], v)
 			shown.text = "%d%%" % roundi(v * 100)
@@ -1095,6 +1131,13 @@ func show_settings() -> void:
 		main.save()
 		show_settings(), Vector2(130, 66), false, main.hold_main)
 	_label(way, "It works only while you hold its button." if main.hold_main else "It works by itself. Tap its button to stop or start it.", 23, Look.ASH)
+	var worn := _row(page, 24)
+	_label(worn, "Equipment", 28).custom_minimum_size.x = 160
+	_button(worn, "Shown" if main.dressed else "Hidden", func():
+		main.dressed = not main.dressed
+		main.save()
+		show_settings(), Vector2(130, 66), false, main.dressed)
+	_label(worn, "Your hero wears what you equip. Rings and earrings are too small to see." if main.dressed else "Your hero keeps the look they came with.", 23, Look.ASH)
 	var art := _row(page, 24)
 	_label(art, "Graphics", 28).custom_minimum_size.x = 160
 	var steps := _row(art, 8)
@@ -1221,6 +1264,9 @@ func show_end() -> void:
 	if not main.raised.is_empty():
 		var names: Array = main.raised.slice(0, 3).map(func(id): return "%s %d" % [_what(id).name, main.skill_level(id)])
 		gains.append("New levels: %s%s" % [", ".join(names), " and %d more" % (main.raised.size() - 3) if main.raised.size() > 3 else ""])
+		var lead: String = main.build().lead
+		if lead in main.raised and main.skill_level(lead) in Forms.AT:
+			gains.append("%s has a new change to choose, see its socket" % Data.SKILLS[lead].name)
 	if not gains.is_empty():
 		_label(box, ". ".join(gains) + ".", 22, Look.ASH).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var row := _row(box, 12)

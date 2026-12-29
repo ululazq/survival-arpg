@@ -3,6 +3,7 @@ extends Node3D
 
 const Models = preload("res://scripts/models.gd")
 const Figure = preload("res://scripts/figure.gd")
+const Outfit = preload("res://scripts/outfit.gd")
 const HERO := preload("res://shaders/hero.gdshader")
 const OUTLINE := preload("res://shaders/outline.gdshader")
 const SHADOW := preload("res://shaders/hero_shadow.gdshader")
@@ -20,12 +21,15 @@ var go := 0.0
 var spin := 0.0
 var down := 0.0
 
-func setup(figure: String, weapon: String, outline := 0.02) -> void:
+## "worn" comes from Outfit.of, empty for the figure as it is.
+func setup(figure: String, weapon: String, outline := 0.02, worn := {}) -> void:
 	var model: Node3D = load(Models.DIR + Models.rig(figure) + ".glb").instantiate()
 	add_child(model)
 	bones = Figure.shape(model)
 	var skin := _material(outline)
-	var body := Figure.dress(model, bones, load(Models.DIR + "figure_%s.res" % figure))
+	var clothes := worn.duplicate()
+	clothes.erase("weapon")
+	var body := Figure.dress(model, bones, Outfit.join("figure_" + figure, clothes))
 	body.material_override = skin
 	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	player = model.find_children("*", "AnimationPlayer", true, false)[0]
@@ -35,9 +39,11 @@ func setup(figure: String, weapon: String, outline := 0.02) -> void:
 			hand = BoneAttachment3D.new()
 			hand.bone_name = bones.get_bone_name(b)
 			bones.add_child(hand)
-	if weapon != "" and weapon != "fists":
+	var item = worn.get("weapon")
+	var shape: String = item[0] if item else weapon
+	if shape != "" and shape != "fists":
 		var held := MeshInstance3D.new()
-		held.mesh = load(Models.DIR + "weapon_%s.res" % weapon)
+		held.mesh = Outfit.weapon(shape, item)
 		held.material_override = skin
 		held.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		hand.add_child(held)

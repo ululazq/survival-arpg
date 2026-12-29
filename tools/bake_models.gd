@@ -28,7 +28,14 @@ func _run() -> void:
 		_store(_built("figure_" + id), "figure_" + id)
 	for w in Models.WEAPONS:
 		if Models.WEAPONS[w] != "":
-			_store(_weapon(w), "weapon_" + w)
+			_store(_weapon(w, Models.WEAPONS[w]), "weapon_" + w)
+	# What tools/make_gear.py wrote.
+	for file in DirAccess.get_files_at(dir.path_join("gothic")):
+		var id := file.get_basename()
+		if id.begins_with("gear_"):
+			_store(_built(id), id)
+		elif id.begins_with("weapon_") and not id.trim_prefix("weapon_") in Models.WEAPONS.values():
+			_store(_weapon("bow" if id.trim_prefix("weapon_") in Models.LAID else "", id.trim_prefix("weapon_")), id)
 	for i in Models.MONSTERS.size():
 		_monster(i)
 	for id in Models.PROPS:
@@ -155,9 +162,25 @@ func _built(id: String) -> ArrayMesh:
 		a[Mesh.ARRAY_COLOR].append(Color(d.c[c], d.c[c + 1], d.c[c + 2], d.c[c + 3] if n == 4 else 1.0))
 	for i in d.i:
 		a[Mesh.ARRAY_INDEX].append(int(i))
-	var m := _mesh(a)
-	if d.has("names"):
-		m.set_meta("bones", d.names)
+	if not d.has("names"):
+		return _mesh(a)
+	# One surface for each piece of equipment, so scripts/outfit.gd can leave some out.
+	var m := ArrayMesh.new()
+	var zones := []
+	for cut in d.cuts:
+		var first := int(cut[1])
+		var last := first + int(cut[2])
+		var part := _new_arrays()
+		for k in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_COLOR]:
+			part[k] = a[k].slice(first, last)
+		for k in [Mesh.ARRAY_BONES, Mesh.ARRAY_WEIGHTS]:
+			part[k] = a[k].slice(first * 4, last * 4)
+		for i in range(int(cut[3]), int(cut[3]) + int(cut[4])):
+			part[Mesh.ARRAY_INDEX].append(a[Mesh.ARRAY_INDEX][i] - first)
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, part)
+		zones.append(cut[0])
+	m.set_meta("bones", d.names)
+	m.set_meta("zones", zones)
 	return m
 
 ## A figure on the KayKit bones, with animations that fit its longer limbs.
@@ -176,13 +199,18 @@ func _body(who: String) -> Node3D:
 					a.track_set_key_value(t, k, a.track_get_key_value(t, k) * reach)
 	return node
 
-func _weapon(w: String) -> ArrayMesh:
-	var a := _built("weapon_" + Models.WEAPONS[w]).surface_get_arrays(0)
-	var all := _new_arrays()
+func _weapon(w: String, shape: String) -> ArrayMesh:
+	var from := _built("weapon_" + shape)
+	var out := ArrayMesh.new()
 	# The crossbow lies along the arm, the others stand up from the hand.
 	var hold := Transform3D(Basis(Vector3.UP, PI / 2), Vector3(-0.0, -0.01, -0.105)) if w == "bow" else Transform3D.IDENTITY
-	_append(all, a, a[Mesh.ARRAY_COLOR], hold)
-	return _mesh(all)
+	for s in from.get_surface_count():
+		var a := from.surface_get_arrays(s)
+		var part := _new_arrays()
+		_append(part, a, a[Mesh.ARRAY_COLOR], hold)
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, part)
+	out.set_meta("zones", from.get_meta("zones", []))
+	return out
 
 # --- monsters ----------------------------------------------------------------
 
@@ -212,7 +240,7 @@ func _monster(kind: int) -> void:
 	for p in node.find_children("*", "MeshInstance3D", true, false):
 		parts.append([p.mesh, p])
 	if info[1] != "":
-		parts.append([_weapon(info[1]), null])
+		parts.append([_weapon(info[1], Models.WEAPONS[info[1]]), null])
 	for part in parts:
 		var mi: MeshInstance3D = part[1]
 		var skin: Skin = mi.skin if mi else null
@@ -422,7 +450,7 @@ func _pictures() -> void:
 		held.material_override = paint
 		slot.add_child(held)
 		for x in FACES.size():
-			held.mesh = _weapon(FACES[x]) if FACES[x] != "fists" else null
+			held.mesh = _weapon(FACES[x], Models.WEAPONS[FACES[x]]) if FACES[x] != "fists" else null
 			faces.blit_rect(await _shoot(view), Rect2i(0, 0, 192, 192), Vector2i(x * 192, y * 192))
 		view.remove_child(node)
 		node.free()

@@ -11,6 +11,8 @@ const DEAD := ["husk", "stalker", "caller", "guard", "keeper", "abbot", "king"]
 const FIGURES := HEROES + ["plague", "penitent", "cantor", "flagellant", "brute"] + DEAD
 ## weapon: its shape in tools/make_figures.py
 const WEAPONS := {"sword": "sword", "axe": "axe", "fists": "", "bow": "crossbow", "fire": "staff", "knife": "knife", "hatchet": "hatchet"}
+## Crossbows of tools/make_gear.py. They lie along the arm.
+const LAID := ["goodbye", "quill"]
 ## Horde monsters: figure, weapon, walk, attack.
 const MONSTERS := [
 	["husk", "", "Walking_D_Skeletons", "Unarmed_Melee_Attack_Punch_A"],

@@ -9,7 +9,8 @@ const Loot = preload("res://scripts/loot.gd")
 const Audio = preload("res://scripts/audio.gd")
 const Code = preload("res://scripts/code.gd")
 const SAVE := "user://save.cfg"
-const MAX_POINTS := 45
+const Forms = preload("res://scripts/forms.gd")
+const MAX_POINTS := 60
 
 var sim
 var view
@@ -38,6 +39,7 @@ var ranks := {} # unique id -> rank, 1 when missing
 var dropped: Array = [] # won in the last run: [unique id, rank]
 var calm := false # "Less motion" setting
 var looks := 2 # "Graphics" setting: 0 low, 1 medium, 2 high
+var dressed := true # equipment shows on the hero
 var hold_main := false # the main skill works only while its button is held
 var leaving := false
 var saving := true # tests of the menus turn this off
@@ -66,6 +68,7 @@ func _ready() -> void:
 		audio.sound_level = cfg.get_value("settings", "sound", 0.8)
 		audio.music_level = cfg.get_value("settings", "music", 0.6)
 		calm = cfg.get_value("settings", "calm", false)
+		dressed = cfg.get_value("settings", "dressed", true)
 		hold_main = cfg.get_value("settings", "hold_main", false)
 		looks = clampi(cfg.get_value("settings", "looks", looks), 0, 2)
 	dice.randomize()
@@ -177,6 +180,10 @@ func worn_loot() -> Array:
 		elif extras.has(id):
 			out.append(extras[id])
 	return out
+
+## What the hero looks like in it, see outfit.gd.
+func outfit(kind: String) -> Dictionary:
+	return View.Actor.Outfit.of(gear, bag, kind) if dressed else {}
 
 func slot_of(id: String) -> String:
 	return Data.UNIQUES[id].slot if Data.UNIQUES.has(id) else Loot.slot_of(bag[id])
@@ -321,6 +328,12 @@ func _checked(id: String, b: Dictionary) -> Dictionary:
 	var list: Array = b.get("passives", [])
 	if list.size() == 2 and not list.any(func(k): return not Data.PASSIVES.has(k) or list.count(k) > 1):
 		out.passives = list.duplicate()
+	out.forms = {}
+	var picked = b.get("forms", {})
+	if picked is Dictionary:
+		for skill in picked:
+			if Forms.ALL.has(skill):
+				out.forms[skill] = Forms.picks(picked[skill])
 	out.tree = b.get("tree", []).duplicate()
 	var sector: int = Data.HEROES[id].sector
 	if out.tree.any(func(n): return not Passives.nodes.has(n)) or out.tree.size() > points() or not Passives.valid(out.tree, sector):
@@ -474,6 +487,17 @@ func equip(place: String, at: int, id: String) -> void:
 	audio.play("equip")
 	save()
 
+## The forms chosen for a skill, and another choice at one of the two steps. Costs nothing.
+func forms(id: String) -> Array:
+	return Forms.picks(build().forms.get(id))
+
+func take_form(id: String, step: int, which: int) -> void:
+	var now := forms(id)
+	now[step] = which
+	build().forms[id] = now
+	audio.play("equip")
+	save()
+
 ## Makes a skill of the build the main one.
 func lead_with(id: String) -> void:
 	if Data.MAINS.has(id):
@@ -507,6 +531,7 @@ func save() -> void:
 	cfg.set_value("settings", "sound", audio.sound_level)
 	cfg.set_value("settings", "music", audio.music_level)
 	cfg.set_value("settings", "calm", calm)
+	cfg.set_value("settings", "dressed", dressed)
 	cfg.set_value("settings", "hold_main", hold_main)
 	cfg.set_value("settings", "looks", looks)
 	cfg.save(SAVE)

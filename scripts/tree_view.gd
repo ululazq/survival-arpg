@@ -6,7 +6,7 @@ const Data = preload("res://scripts/data.gd")
 const Passives = preload("res://scripts/tree.gd")
 const Look = preload("res://scripts/look.gd")
 const RADIUS := {"small": 22.0, "notable": 34.0, "keystone": 46.0, "start": 28.0}
-const ZOOM_MIN := 0.32
+const ZOOM_MIN := 0.22
 const ZOOM_MAX := 1.5
 
 signal changed
@@ -41,7 +41,7 @@ func show_all() -> void:
 	queue_redraw()
 
 func _keep_inside() -> void:
-	middle = middle.limit_length(1100.0)
+	middle = middle.limit_length(1350.0)
 	queue_redraw()
 
 func _pick(id: String) -> void:

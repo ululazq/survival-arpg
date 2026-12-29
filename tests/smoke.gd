@@ -8,6 +8,8 @@ const Sim = preload("res://scripts/sim.gd")
 const Bot = preload("res://tests/bot.gd")
 const Trials = preload("res://scripts/trials.gd")
 const Loot = preload("res://scripts/loot.gd")
+const Forms = preload("res://scripts/forms.gd")
+const Outfit = preload("res://scripts/outfit.gd")
 
 var dice := RandomNumberGenerator.new()
 
@@ -133,6 +135,9 @@ func _init() -> void:
 		_check_auras()
 		_check_loot()
 		_check_levels()
+		_check_outfits()
+		_check_forms()
+		_check_keystones()
 		_use_everything()
 	print("SMOKE " + hero + " reached_boss=%d unfinished=%d" % [bosses, fails])
 	quit(0 if bosses > 0 and fails == 0 else 1)
@@ -674,6 +679,76 @@ func _use_everything() -> void:
 	var all: Array = mains + moves + Data.SKILLS.keys().filter(func(id): return not id in moves) + supports + passives + Data.UNIQUES.keys() + Loot.POWERS.keys()
 	var left := all.filter(func(id): return not used.has(id))
 	print("USED %d of %d parts, left out: %s" % [all.size() - left.size(), all.size(), left])
+
+## What a fight looked like after some seconds, to tell two of them apart.
+func _fight(sim, seconds: float) -> String:
+	for n in int(60 * seconds):
+		if sim.state == "levelup":
+			sim.pick(0)
+		if sim.state != "run":
+			break
+		sim.hp = maxf(sim.hp, sim.cap() * 0.9)
+		if n % 90 == 0:
+			for id in sim.cooldown.keys():
+				sim.use(id)
+		sim.sounds.clear()
+		sim.step(1.0 / 60.0, Vector2.from_angle(n / 150.0) if n % 200 < 150 else Vector2.ZERO)
+	var life := 0.0
+	for e in sim.enemies:
+		life += e.hp
+	return "%d %d %.3f %.3f %.3f" % [sim.kills, sim.enemies.size(), life, sim.hp, sim.pos.x]
+
+## Every form of every main skill has a text and changes the fight.
+func _check_forms() -> void:
+	var same := []
+	for id in Data.mains():
+		if not Forms.ALL.has(id):
+			printerr("SCRIPT ERROR: no forms for ", id)
+			continue
+		var b := {"weapon": "sword", "tree": [], "passives": [], "links": {"weapon": [id], "shoes": ["dash"]}}
+		var plain = Sim.new(3, 5, "reaver", b, [], "graveyard", {}, [], {id: 20})
+		plain.form = {}
+		var bare := _fight(plain, 14.0)
+		for step in 2:
+			for i in 2:
+				var form: Array = Forms.ALL[id][step][i]
+				if form[0].contains("—") or not Forms.text(id, form[1]).ends_with("."):
+					printerr("SCRIPT ERROR: text of ", form)
+				var sim = Sim.new(3, 5, "reaver", b, [], "graveyard", {}, [], {id: 20})
+				sim.form = form[1]
+				if _fight(sim, 14.0) == bare:
+					same.append("%s/%s" % [id, form[0]])
+	if not same.is_empty():
+		printerr("SCRIPT ERROR: forms that change nothing: ", same)
+	print("FORMS %d skills" % Forms.ALL.size())
+	var chosen: Dictionary = Forms.numbers("cleave", 20, [1, 0])
+	if chosen.get("dmg") != 0.35 or not chosen.has("bleed") or Forms.numbers("cleave", 9, [0, 0]) != {} or Forms.numbers("cleave", 10, [0, 0]) != {"area": 0.25}:
+		printerr("SCRIPT ERROR: forms open at the wrong level ", chosen)
+
+## Each keystone and each bonus of the tree can be read and survives a fight. What changes nothing here is listed.
+func _check_keystones() -> void:
+	var same := []
+	var b := {"weapon": "sword", "tree": [], "passives": [], "links": {"weapon": ["cleave"], "armor": ["v_phys"], "helmet": ["skeletons"], "gloves": ["quake"], "shoes": ["dash"]}}
+	var bare := _fight(Sim.new(3, 5, "reaver", b, [], "graveyard"), 14.0)
+	var count := 0
+	for id in Passives.nodes:
+		if Passives.keystones([id]).is_empty():
+			continue
+		count += 1
+		var with: Dictionary = b.duplicate(true)
+		with.tree = [id]
+		if _fight(Sim.new(3, 5, "reaver", with, [], "graveyard"), 14.0) == bare:
+			same.append(Passives.keystones([id])[0])
+	print("TREE %d stones, %d keystones, without effect in this fight: %s" % [Passives.nodes.size(), count, same])
+
+## Everything that can be worn and seen has a shape. tests/figures.gd puts all of them on.
+func _check_outfits() -> void:
+	for id in Data.UNIQUES:
+		if Outfit.UNIQUES.has(id) != (not Data.UNIQUES[id].slot in ["ring", "earring"]):
+			printerr("SCRIPT ERROR: no look for ", id)
+	for id in Loot.BASES:
+		if Outfit.BASES.has(id) != (not Loot.BASES[id].slot in ["ring", "earring", "weapon"]):
+			printerr("SCRIPT ERROR: no look for ", id)
 
 ## Auras lock life, the soul shield takes hits first, and Hollow Vessel lives on its shield alone.
 func _check_auras() -> void:

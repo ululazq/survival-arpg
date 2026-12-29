@@ -338,7 +338,7 @@ const PALE := 45.0       # soul shield of the Vigil of the Pale
 
 ## Max HP and soul shield of a build. "whole" is the max HP before Hollow Vessel takes it.
 static func body(base: float, mods: Dictionary, perks: Array) -> Dictionary:
-	var whole := roundf(base * (1.0 + mods.get("hp", 0.0)) * (0.5 if "glass" in perks else 1.0) * (0.75 if "evade" in perks else 1.0))
+	var whole := roundf(base * (1.0 + mods.get("hp", 0.0)) * (0.5 if "glass" in perks else 1.0) * (0.75 if "evade" in perks else 1.0) * (0.85 if "windrunner" in perks else 1.0))
 	var shield: float = mods.get("shield", 0.0)
 	if "hollow" in perks:
 		return {"whole": whole, "hp": 1.0, "shield": shield + roundf(whole * 0.5)}

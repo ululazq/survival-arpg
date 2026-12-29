@@ -62,18 +62,18 @@ static func omens(t) -> int:
 	return n
 
 static func _more(sim) -> float:
-	return (1.0 + sim.m("burn") + 0.28 * sim.lit.get("v_rot", 0.0)) * (1.6 if sim.has("y_rot") else 1.0) * (1.8 if sim.by_main and sim.sup("agony") else 1.0)
+	return (1.0 + sim.m("burn") + 0.28 * sim.lit.get("v_rot", 0.0)) * (1.6 if sim.has("y_rot") else 1.0) * (1.8 if sim.by_main and sim.sup("agony") else 1.0) * (1.0 + sim.f("rot"))
 
 static func burn(sim, t, dps: float) -> void:
-	t.burn = maxf(t.burn if t.burn_t > 0.0 else 0.0, dps * _more(sim) * (1.0 + 0.25 * sim.lit.get("v_fire", 0.0)))
+	t.burn = maxf(t.burn if t.burn_t > 0.0 else 0.0, dps * _more(sim) * (1.0 + 0.25 * sim.lit.get("v_fire", 0.0)) * (0.5 if sim.has("redtide") else 1.0))
 	t.burn_t = 3.0
 
 static func bleed(sim, t, dps: float) -> void:
-	t.bleed = maxf(t.bleed if t.bleed_t > 0.0 else 0.0, dps * _more(sim) * (1.6 if sim.by_main and sim.sup("openveins") else 1.0))
+	t.bleed = maxf(t.bleed if t.bleed_t > 0.0 else 0.0, dps * _more(sim) * (1.6 if sim.by_main and sim.sup("openveins") else 1.0) * (2.0 if sim.has("redtide") else 1.0))
 	t.bleed_t = 3.0
 
 static func poison(sim, t, amount: float) -> void:
-	t.venom += amount * _more(sim) * (1.4 if sim.by_main and sim.sup("quickvenom") else 1.0)
+	t.venom += amount * _more(sim) * (1.4 if sim.by_main and sim.sup("quickvenom") else 1.0) * (0.5 if sim.has("redtide") else 1.0) * (1.8 if sim.has("plaguebearer") else 1.0)
 
 static func iced(sim, t) -> bool:
 	return t.chill_t > 0.0 or (t != sim.boss and t.frozen > 0.0)
@@ -115,6 +115,8 @@ static func falls(sim, e) -> void:
 			_burst(sim, e.pos, 105.0, blast * 0.2, "phys", "gore")
 		if sim.has("bloodscent"):
 			sim.heal(1.0)
+	if e.burn_t > 0.0 and sim.has("pyreheart"):
+		_burst(sim, e.pos, 105.0, blast * 0.2, "fire", "")
 	if e.frozen > 0.0 and sim.has("glacier"):
 		_burst(sim, e.pos, 115.0, blast * 0.25, "cold", "")
 	if e.shock_t > 0.0 and sim.has("conductor"):

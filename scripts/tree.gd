@@ -13,12 +13,15 @@ const LABELS := {
 	"shock": "chance to shock on hit", "frost": "chance to freeze on hit", "bossdmg": "damage to bosses", "dodge": "chance to dodge a hit",
 	"pickup": "pickup range", "movecd": "movement skill recharge speed", "close": "damage to enemies near you", "dur": "skill duration", "xp": "experience",
 	"aura": "aura strength", "hex": "hex strength", "cry": "shout strength", "rest": "trigger recharge speed", "find": "chance for enemies to drop items",
+	"main": "main skill damage", "press": "damage of skills with a button", "basic": "basic attack damage", "wide": "damage of skills that hit an area",
+	"mend": "healing from everything", "minion_speed": "minion attack speed", "with_sword": "damage while you hold a sword", "with_axe": "damage while you hold an axe",
+	"with_fists": "damage while you fight with your fists", "with_bow": "damage while you hold a crossbow", "with_fire": "damage while you hold a staff",
 	"pow_weapon": "strength of skills in the weapon", "pow_armor": "strength of skills in the armor", "pow_helmet": "strength of skills in the helmet",
 	"pow_gloves": "strength of skills in the gloves", "pow_shoes": "strength of skills in the shoes",
 }
 
 const ICONS := {"area": "wider", "crit": "crits", "critm": "critd", "minion": "skeletons", "minion_life": "m_life", "minions": "swarm", "extra": "multi",
-	"projspeed": "faster", "ignite": "ignite", "shock": "shock", "frost": "frost", "freeze": "nova", "poison": "toxin", "bleed": "openveins", "leech": "leech", "pierce": "pierce", "bossdmg": "m_boss", "dodge": "roll"}
+	"projspeed": "faster", "ignite": "ignite", "shock": "shock", "frost": "frost", "freeze": "nova", "poison": "toxin", "bleed": "openveins", "leech": "leech", "pierce": "pierce", "bossdmg": "m_boss", "dodge": "roll", "with_sword": "sword", "with_axe": "axe", "with_fists": "fists", "with_bow": "bow", "with_fire": "fire"}
 
 const SECTORS := [
 	{"a": {"phys": 0.12}, "b": {"hp": 0.08}, "c": {"attack": 0.12}, "d": {"hp": 0.1}, "e": {"phys": 0.14},
@@ -76,6 +79,47 @@ const OUTER := [
 		"z": ["procession", "Procession", "Each burning aura adds 8% more damage, but you move 10% slower."]},
 ]
 
+## The far end of each sector. p follows its element to a keystone, x a way to play to another one, u is the wheel of a weapon.
+## t joins them, so a path runs all the way around the outside.
+const FAR := [
+	{"p": [{"phys": 0.14}, {"bleed": 0.1}, {"burn": 0.18}], "pn": ["Open Vein", {"bleed": 0.2, "phys": 0.15}],
+		"pk": ["redtide", "Red Tide", "Bleeding is twice as strong, but your burning and poison are half as strong."],
+		"x": [{"basic": 0.2}, {"close": 0.12}, {"basic": 0.2}], "xn": ["Grave Brawler", {"basic": 0.4, "aspd": 0.06}],
+		"xk": ["redhands", "Red Hands", "Your basic attack deals 150% more damage, your main skill 25% less."],
+		"u": [{"with_axe": 0.12}, {"with_axe": 0.12}, {"area": 0.06}], "un": ["Woodcutter of Men", {"with_axe": 0.25, "critm": 0.2}],
+		"t": [{"main": 0.08}, {"hp": 0.06}, {"armor": 0.02}]},
+	{"p": [{"critm": 0.2}, {"crit": 0.03}, {"critm": 0.2}], "pn": ["The Glazier", {"crit": 0.06, "critm": 0.3}],
+		"pk": ["glassedge", "Glass Edge", "Critical hits deal 100% more of their normal damage, but you take 20% more."],
+		"x": [{"press": 0.14}, {"cdr": 0.05}, {"press": 0.14}], "xn": ["Quick Hands", {"press": 0.25, "cdr": 0.08}],
+		"xk": ["handcraft", "By Hand", "Skills with a button deal 60% more damage, your main skill 25% less."],
+		"u": [{"with_sword": 0.12}, {"with_sword": 0.12}, {"aspd": 0.06}], "un": ["Fencing Master", {"with_sword": 0.25, "aspd": 0.06}],
+		"t": [{"main": 0.08}, {"dmg": 0.05}, {"crit": 0.02}]},
+	{"p": [{"poison": 0.14}, {"burn": 0.18}, {"poison": 0.14}], "pn": ["Black Vial", {"poison": 0.25, "burn": 0.2}],
+		"pk": ["plaguebearer", "Plague Bearer", "Your poison is 80% stronger, but hits deal 25% less damage."],
+		"x": [{"speed": 0.03}, {"mend": 0.15}, {"speed": 0.03}], "xn": ["The Long Road", {"speed": 0.06, "regen": 1.0}],
+		"xk": ["windrunner", "Wind Runner", "Bonuses to your move speed also raise your damage, twice as much. Your max HP is 15% lower."],
+		"u": [{"with_fists": 0.12}, {"with_fists": 0.12}, {"dodge": 0.03}], "un": ["Bare Knuckles", {"with_fists": 0.25, "crit": 0.05}],
+		"t": [{"main": 0.08}, {"speed": 0.02}, {"mend": 0.1}]},
+	{"p": [{"light": 0.14}, {"shock": 0.05}, {"light": 0.14}], "pn": ["Thunderhead", {"light": 0.25, "shock": 0.08}],
+		"pk": ["stormheart", "Storm Heart", "Lightning hits deal between 30% and 230% of their damage, all other hits 15% less."],
+		"x": [{"proj": 0.14}, {"projspeed": 0.12}, {"proj": 0.14}], "xn": ["Sharpshooter", {"proj": 0.25, "critm": 0.2}],
+		"xk": ["onearrow", "One Arrow", "You fire a single projectile at a time. Each one given up makes it 45% stronger."],
+		"u": [{"with_bow": 0.12}, {"with_bow": 0.12}, {"range": 0.06}], "un": ["Fletcher", {"with_bow": 0.25, "range": 0.1}],
+		"t": [{"main": 0.08}, {"dmg": 0.05}, {"range": 0.05}]},
+	{"p": [{"fire": 0.14}, {"ignite": 0.08}, {"fire": 0.14}], "pn": ["The Kiln", {"fire": 0.25, "burn": 0.2}],
+		"pk": ["pyreheart", "Pyre Heart", "Enemies that die burning explode for 20% of their max HP, but hits deal 15% less damage."],
+		"x": [{"trigger": 0.15}, {"rest": 0.08}, {"trigger": 0.15}], "xn": ["Restless Mind", {"trigger": 0.3, "rest": 0.1}],
+		"xk": ["bloodspark", "Blood Spark", "Triggered skills deal 50% more damage, but each costs 2 HP."],
+		"u": [{"with_fire": 0.12}, {"with_fire": 0.12}, {"skill": 0.1}], "un": ["Ash Scholar", {"with_fire": 0.25, "skill": 0.15}],
+		"t": [{"main": 0.08}, {"shield": 10.0}, {"cdr": 0.03}]},
+	{"p": [{"cold": 0.14}, {"frost": 0.03}, {"cold": 0.14}], "pn": ["Black Ice", {"cold": 0.25, "frost": 0.05}],
+		"pk": ["coldblood", "Cold Blood", "Slowed and frozen enemies take 35% more damage from you, all others 10% less."],
+		"x": [{"minion": 0.15}, {"minion_speed": 0.08}, {"minion_life": 0.2}], "xn": ["Diggers' Guild", {"minion": 0.25, "minion_speed": 0.12}],
+		"xk": ["bonelord", "Bone Lord", "Minions deal 70% more damage, everything else 40% less."],
+		"u": [{"wide": 0.12}, {"cry": 0.12}, {"wide": 0.12}], "un": ["Broad Hands", {"wide": 0.25, "area": 0.08}],
+		"t": [{"main": 0.08}, {"hp": 0.06}, {"minion_speed": 0.06}]},
+]
+
 const RING := [["", {"minion": 0.15}], ["Bone Legion", {"minions": 1.0}], ["", {"minion": 0.15}],
 	["Soul Bond", {"minion": 0.15, "minion_life": 0.3}], ["", {"minion": 0.15}], ["Long Night", {"cdr": 0.06, "minion": 0.12}]]
 
@@ -84,7 +128,11 @@ const SLOTS := {"s": [130, 0], "a": [215, 0], "b": [292, -15], "c": [292, 15], "
 	"k": [515, 0], "g": [215, 30], "h": [375, 30], "m": [78, 30],
 	"w1": [447, 30], "w2": [510, 23.5], "w3": [573, 30], "w4": [510, 36.5], "wn": [510, 30],
 	"o1": [528, -14], "o2": [528, 14], "o3": [600, -7], "o4": [600, 7], "on": [665, 0], "q": [755, 0],
-	"v1": [640, 24], "v2": [640, 36], "vn": [705, 30], "z": [790, 30], "y": [730, 40]}
+	"v1": [640, 24], "v2": [640, 36], "vn": [705, 30], "z": [790, 30], "y": [730, 40],
+	"p1": [740, -9], "p2": [815, -6], "p3": [815, -12], "pn": [890, -9], "pk": [975, -9],
+	"x1": [740, 9], "x2": [815, 6], "x3": [815, 12], "xn": [890, 9], "xk": [975, 9],
+	"u1": [782, 21], "u2": [858, 22], "u3": [885, 30], "un": [960, 30],
+	"t1": [905, 0], "t2": [925, 19.5], "t3": [925, 40.5]}
 const SPREAD := 1.35
 
 static var nodes := _build()
@@ -96,11 +144,13 @@ static func _build() -> Dictionary:
 			var id := "%d%s" % [i, slot]
 			var at: Vector2 = Vector2.from_angle(deg_to_rad(-90 + 60 * i + SLOTS[slot][1])) * SLOTS[slot][0] * SPREAD
 			var node := {"pos": at, "links": [], "mods": {}, "name": "", "kind": "small"}
-			var d = SECTORS[i].get(slot, OUTER[i].get(slot))
+			var d = SECTORS[i].get(slot, OUTER[i].get(slot, FAR[i].get(slot)))
 			if slot == "y" and d == null:
 				continue # only the first sector has this one
 			if slot[0] in ["w", "o", "v"] and slot[1] != "n":
 				d = OUTER[i][slot[0]][int(slot[1]) - 1]
+			elif slot.length() == 2 and slot[1] in ["1", "2", "3"]:
+				d = FAR[i][slot[0]][int(slot[1]) - 1]
 			match slot:
 				"s":
 					node.kind = "start"
@@ -108,11 +158,11 @@ static func _build() -> Dictionary:
 					node.kind = "notable" if RING[i][0] != "" else "small"
 					node.name = RING[i][0]
 					node.mods = RING[i][1]
-				"n", "h", "wn", "on", "vn":
+				"n", "h", "wn", "on", "vn", "pn", "xn", "un":
 					node.kind = "notable"
 					node.name = d[0]
 					node.mods = d[1]
-				"k", "q", "z", "y":
+				"k", "q", "z", "y", "pk", "xk":
 					node.kind = "keystone"
 					node.name = d[1]
 					node.key = d[0]
@@ -131,12 +181,17 @@ static func _build() -> Dictionary:
 		for pair in [["s", "a"], ["a", "b"], ["a", "c"], ["b", "n"], ["c", "n"], ["n", "d"], ["n", "e"], ["d", "k"], ["e", "k"], ["a", "g"], ["c", "h"],
 			["h", "w1"], ["w1", "w2"], ["w1", "w4"], ["w2", "w3"], ["w4", "w3"], ["w3", "wn"],
 			["d", "o1"], ["e", "o2"], ["o1", "o3"], ["o2", "o4"], ["o3", "on"], ["o4", "on"], ["on", "q"],
-			["w3", "v1"], ["w3", "v2"], ["v1", "vn"], ["v2", "vn"], ["vn", "z"]]:
+			["w3", "v1"], ["w3", "v2"], ["v1", "vn"], ["v2", "vn"], ["vn", "z"],
+			["on", "p1"], ["p1", "p2"], ["p1", "p3"], ["p2", "pn"], ["p3", "pn"], ["pn", "pk"],
+			["on", "x1"], ["x1", "x2"], ["x1", "x3"], ["x2", "xn"], ["x3", "xn"], ["xn", "xk"],
+			["vn", "u1"], ["u1", "u2"], ["u2", "u3"], ["u2", "un"], ["u3", "un"],
+			["pn", "t1"], ["t1", "xn"], ["xn", "t2"], ["t2", "un"], ["un", "t3"]]:
 			_link(out, "%d%s" % [i, pair[0]], "%d%s" % [i, pair[1]])
 		if out.has("%dy" % i):
 			_link(out, "%dv2" % i, "%dy" % i)
 		_link(out, "%dg" % i, "%da" % j)
 		_link(out, "%dh" % i, "%db" % j)
+		_link(out, "%dt3" % i, "%dpn" % j)
 	return out
 
 static func _link(out: Dictionary, a: String, b: String) -> void:

@@ -35,13 +35,45 @@ VOID = (0.05, 0.05, 0.07)
 DEAD = (0.88, 0.8, 0.64)
 RUST = (0.54, 0.41, 0.36)
 
-parts = []  # [bmesh, colour, bones, glow]
+parts = []  # [bmesh, colour, bones, glow, zone]
+# Heroes and what they wear share one order of bones, so scripts/outfit.gd can join their meshes without looking.
+BONES = ["hips", "spine", "chest", "head"] + [b + s for b in ("upperarm", "lowerarm", "hand", "upperleg", "lowerleg", "foot") for s in (".l", ".r")]
+# Which piece of equipment takes the place of a part. "core" and "mark" always stay: the body and what makes a hero known.
+# "trunk" goes with the armor, because every armor brings its own.
+ZONES = ["core", "trunk", "mark", "helmet", "armor", "gloves", "belt", "shoes", "necklace", "trim"]
+BY_BONE = {"head": "helmet", "lowerarm": "gloves", "hand": "gloves", "hips": "belt", "lowerleg": "shoes", "foot": "shoes"}
+zone_now = [None]
 
 
 def add(bm, colour, bones, glow=False):
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    parts.append([bm, colour, bones, glow])
+    guess = BY_BONE.get(bones.split(".")[0], "armor") if isinstance(bones, str) else "armor"
+    parts.append([bm, colour, bones, glow, zone_now[0] or guess])
     return bm
+
+
+class zone:
+    """All parts made inside belong to this zone, unless an outer one is set already."""
+
+    def __init__(self, name):
+        self.name = name
+
+    def __enter__(self):
+        self.before = zone_now[0]
+        zone_now[0] = self.before or self.name
+
+    def __exit__(self, *_):
+        zone_now[0] = self.before
+
+
+def zoned(name):
+    def wrap(make):
+        def inside(*a, **k):
+            with zone(name):
+                return make(*a, **k)
+        inside.__name__ = make.__name__
+        return inside
+    return wrap
 
 
 def move(bm, *steps):
@@ -152,10 +184,12 @@ def cloth(colour, top, low, wide, y, bones, curve=0.12, torn=0.16, seed=1, narro
     add(bm, colour, bones)
 
 
+@zoned("mark")
 def cape(colour, low=0.32, wide=1.05, seed=3):
     cloth(colour, 1.56, low, wide, lambda k: 0.2 + 0.2 * k, back, 0.1, 0.24, seed, 0.62)
 
 
+@zoned("armor")
 def robe(colour, low=0.2, r=0.4, seed=2):
     bm = lathe([(low, r), (low + 0.18, r * 0.93), (0.6, r * 0.8), (0.8, 0.27), (0.98, 0.215)], 24, (0, 0, 0), 0.075, 8, 0.86)
     dice = random.Random(seed)
@@ -165,6 +199,7 @@ def robe(colour, low=0.2, r=0.4, seed=2):
     add(bm, colour, skirt)
 
 
+@zoned("armor")
 def tabard(colour, low=0.28, wide=0.36, seed=4, behind=True):
     cloth(colour, 0.93, low, wide, lambda k: -0.2 - 0.1 * k, skirt, 0.04, 0.16, seed, 0.85)
     if behind:
@@ -174,13 +209,17 @@ def tabard(colour, low=0.28, wide=0.36, seed=4, behind=True):
 # --- body ----------------------------------------------------------------------
 
 
+@zoned("core")
 def body(chest, belly, arm, fore, leg, shin, bulk=1.0, hand=None, trunk=True):
     b = bulk
     if trunk:
+        first = len(parts)
         add(lathe([(0.68, 0.13), (0.74, 0.2), (0.86, 0.225), (0.97, 0.2)], 14, (0, 0, 0), flat=0.78), leg, "hips")
         add(lathe([(0.9, 0.195), (1.02, 0.19 * b), (1.14, 0.205 * b), (1.24, 0.22 * b)], 14, (0, 0, 0), flat=0.76), belly, "spine")
         add(lathe([(1.12, 0.2 * b), (1.24, 0.275 * b), (1.38, 0.32 * b), (1.5, 0.29 * b), (1.57, 0.17), (1.6, 0.1)], 16, (0, 0, 0), flat=0.7), chest, "chest")
         add(lathe([(1.54, 0.105), (1.7, 0.09)], 10, (0, 0, 0)), belly, "chest")
+        for part in parts[first:]:
+            part[4] = "trunk" if part[4] == "core" else part[4]
     for s, bone in both("upperarm"):
         add(path([((s * 0.2, 0, ARM), 0.09 * b), ((s * 0.3, 0, ARM + 0.005), 0.115 * b), ((s * 0.42, 0, ARM), 0.105 * b), ((s * 0.6, 0, ARM), 0.075)]), arm, bone)
     for s, bone in both("lowerarm"):
@@ -197,11 +236,13 @@ def body(chest, belly, arm, fore, leg, shin, bulk=1.0, hand=None, trunk=True):
         add(move(shoe, turn("Z", -math.pi / 2), at(s * LEG, 0, 0.0)), shin, bone)
 
 
+@zoned("belt")
 def belt(colour, buckle, z=0.95):
     add(lathe([(z - 0.05, 0.225), (z - 0.04, 0.24), (z + 0.04, 0.24), (z + 0.05, 0.225)], 16, (0, 0, 0), flat=0.8), colour, "hips")
     add(box((0.13, 0.05, 0.12), (0, -0.2, z), 0.02), buckle, "hips")
 
 
+@zoned("armor")
 def pauldrons(colour, size=1.0, lames=3, spikes=0, trim=None, only=0):
     for s, bone in both("upperarm"):
         if only and s != only:
@@ -215,6 +256,7 @@ def pauldrons(colour, size=1.0, lames=3, spikes=0, trim=None, only=0):
             add(move(spike(0.045 * size, 0.24 * size), at(0, 0, 0.16 * size), turn("Y", a), at(s * 0.32, 0, ARM + 0.05)), BONE if spikes > 2 else IRON, bone)
 
 
+@zoned("gloves")
 def gauntlets(colour, size=1.0, knuckles=False):
     for s, bone in both("lowerarm"):
         cuff = lathe([(0.0, 0.135 * size), (0.06, 0.12 * size), (0.2, 0.092 * size), (0.3, 0.08 * size)], 10, (0, 0, 0))
@@ -226,6 +268,7 @@ def gauntlets(colour, size=1.0, knuckles=False):
                 add(move(spike(0.024, 0.09, 4), turn("Y", s * math.pi / 2), at(s * 1.09, y * size, ARM + 0.03)), BONE, bone)
 
 
+@zoned("shoes")
 def greaves(colour, size=1.0):
     for s, bone in both("lowerleg"):
         plate = slab([(-0.07, 0.12), (0.07, 0.12), (0.095, 0.36), (0.07, 0.47), (0, 0.55), (-0.07, 0.47), (-0.095, 0.36)], 0.09, (s * LEG, -0.07, 0), 0.03)
@@ -262,6 +305,7 @@ def fur(colour, r=0.3, z=1.5, n=17, seed=5, long=0.2):
             add(move(tuft, turn("Y", lean), turn("Z", a), at(math.cos(a) * r * (0.95 - 0.25 * ring), math.sin(a) * r * 0.7 * (0.95 - 0.25 * ring), z + 0.07 * ring)), colour, "chest")
 
 
+@zoned("necklace")
 def beads(colour, r, z, bone, n=16, size=0.045, low=0.12):
     for i in range(n):
         a = math.tau * i / n
@@ -353,10 +397,11 @@ def dancer():
     tabard(night, 0.22, 0.26, 7)
     belt(silk, STEEL)
     cloth(silk, 0.95, 0.35, 0.2, lambda k: -0.21 - 0.12 * k, skirt, 0.01, 0.2, 12, 0.5)
-    # Two long ends of the scarf.
-    for s in (-1, 1):
-        cloth(silk, 1.6, 0.62, 0.2, lambda k, s=s: 0.2 + 0.28 * k + 0.04 * s, back, 0.01, 0.3, 20 + s, 0.6)
-        move(parts[-1][0], at(s * 0.13, 0, 0))
+    with zone("mark"):
+        # Two long ends of the scarf.
+        for s in (-1, 1):
+            cloth(silk, 1.6, 0.62, 0.2, lambda k, s=s: 0.2 + 0.28 * k + 0.04 * s, back, 0.01, 0.3, 20 + s, 0.6)
+            move(parts[-1][0], at(s * 0.13, 0, 0))
     add(lathe([(1.5, 0.23), (1.56, 0.26), (1.66, 0.2), (1.7, 0.15)], 14, (0, 0, 0), 0.06, 5, 0.85), silk, "chest")
     hood(night, 0.06, 0.0, False)
     skull(VOID, 1.82, 0.95)
@@ -412,13 +457,14 @@ def sniper():
     add(move(strap, turn("Y", 0.55), at(-0.18, -0.215, 0.98)), dark, "chest")
     for i in range(4):
         add(box((0.035, 0.05, 0.11), (-0.12 + 0.075 * i, -0.24, 1.09 + 0.12 * i), 0.01), BRASS, "chest")
-    # A quiver full of bolts on the back.
-    quiver = lathe([(0.0, 0.085), (0.55, 0.11), (0.58, 0.12), (0.62, 0.11)], 9, (0, 0, 0))
-    add(move(quiver, turn("Y", -0.5), at(0.16, 0.27, 1.0)), HIDE, "chest")
-    for i in range(5):
-        a = math.tau * i / 5
-        bolt = path([((0, 0, 0.5), 0.012), ((0, 0, 0.74), 0.012), ((0, 0, 0.75), 0.034), ((0, 0, 0.86), 0.02)], 4)
-        add(move(bolt, at(math.cos(a) * 0.055, math.sin(a) * 0.055, 0), turn("Y", -0.5), at(0.16, 0.27, 1.0)), BONE, "chest")
+    with zone("mark"):
+        # A quiver full of bolts on the back.
+        quiver = lathe([(0.0, 0.085), (0.55, 0.11), (0.58, 0.12), (0.62, 0.11)], 9, (0, 0, 0))
+        add(move(quiver, turn("Y", -0.5), at(0.16, 0.27, 1.0)), HIDE, "chest")
+        for i in range(5):
+            a = math.tau * i / 5
+            bolt = path([((0, 0, 0.5), 0.012), ((0, 0, 0.74), 0.012), ((0, 0, 0.75), 0.034), ((0, 0, 0.86), 0.02)], 4)
+            add(move(bolt, at(math.cos(a) * 0.055, math.sin(a) * 0.055, 0), turn("Y", -0.5), at(0.16, 0.27, 1.0)), BONE, "chest")
     pauldrons((0.36, 0.28, 0.24), 0.9, 3, 0, dark, 1)
     gauntlets(dark, 0.95)
     greaves((0.36, 0.28, 0.24), 0.9)
@@ -451,12 +497,13 @@ def sage():
     for s, bone in both("upperarm"):
         sleeve = lathe([(0.0, 0.11), (0.2, 0.13), (0.3, 0.15)], 12, (0, 0, 0), 0.05, 5)
         add(move(sleeve, turn("Y", s * math.pi / 2), at(s * 0.28, 0, ARM)), ash, bone)
-    for s, bone in both("lowerarm"):
-        sleeve = lathe([(0.0, 0.12), (0.18, 0.17), (0.3, 0.215)], 12, (0, 0, 0), 0.06, 5)
-        for v in sleeve.verts:
-            v.co.x += 0.2 * smooth(0.05, 0.3, v.co.z) * (1 if v.co.x > 0 else 0)
-        add(move(sleeve, turn("Y", math.pi / 2), turn("Z", 0 if s > 0 else math.pi), at(s * 0.56, 0, ARM)), ash, bone)
-        add(slab([(-0.1, -0.01), (0.1, -0.006), (0.11, 0.004), (-0.09, 0.01)], 0.14, (s * 0.88, 0, ARM + 0.01), 0.0), ember, bone, True)
+    with zone("armor"):
+        for s, bone in both("lowerarm"):
+            sleeve = lathe([(0.0, 0.12), (0.18, 0.17), (0.3, 0.215)], 12, (0, 0, 0), 0.06, 5)
+            for v in sleeve.verts:
+                v.co.x += 0.2 * smooth(0.05, 0.3, v.co.z) * (1 if v.co.x > 0 else 0)
+            add(move(sleeve, turn("Y", math.pi / 2), turn("Z", 0 if s > 0 else math.pi), at(s * 0.56, 0, ARM)), ash, bone)
+            add(slab([(-0.1, -0.01), (0.1, -0.006), (0.11, 0.004), (-0.09, 0.01)], 0.14, (s * 0.88, 0, ARM + 0.01), 0.0), ember, bone, True)
     pauldrons(IRON, 0.95, 2, 2)
     # A high broken collar.
     for i in range(9):
@@ -522,11 +569,12 @@ def binder():
             z = 1.44 - 0.075 * i
             add(path([((s * 0.02, -0.245, z), 0.02), ((s * 0.13, -0.24, z + 0.02), 0.021), ((s * (0.245 - 0.012 * i), -0.13, z), 0.017), ((s * (0.28 - 0.015 * i), 0.0, z - 0.02), 0.006)], 5), BONE, "chest")
     add(box((0.045, 0.045, 0.33), (0, -0.25, 1.33), 0.012), BONE, "chest")
-    for s, bone in both("lowerarm"):
-        sleeve = lathe([(0.0, 0.11), (0.18, 0.16), (0.3, 0.2)], 12, (0, 0, 0), 0.06, 5)
-        for v in sleeve.verts:
-            v.co.x += 0.2 * smooth(0.05, 0.3, v.co.z) * (1 if v.co.x > 0 else 0)
-        add(move(sleeve, turn("Y", math.pi / 2), turn("Z", 0 if s > 0 else math.pi), at(s * 0.56, 0, ARM)), plum, bone)
+    with zone("armor"):
+        for s, bone in both("lowerarm"):
+            sleeve = lathe([(0.0, 0.11), (0.18, 0.16), (0.3, 0.2)], 12, (0, 0, 0), 0.06, 5)
+            for v in sleeve.verts:
+                v.co.x += 0.2 * smooth(0.05, 0.3, v.co.z) * (1 if v.co.x > 0 else 0)
+            add(move(sleeve, turn("Y", math.pi / 2), turn("Z", 0 if s > 0 else math.pi), at(s * 0.56, 0, ARM)), plum, bone)
     # A skull on each shoulder.
     for s, bone in both("upperarm"):
         add(move(ball(0.125, 12, 8), grow(0.95, 1.1, 0.95), at(s * 0.33, -0.01, ARM + 0.09)), BONE, bone)
@@ -565,11 +613,12 @@ def witch():
     for i in range(4):
         for s in (-1, 1):
             add(path([((s * 0.075, -0.205 - 0.012 * i, 1.14 + 0.075 * i), 0.011), ((-s * 0.075, -0.215 - 0.012 * i, 1.2 + 0.075 * i), 0.011)], 4), BONE, "chest")
-    for s, bone in both("lowerarm"):
-        sleeve = lathe([(0.0, 0.11), (0.16, 0.17), (0.3, 0.25)], 12, (0, 0, 0), 0.08, 5)
-        for v in sleeve.verts:
-            v.co.x += 0.28 * smooth(0.05, 0.3, v.co.z) * (1 if v.co.x > 0 else 0)
-        add(move(sleeve, turn("Y", math.pi / 2), turn("Z", 0 if s > 0 else math.pi), at(s * 0.56, 0, ARM)), gown, bone)
+    with zone("armor"):
+        for s, bone in both("lowerarm"):
+            sleeve = lathe([(0.0, 0.11), (0.16, 0.17), (0.3, 0.25)], 12, (0, 0, 0), 0.08, 5)
+            for v in sleeve.verts:
+                v.co.x += 0.28 * smooth(0.05, 0.3, v.co.z) * (1 if v.co.x > 0 else 0)
+            add(move(sleeve, turn("Y", math.pi / 2), turn("Z", 0 if s > 0 else math.pi), at(s * 0.56, 0, ARM)), gown, bone)
     # Long nails.
     for s, bone in both("hand"):
         for y in (-0.05, 0.0, 0.05):
@@ -617,14 +666,15 @@ def crow():
     def feather(long, wide):
         return slab([(-wide * 0.4, 0), (wide * 0.4, 0), (wide * 0.55, long * 0.6), (0, long), (-wide * 0.55, long * 0.6)], 0.025, (0, 0, 0), 0.006)
 
-    # Two folded wings: rows of long feathers from the shoulders down the back.
-    for s in (-1, 1):
-        for i in range(6):
-            quill = feather(1.18 - 0.1 * i, 0.15)
-            add(move(quill, turn("Y", math.pi - s * (0.02 + 0.115 * i)), turn("X", 0.17 + 0.012 * i), at(s * (0.06 + 0.055 * i), 0.2 - 0.012 * i, 1.55)), black if i % 2 else sheen, back)
-        for i in range(5):
-            quill = feather(0.52 - 0.03 * i, 0.13)
-            add(move(quill, turn("Y", math.pi - s * (0.1 + 0.2 * i)), turn("X", 0.28), at(s * (0.07 + 0.065 * i), 0.21 - 0.012 * i, 1.58)), sheen if i % 2 else black, "chest")
+    with zone("mark"):
+        # Two folded wings: rows of long feathers from the shoulders down the back.
+        for s in (-1, 1):
+            for i in range(6):
+                quill = feather(1.18 - 0.1 * i, 0.15)
+                add(move(quill, turn("Y", math.pi - s * (0.02 + 0.115 * i)), turn("X", 0.17 + 0.012 * i), at(s * (0.06 + 0.055 * i), 0.2 - 0.012 * i, 1.55)), black if i % 2 else sheen, back)
+            for i in range(5):
+                quill = feather(0.52 - 0.03 * i, 0.13)
+                add(move(quill, turn("Y", math.pi - s * (0.1 + 0.2 * i)), turn("X", 0.28), at(s * (0.07 + 0.065 * i), 0.21 - 0.012 * i, 1.58)), sheen if i % 2 else black, "chest")
     for s, bone in both("upperarm"):
         for i in range(5):
             quill = feather(0.46 - 0.035 * i, 0.12)
@@ -664,14 +714,15 @@ def alchemist():
         add(move(strap, turn("Y", s * 0.35), at(s * 0.11, -0.215, 1.41)), HIDE, "chest")
     gauntlets((0.24, 0.22, 0.21), 1.3)
     pauldrons(HIDE, 0.95, 2, 0)
-    # The still on the back: two glass vessels, a copper dome and a pipe over the shoulder.
-    for s in (-1, 1):
-        add(lathe([(1.06, 0.05), (1.08, 0.115), (1.42, 0.115), (1.46, 0.05)], 10, (s * 0.155, 0.33, 0)), brew if s > 0 else amber, "chest", True)
-        for z in (1.07, 1.25, 1.44):
-            add(lathe([(z - 0.022, 0.12), (z - 0.018, 0.13), (z + 0.018, 0.13), (z + 0.022, 0.12)], 10, (s * 0.155, 0.33, 0)), BRASS, "chest")
-    add(move(ball(0.17, 12, 8, -0.1), at(0, 0.34, 1.52)), BRASS, "chest")
-    add(path([((0, 0.34, 1.68), 0.045), ((0.03, 0.36, 1.86), 0.042), ((0.2, 0.32, 1.95), 0.04), ((0.32, 0.16, 1.85), 0.036), ((0.33, 0.04, 1.68), 0.034)], 7), BRASS, "chest")
-    add(box((0.4, 0.08, 0.42), (0, 0.22, 1.27), 0.02), HIDE, "chest")
+    with zone("mark"):
+        # The still on the back: two glass vessels, a copper dome and a pipe over the shoulder.
+        for s in (-1, 1):
+            add(lathe([(1.06, 0.05), (1.08, 0.115), (1.42, 0.115), (1.46, 0.05)], 10, (s * 0.155, 0.33, 0)), brew if s > 0 else amber, "chest", True)
+            for z in (1.07, 1.25, 1.44):
+                add(lathe([(z - 0.022, 0.12), (z - 0.018, 0.13), (z + 0.018, 0.13), (z + 0.022, 0.12)], 10, (s * 0.155, 0.33, 0)), BRASS, "chest")
+        add(move(ball(0.17, 12, 8, -0.1), at(0, 0.34, 1.52)), BRASS, "chest")
+        add(path([((0, 0.34, 1.68), 0.045), ((0.03, 0.36, 1.86), 0.042), ((0.2, 0.32, 1.95), 0.04), ((0.32, 0.16, 1.85), 0.036), ((0.33, 0.04, 1.68), 0.034)], 7), BRASS, "chest")
+        add(box((0.4, 0.08, 0.42), (0, 0.22, 1.27), 0.02), HIDE, "chest")
     belt(HIDE, BRASS)
     # Vials on the belt and across the chest.
     for i, x in enumerate((-0.21, -0.12, 0.12, 0.21)):
@@ -756,14 +807,15 @@ def crier():
     for x in (-0.21, -0.11, 0.11, 0.21):
         bell = lathe([(0.0, 0.05), (0.015, 0.052), (0.05, 0.033), (0.085, 0.026), (0.1, 0.008)], 9, (0, 0, 0))
         add(move(bell, at(x, -0.235 + 0.05 * (abs(x) > 0.15), 0.79)), bronze, "hips")
-    # Two torn banners on poles behind the shoulders, with skulls on their tips.
-    for s in (-1, 1):
-        add(path([((s * 0.13, 0.24, 1.0), 0.022), ((s * 0.42, 0.3, 2.35), 0.02)], 6), HIDE, "chest")
-        add(move(ball(0.07, 9, 6), grow(0.9, 1, 1.1), at(s * 0.43, 0.3, 2.41)), BONE, "chest")
-        flag = slab([(0, 0), (0.0, -0.62), (0.07, -0.5), (0.13, -0.72), (0.2, -0.55), (0.27, -0.66), (0.27, 0)], 0.025, (0, 0, 0), 0.0)
-        if s < 0:
-            flag = move(flag, grow(-1, 1, 1))
-        add(move(flag, turn("Y", s * 0.06), at(s * 0.4, 0.31, 2.28)), wine, "chest")
+    with zone("mark"):
+        # Two torn banners on poles behind the shoulders, with skulls on their tips.
+        for s in (-1, 1):
+            add(path([((s * 0.13, 0.24, 1.0), 0.022), ((s * 0.42, 0.3, 2.35), 0.02)], 6), HIDE, "chest")
+            add(move(ball(0.07, 9, 6), grow(0.9, 1, 1.1), at(s * 0.43, 0.3, 2.41)), BONE, "chest")
+            flag = slab([(0, 0), (0.0, -0.62), (0.07, -0.5), (0.13, -0.72), (0.2, -0.55), (0.27, -0.66), (0.27, 0)], 0.025, (0, 0, 0), 0.0)
+            if s < 0:
+                flag = move(flag, grow(-1, 1, 1))
+            add(move(flag, turn("Y", s * 0.06), at(s * 0.4, 0.31, 2.28)), wine, "chest")
     # The helm is a cracked bell. A voice glows behind the slits of its mouth.
     add(lathe([(1.55, 0.3), (1.57, 0.305), (1.63, 0.262), (1.76, 0.222), (1.95, 0.205), (2.07, 0.17), (2.14, 0.09), (2.15, 0.03)], 20, (0, 0, 0)), bronze, "head")
     for z, r in ((1.655, 0.262), (1.96, 0.213)):
@@ -975,11 +1027,12 @@ def abbot():
     for s in (-1, 1):
         cloth(gold, 1.5, 0.4, 0.12, lambda k: -0.29 - 0.06 * k, lambda p: [("chest", 1.0)] if p.z > 0.98 else skirt(p), 0.01, 0.06, 5 + s, 1.0)
         move(parts[-1][0], at(s * 0.12, 0, 0))
-    for s, bone in both("lowerarm"):
-        sleeve = lathe([(0.0, 0.12), (0.18, 0.18), (0.3, 0.23)], 12, (0, 0, 0), 0.06, 5)
-        for v in sleeve.verts:
-            v.co.x += 0.22 * smooth(0.05, 0.3, v.co.z) * (1 if v.co.x > 0 else 0)
-        add(move(sleeve, turn("Y", math.pi / 2), turn("Z", 0 if s > 0 else math.pi), at(s * 0.56, 0, ARM)), wine, bone)
+    with zone("armor"):
+        for s, bone in both("lowerarm"):
+            sleeve = lathe([(0.0, 0.12), (0.18, 0.18), (0.3, 0.23)], 12, (0, 0, 0), 0.06, 5)
+            for v in sleeve.verts:
+                v.co.x += 0.22 * smooth(0.05, 0.3, v.co.z) * (1 if v.co.x > 0 else 0)
+            add(move(sleeve, turn("Y", math.pi / 2), turn("Z", 0 if s > 0 else math.pi), at(s * 0.56, 0, ARM)), wine, bone)
     for s, bone in both("upperarm"):
         add(path([((s * 0.24, 0, ARM), 0.14), ((s * 0.42, 0, ARM), 0.12), ((s * 0.6, 0, ARM), 0.12)]), wine, bone)
     cape(wine, 0.14, 1.2, 4)
@@ -1027,7 +1080,8 @@ def sword():
     add(move(ball(0.055, 8, 6), at(0, 0, -0.3)), BRASS, "hand")
     add(slab([(-0.25, 0.19), (-0.23, 0.12), (0, 0.15), (0.23, 0.12), (0.25, 0.19), (0.08, 0.21), (-0.08, 0.21)], 0.075, (0, 0, 0), 0.015), IRON, "hand")
     add(blade([(0.18, 0.09), (0.3, 0.075), (1.15, 0.062), (1.45, 0.003)]), STEEL, "hand")
-    add(blade([(0.2, 0.03), (0.95, 0.018), (1.0, 0.002)], flat=0.95), IRON, "hand")
+    with zone("trim"):
+        add(blade([(0.2, 0.03), (0.95, 0.018), (1.0, 0.002)], flat=0.95), IRON, "hand")
 
 
 def crescent(s, big=1.0, holes=True):
@@ -1042,7 +1096,8 @@ def axe():
     add(move(spike(0.045, 0.16), turn("X", math.pi), at(0, 0, -0.44)), IRON, "hand")
     for s in (-1, 1):
         add(crescent(s), STEEL, "hand")
-        add(slab([(s * 0.02, 0.68), (s * 0.24, 0.74), (s * 0.24, 0.94), (s * 0.02, 0.98)][:: s], 0.1, (0, 0, 0), 0.02), IRON, "hand")
+        with zone("trim"):
+            add(slab([(s * 0.02, 0.68), (s * 0.24, 0.74), (s * 0.24, 0.94), (s * 0.02, 0.98)][:: s], 0.1, (0, 0, 0), 0.02), IRON, "hand")
     add(blade([(1.12, 0.05), (1.2, 0.06), (1.44, 0.003)]), IRON, "hand")
 
 
@@ -1061,7 +1116,9 @@ def knife():
 def staff():
     glow = (1.0, 0.5, 0.15)
     add(path([((0, 0, -0.9), 0.02), ((0.015, 0, -0.4), 0.034), ((-0.015, 0, 0.3), 0.036), ((0, 0, 0.78), 0.044)], 7), HIDE, "hand")
-    add(lathe([(0.72, 0.05), (0.78, 0.085), (0.84, 0.06)], 9, (0, 0, 0)), IRON, "hand")
+    with zone("trim"):
+        add(lathe([(0.72, 0.05), (0.78, 0.085), (0.84, 0.06)], 9, (0, 0, 0)), IRON, "hand")
+        add(lathe([(0.42, 0.04), (0.45, 0.056), (0.55, 0.056), (0.58, 0.04)], 9, (0, 0, 0)), IRON, "hand")
     # Iron claws around a coal.
     for i in range(5):
         a = math.tau * i / 5
@@ -1078,7 +1135,8 @@ def crossbow():
     # Laid along the arm: forward is -Y, as the model it replaces.
     add(slab([(-0.28, -0.1), (-0.1, -0.13), (0.1, -0.05), (0.9, -0.03), (0.92, 0.05), (-0.05, 0.06), (-0.28, 0.02)], 0.085, (0, 0, 0), 0.02), HIDE, "hand")
     move(parts[-1][0], turn("Z", -math.pi / 2))
-    add(box((0.035, 0.86, 0.03), (0, -0.45, 0.065), 0.0), STEEL, "hand")
+    with zone("trim"):
+        add(box((0.035, 0.86, 0.03), (0, -0.45, 0.065), 0.0), STEEL, "hand")
     for s in (-1, 1):
         add(path([((s * 0.02, -0.86, 0.03), 0.045), ((s * 0.25, -0.88, 0.03), 0.04), ((s * 0.45, -0.78, 0.03), 0.032), ((s * 0.6, -0.6, 0.03), 0.02), ((s * 0.64, -0.62, 0.03), 0.006)], 6), IRON, "hand")
         add(path([((s * 0.6, -0.61, 0.045), 0.009), ((0, -0.2, 0.06), 0.009)], 4), BONE, "hand")
@@ -1091,7 +1149,9 @@ def crossbow():
 
 def finish(name, fine=0.15, most=700):
     corners, normals, colours, bones, weights, index = [], [], [], [], [], []
-    names = []
+    names = list(BONES)
+    cuts = []  # [zone, first corner, corners, first index, indices]
+    parts.sort(key=lambda p: ZONES.index(p[4]) if p[4] in ZONES else 99)
     for bm, *_ in parts:
         bmesh.ops.triangulate(bm, faces=bm.faces)
         for _ in range(2):
@@ -1113,7 +1173,13 @@ def finish(name, fine=0.15, most=700):
         z = dice.uniform(0.08, 1.0)
         a = dice.uniform(0, math.tau)
         ways.append(Vector((math.cos(a) * math.sqrt(1 - z * z), math.sin(a) * math.sqrt(1 - z * z), z)))
-    for bm, colour, bone, glow in parts:
+    for bm, colour, bone, glow, where in parts:
+        if where == "ghost":
+            # A mannequin that only casts shade on what is worn over it.
+            bm.free()
+            continue
+        if not cuts or cuts[-1][0] != where:
+            cuts.append([where, len(corners) // 3, 0, len(index), 0])
         bm.normal_update()
         bm.verts.index_update()
         edge = {}
@@ -1157,13 +1223,15 @@ def finish(name, fine=0.15, most=700):
             index[-1], index[-2] = index[-2], index[-1]
         bpy.data.meshes.remove(mesh)
         bm.free()
+        cuts[-1][2] = len(corners) // 3 - cuts[-1][1]
+        cuts[-1][4] = len(index) - cuts[-1][3]
     whole.free()
     count = len(index) // 3
     print("FIGURE %-16s %5d triangles, %5d corners, %d parts" % (name, count, len(corners) // 3, len(parts)))
     if count < 40 or count > 22000:
         raise SystemExit("FIGURE FAILED: %s has %d triangles" % (name, count))
     with open(os.path.join(OUT, name + ".json"), "w") as f:
-        json.dump({"v": corners, "n": normals, "c": colours, "b": bones, "w": weights, "names": names, "i": index}, f, separators=(",", ":"))
+        json.dump({"v": corners, "n": normals, "c": colours, "b": bones, "w": weights, "names": names, "cuts": cuts, "i": index}, f, separators=(",", ":"))
     parts.clear()
 
 
