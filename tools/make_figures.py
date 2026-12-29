@@ -1,6 +1,6 @@
 """Builds the heroes, the human enemies and their weapons with Blender as a Python module.
 
-Usage: python tools/make_figures.py <folder>
+Usage: python tools/make_figures.py <folder> [first step]
 Writes one <name>.json per figure: corners, normals, colours, bones and triangles, Y up. Bodies stand in a T-pose whose joints
 are those of scripts/figure.gd, so the animations of the KayKit skeleton move them. The fourth colour value is 0 where it glows.
 """
@@ -18,7 +18,7 @@ from mathutils.bvhtree import BVHTree
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from make_props import box, cross_outline, cut, lathe, slab, tube  # noqa: E402
 
-OUT = sys.argv[-1]
+OUT = ""
 # Joints in the T-pose. They follow from STRETCH in scripts/figure.gd.
 HIPS, SPINE, CHEST, NECK = 0.69, 0.92, 1.333, 1.629
 SHOULDER, ELBOW, WRIST, ARM = 0.276, 0.59, 0.928, 1.48
@@ -774,16 +774,20 @@ def finish(name, fine=0.15, most=700):
     parts.clear()
 
 
+ALL = {
+    0.15: (reaver, dancer, monk, sniper, sage, oath, binder, plague),
+    0.3: (penitent, cantor, flagellant, brute),
+    0.2: (sword, axe, hatchet, knife, staff, crossbow),
+}
+
 if __name__ == "__main__":
+    # A second and third argument build only every n-th shape, so several of these can run side by side.
+    OUT = sys.argv[1]
+    first, step = (int(sys.argv[2]), int(sys.argv[3])) if len(sys.argv) > 3 else (0, 1)
     os.makedirs(OUT, exist_ok=True)
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    for make in (reaver, dancer, monk, sniper, sage, oath, binder, plague):
+    shapes = [(fine, make) for fine, group in ALL.items() for make in group]
+    for fine, make in shapes[first::step]:
         make()
-        finish("figure_" + make.__name__)
-    for make in (penitent, cantor, flagellant, brute):
-        make()
-        finish("figure_" + make.__name__, 0.3)
-    for make in (sword, axe, hatchet, knife, staff, crossbow):
-        make()
-        finish("weapon_" + make.__name__, 0.2)
+        finish(("weapon_" if fine == 0.2 else "figure_") + make.__name__, fine)
     print("FIGURES DONE")

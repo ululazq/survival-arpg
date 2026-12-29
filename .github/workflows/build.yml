@@ -85,8 +85,9 @@ jobs:
           pip install -q "bpy==4.5.*" --extra-index-url https://download.blender.org/pypi/
           mkdir -p /tmp/gothic
           python tools/make_props.py /tmp/gothic & a=$!
-          python tools/make_figures.py /tmp/gothic & b=$!
-          wait $a; wait $b
+          jobs=""
+          for i in 0 1 2; do python tools/make_figures.py /tmp/gothic $i 3 & jobs="$jobs $!"; done
+          for p in $a $jobs; do wait $p; done
 
       - name: Prepare models
         if: steps.models.outputs.cache-hit != 'true'
