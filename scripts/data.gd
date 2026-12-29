@@ -394,9 +394,9 @@ const SKILLS := {
 	"v_pale": {"name": "Vigil of the Pale", "text": "+45 soul shield."},
 	"h_frail": {"name": "Hex of Frailty", "text": "Enemies near you take 18% more damage."},
 	"h_lead": {"name": "Hex of Lead", "text": "Enemies near you move 30% slower, bosses 15%."},
-	"h_bare": {"name": "Hex of Naked Bone", "text": "Enemies near you lose their resistance, and their weakness counts double."},
-	"h_reap": {"name": "Hex of the Reaper", "text": "Enemies near you die when a hit leaves them below 12% HP, minibosses below 4%. Bosses resist it."},
-	"h_eye": {"name": "Hex of the Evil Eye", "text": "+12% critical chance and +40% critical damage against enemies near you."},
+	"h_bare": {"name": "Hex of Bone", "text": "Enemies near you lose their resistance, and their weakness counts double."},
+	"h_reap": {"name": "Hex of Reaping", "text": "Enemies near you die when a hit leaves them below 12% HP, minibosses below 4%. Bosses resist it."},
+	"h_eye": {"name": "Hex of the Eye", "text": "+12% critical chance and +40% critical damage against enemies near you."},
 }
 
 ## Passive skills work on their own. A build holds two of them.
