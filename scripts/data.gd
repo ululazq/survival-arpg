@@ -5,6 +5,7 @@ extends RefCounted
 ## A build is a weapon for the basic attack, two passive skills, and five pieces of equipment with sockets.
 ## The first socket of a piece holds any active skill, the others the supports that change only this skill.
 ## One of the five is the main skill and works by itself. The others have a button, or a support that casts them.
+## Auras need neither: they burn all the time and lock a part of the hero's life for it.
 const Elements = preload("res://scripts/elements.gd")
 
 const HEROES := {
@@ -36,7 +37,7 @@ const HEROES := {
 	"oath": {"name": "Oathguard", "sector": 5, "hp": 145.0, "speed": 198.0,
 		"build": {"weapon": "sword", "lead": "weapon", "passives": ["stone", "crown"], "links": {
 			"weapon": ["lance", "wider", "heavy", "frost", "ignite", "opener"], "armor": ["ward", "onhurt", "wider", "heavy", "frost", "knock"],
-			"helmet": ["quake", "wider", "heavy", "knock"], "gloves": ["banner", "swift", "", ""], "shoes": ["dash", "swift", "", ""]}},
+			"helmet": ["quake", "wider", "heavy", "knock"], "gloves": ["v_stone", "warm", "", ""], "shoes": ["dash", "swift", "", ""]}},
 		"text": "Take 20% less damage. Being hit releases a shockwave."},
 	"binder": {"name": "Gravebinder", "sector": 6, "hp": 110.0, "speed": 205.0,
 		"build": {"weapon": "fire", "lead": "weapon", "passives": ["grave", "wisp"], "links": {
@@ -150,6 +151,13 @@ const SUPPORTS := {
 	"quickvenom": {"name": "Quick Venom", "need": "", "text": "The skill poisons 40% harder, and all your poison works twice as fast."},
 	"conduct": {"name": "Conduction", "need": "", "text": "Hits on shocked enemies arc to another one for 60%. Shocked bosses take 20% more."},
 	"brittle": {"name": "Brittle Bones", "need": "", "text": "+25% critical chance against slowed or frozen enemies."},
+	"devotion": {"name": "Devotion", "need": "aura", "text": "The aura is 40% stronger and locks 40% more."},
+	"thrift": {"name": "Trimmed Wick", "need": "aura", "text": "The aura locks 35% less, but is 15% weaker."},
+	"soulbound": {"name": "Soul Bound", "need": "aura", "text": "The aura locks soul shield instead of HP, the same amount."},
+	"lastlight": {"name": "Last Light", "need": "aura", "text": "The aura is 50% stronger while you have half of your max HP or less."},
+	"warm": {"name": "Warm Candle", "need": "aura", "text": "Heals 1 HP per second for every 10% the aura locks."},
+	"shared": {"name": "Shared Vigil", "need": "aura", "text": "While the aura burns, your minions deal 15% more damage."},
+	"longcry": {"name": "Long Breath", "need": "cry", "text": "The shout lasts 60% longer, or strengthens 3 more uses."},
 }
 
 const MOVES := ["dash", "roll", "blink", "leap", "charge", "ghost", "hook", "vault"]
@@ -221,7 +229,60 @@ static func linked(old: Dictionary, hero_links: Dictionary) -> Dictionary:
 
 const KINDS := {"leap": ["area"], "charge": ["area"], "hook": ["area"], "vault": ["proj"], "ward": ["area"], "golem": ["minion", "area"], "decoy": ["area"], "offering": ["area"]}
 
+## Auras burn without a button. "lock" is the part of max HP they take away while they do.
+## Those with a radius "r" are hexes: they weaken enemies around the hero instead of helping him.
+const AURAS := {
+	"v_fire": {"lock": 0.25}, "v_cold": {"lock": 0.25}, "v_light": {"lock": 0.25}, "v_poison": {"lock": 0.25}, "v_phys": {"lock": 0.25},
+	"v_haste": {"lock": 0.25}, "v_eye": {"lock": 0.25}, "v_mind": {"lock": 0.2}, "v_bone": {"lock": 0.25},
+	"v_stone": {"lock": 0.15}, "v_mend": {"lock": 0.15}, "v_pale": {"lock": 0.2},
+	"h_frail": {"lock": 0.25, "r": 250.0}, "h_lead": {"lock": 0.15, "r": 250.0}, "h_bare": {"lock": 0.15, "r": 250.0}, "h_reap": {"lock": 0.2, "r": 230.0}, "h_eye": {"lock": 0.2, "r": 250.0},
+}
+const CRIES := ["c_war", "c_iron", "c_dread"]
+const MOST_LOCKED := 0.9 # some life always stays free
+const PALE := 45.0       # soul shield of the Vigil of the Pale
+
+## Max HP and soul shield of a build. "whole" is the max HP before Hollow Vessel takes it.
+static func body(base: float, mods: Dictionary, perks: Array) -> Dictionary:
+	var whole := roundf(base * (1.0 + mods.get("hp", 0.0)) * (0.5 if "glass" in perks else 1.0) * (0.75 if "evade" in perks else 1.0))
+	var shield: float = mods.get("shield", 0.0)
+	if "hollow" in perks:
+		return {"whole": whole, "hp": 1.0, "shield": shield + roundf(whole * 0.5)}
+	return {"whole": whole, "hp": whole, "shield": shield}
+
+## The auras of a build in the order of the equipment. Each lights if enough life is left for it.
+## rows: [skill, supports that work]. "lock" is a part of max HP, or of the soul shield if "soul" is set.
+static func candles(rows: Array, life: Dictionary, mods: Dictionary, perks: Array) -> Array:
+	var out := []
+	var hollow := "hollow" in perks
+	var hp_left := MOST_LOCKED
+	var soul_left := MOST_LOCKED
+	for row in rows:
+		if not AURAS.has(row[0]):
+			continue
+		var hex: bool = AURAS[row[0]].has("r")
+		var lock: float = AURAS[row[0]].lock * (1.4 if "devotion" in row[1] else 1.0) * (0.65 if "thrift" in row[1] else 1.0) * (1.0 - minf(0.5, mods.get("thrift", 0.0)))
+		var soul: bool = hollow or "soulbound" in row[1]
+		if soul and not hollow:
+			lock = lock * life.whole / life.shield if life.shield > 0.0 else 9.0
+		var lit: bool = lock <= (soul_left if soul else hp_left) + 0.0001
+		if lit and soul:
+			soul_left -= lock
+		elif lit:
+			hp_left -= lock
+		var k: float = (1.0 + mods.get("hex" if hex else "aura", 0.0)) * (1.4 if "devotion" in row[1] else 1.0) * (0.85 if "thrift" in row[1] else 1.0)
+		if "hexer" in perks:
+			k *= 1.6 if hex else 0.7
+		out.append({"id": row[0], "supports": row[1], "lock": lock, "soul": soul, "lit": lit, "hex": hex, "k": k})
+	var burning := out.filter(func(a): return a.lit)
+	if "lonewick" in perks and burning.size() == 1:
+		burning[0].k *= 2.0
+	return out
+
 static func kinds(skill: String, supports: Array) -> Array:
+	if AURAS.has(skill):
+		return ["aura", "wide"] if AURAS[skill].has("r") else ["aura"]
+	if skill in CRIES:
+		return ["none", "cry", "wide"]
 	var out: Array = MAINS[skill].kinds.duplicate() if MAINS.has(skill) else KINDS.get(skill, ["none"]).duplicate()
 	if "melee" in out and "spirit" in supports:
 		out.append("proj")
@@ -236,6 +297,11 @@ static func element(id: String) -> String:
 static func works(support: String, skill: String, supports: Array, lead := true) -> bool:
 	if skill == "":
 		return false
+	var have := kinds(skill, supports)
+	if support == "wider" and "wide" in have:
+		return true
+	if AURAS.has(skill):
+		return SUPPORTS[support].need == "aura"
 	if Elements.RITES.has(support):
 		var own := element(skill)
 		return own != "" and Elements.RITES[support] != own and Elements.turned(own, supports) in ["", Elements.RITES[support]]
@@ -243,7 +309,6 @@ static func works(support: String, skill: String, supports: Array, lead := true)
 	if need == "cast":
 		var first: Array = supports.filter(func(id): return id != "" and SUPPORTS[id].has("trigger"))
 		return not lead and not skill in MOVES and (first.is_empty() or first[0] == support)
-	var have := kinds(skill, supports)
 	match need:
 		"any": return true
 		"lead": return lead
@@ -301,6 +366,26 @@ const SKILLS := {
 	"hour": {"name": "Dead Hour", "cd": 15.0, "text": "For 4 seconds enemies, their shots and bosses move at less than half speed."},
 	"decoy": {"name": "Scarecrow", "cd": 11.0, "text": "Enemies attack it for 5 seconds. Then it explodes. Fire."},
 	"offering": {"name": "Blood Offering", "cd": 6.0, "text": "Pay 12% of your max HP to blast everything near you. Physical."},
+	"c_war": {"name": "War Cry", "cd": 10.0, "text": "For 6 seconds you deal 4% more damage for each enemy near you, up to 40%. Bosses and minibosses count as ten."},
+	"c_iron": {"name": "Cry of Iron", "cd": 11.0, "text": "For 6 seconds you take 3% less damage for each enemy near you, up to 30%. Each also heals 1% of your HP and soul shield."},
+	"c_dread": {"name": "Cry of Dread", "cd": 9.0, "text": "Enemies near you are thrown back and freeze in fear for a second. The next 6 uses of your main skill deal 50% more damage."},
+	"v_fire": {"name": "Vigil of Embers", "text": "You deal 22% more fire damage, and burning is 25% stronger."},
+	"v_cold": {"name": "Vigil of Frost", "text": "You deal 22% more cold damage, and cold hits freeze almost twice as often."},
+	"v_light": {"name": "Vigil of Storms", "text": "You deal 22% more lightning damage, and lightning hits shock more often."},
+	"v_poison": {"name": "Vigil of Venom", "text": "You deal 22% more poison damage, and poison hits poison 25% harder."},
+	"v_phys": {"name": "Vigil of Iron", "text": "You deal 22% more physical damage, and physical hits cause bleeding twice as often."},
+	"v_haste": {"name": "Vigil of Haste", "text": "Main skill and basic attack are 18% faster, and you move 8% faster."},
+	"v_eye": {"name": "Vigil of the Eye", "text": "+12% critical chance and +40% critical damage."},
+	"v_mind": {"name": "Vigil of the Mind", "text": "Skills with a button and triggers recharge 25% faster."},
+	"v_bone": {"name": "Vigil of Bones", "text": "Minions deal 35% more damage and attack 15% faster."},
+	"v_stone": {"name": "Vigil of Stone", "text": "You take 22% less damage."},
+	"v_mend": {"name": "Vigil of Mending", "text": "Heals 2 HP per second."},
+	"v_pale": {"name": "Vigil of the Pale", "text": "+45 soul shield."},
+	"h_frail": {"name": "Hex of Frailty", "text": "Enemies near you take 18% more damage."},
+	"h_lead": {"name": "Hex of Lead", "text": "Enemies near you move 30% slower, bosses 15%."},
+	"h_bare": {"name": "Hex of Naked Bone", "text": "Enemies near you lose their resistance, and their weakness counts double."},
+	"h_reap": {"name": "Hex of the Reaper", "text": "Enemies near you die when a hit leaves them below 12% HP, minibosses below 4%. Bosses resist it."},
+	"h_eye": {"name": "Hex of the Evil Eye", "text": "+12% critical chance and +40% critical damage against enemies near you."},
 }
 
 ## Passive skills work on their own. A build holds two of them.
@@ -346,6 +431,7 @@ const UPGRADES := {
 	"echo": {"name": "Echo", "text": "Every 5th use of the main skill is stronger. Needs 1 fewer use", "max": 3},
 	"blood": {"name": "Blood Price", "text": "Heal 1 HP every 4 kills", "max": 3},
 	"vital": {"name": "Iron Heart", "text": "+25 max HP, heal 40", "max": 5},
+	"vessel": {"name": "Deeper Vessel", "text": "+20 soul shield", "max": 5},
 	"boots": {"name": "Light Boots", "text": "+8% move speed", "max": 4},
 	"focus": {"name": "Clear Mind", "text": "Skills recharge 12% faster", "max": 5},
 	"magnet": {"name": "Soul Magnet", "text": "+50% pickup range", "max": 3},
@@ -416,35 +502,35 @@ const MAPS := {
 	"village": {"name": "Plague Village", "bosses": ["plaguer"], "enter": "Enter the village", "after": ["graveyard"],
 		"plan": {"shape": "fork", "density": 0.18, "solids": [["hall_barrel_large", 25.0, false, 0.85], ["hall_crates_stacked", 31.0, false, 0.85], ["hall_keg", 25.0, false, 0.8], ["hall_bed_frame", 32.0, false, 0.75], ["pumpkin_orange_jackolantern", 22.0, false, 0.9]]},
 		"text": "Two roads lead through the sick houses, and both are full of walking bombs. The Doctor poisons the ground faster than it dries.",
-		"drops": ["mask", "satchel", "ratking"]},
+		"drops": ["mask", "satchel", "ratking", "chalice"]},
 	"gaol": {"name": "The Black Gaol", "bosses": ["gaoler"], "enter": "Enter the gaol", "after": ["abbey"],
 		"plan": {"shape": "halls", "cols": 5, "density": 0.13, "solids": [["hall_pillar", 26.0, true, 0.8], ["hall_box_stacked", 34.0, true, 0.6], ["hall_barrel_small_stack", 24.0, false, 0.85], ["hall_bed_frame", 32.0, false, 0.75]]},
 		"text": "Cell after cell, held by shields. The Gaoler sends walls of iron across the yard: find the opening.",
-		"drops": ["shackles", "keys", "brand"]},
+		"drops": ["shackles", "keys", "brand", "cantor"]},
 	"orchard": {"name": "The Weeping Orchard", "bosses": ["matron"], "enter": "Enter the orchard", "after": ["wood"],
 		"plan": {"shape": "fork", "wide": 3.2, "density": 0.24, "solids": [["tree_pine_yellow_medium", 17.0, true, 0.7], ["tree_pine_orange_medium", 17.0, true, 0.7], ["tree_dead_small", 13.0, true], ["pumpkin_orange", 15.0, false]]},
 		"text": "Trees in the way of every shot. The Matron never stands alone for long.",
-		"drops": ["veil", "cradle", "thimble"]},
+		"drops": ["veil", "cradle", "thimble", "witchlamp"]},
 	"causeway": {"name": "The Broken Causeway", "bosses": ["duelist"], "enter": "Cross the causeway", "after": ["village"],
 		"plan": {"shape": "winding", "parts": 8, "wide": 2.2, "open": true, "density": 0.1, "solids": [["hall_column", 14.0, false], ["fence_pillar_broken", 9.0, false], ["hall_barrel_large", 24.0, false, 0.8]]},
 		"text": "A narrow road above nothing, and the fast ones love it. The Duelist is always closer than you think.",
-		"drops": ["rapier", "sash", "spurs"]},
+		"drops": ["rapier", "sash", "spurs", "barefoot"]},
 	"ossuary": {"name": "The Ossuary", "bosses": ["colossus"], "enter": "Enter the ossuary", "after": ["crypt"],
 		"plan": {"shape": "cave", "parts": 8, "density": 0.16, "solids": [["ribcage", 27.0, false, 1.9], ["skull", 24.0, false, 1.5], ["pillar", 18.0, true, 0.8], ["post_skull", 11.0, false, 0.8]]},
 		"text": "Caves packed with bones that stand up again. The Colossus is slow, but the ground is not.",
-		"drops": ["femur", "molar", "spine"]},
+		"drops": ["femur", "molar", "spine", "pall"]},
 	"forge": {"name": "The Cinder Forge", "bosses": ["smith"], "enter": "Enter the forge", "after": ["gaol"],
 		"plan": {"shape": "spiral", "open": true, "density": 0.13, "solids": [["hall_pillar", 26.0, true, 0.8], ["hall_barrel_small_stack", 24.0, false, 0.85], ["hall_column", 14.0, false]]},
 		"text": "One road winds around the furnace and ends inside it. The Smith pulls you in by the chain.",
-		"drops": ["maul", "apron", "ember"]},
+		"drops": ["maul", "apron", "ember", "lastblood"]},
 	"observatory": {"name": "The Observatory", "bosses": ["seer"], "enter": "Enter the observatory", "after": ["causeway"],
 		"plan": {"shape": "cave", "parts": 9, "open": true, "density": 0.12, "solids": [["hall_pillar_decorated", 26.0, true, 0.8], ["shrine", 17.0, true], ["hall_column", 14.0, false]]},
 		"text": "Casters keep their distance here. The Astrologer cannot see you, but the stars can.",
-		"drops": ["orrery", "monocle", "comet"]},
+		"drops": ["orrery", "monocle", "comet", "reliquary"]},
 	"pit": {"name": "The Bone Pit", "bosses": ["keeper", "abbot", "ringer", "huntress"], "duel": true, "enter": "Enter the pit", "after": ["wood", "crypt"],
 		"plan": {"shape": "arena"},
 		"text": "No horde. The first four bosses, one after another. You arrive with 20 upgrades.",
-		"drops": ["knuckles", "signet", "twice"]},
+		"drops": ["knuckles", "signet", "twice", "horn"]},
 	"night": {"name": "The Long Night", "bosses": ["plaguer", "gaoler", "duelist", "colossus", "smith", "seer"], "duel": true, "enter": "Face the night", "after": ["ossuary", "forge", "observatory", "orchard"],
 		"plan": {"shape": "arena"},
 		"text": "Six bosses, one after another, with no rest but the walk between them. You arrive with 20 upgrades.",
@@ -515,7 +601,7 @@ const UNIQUES := {
 	"twice": {"name": "Twice-Walked Boots", "slot": "shoes", "text": "Your movement skill has a 40% chance to recharge at once."},
 	"coil": {"name": "Stormcoil", "slot": "ring", "text": "The main skill has a 25% chance to strike 3 enemies with lightning."},
 	"choir": {"name": "Second Voice", "slot": "ring", "text": "Skills with a button are cast twice, but recharge 60% slower. Movement skills are left out."},
-	"wick": {"name": "Last Candle", "slot": "ring", "text": "Below 35% HP your skills recharge three times as fast."},
+	"wick": {"name": "Last Candle", "slot": "ring", "text": "Below 35% HP your skills recharge twice as fast."},
 	"signet": {"name": "Champion's Signet", "slot": "ring", "mods": {"bossdmg": 0.12}, "text": "Each elite, miniboss or boss you defeat adds 5% damage until the run ends."},
 	"sparks": {"name": "Band of Sparks", "slot": "ring", "mods": {"shock": 0.12}, "text": "Shocked enemies take 50% more damage instead of 25%."},
 	"bell": {"name": "Funeral Bell", "slot": "earring", "text": "Every 8 seconds a bell tolls and stuns enemies near you."},
@@ -550,4 +636,12 @@ const UNIQUES := {
 	"keys": {"name": "Gaoler's Keys", "slot": "necklace", "mods": {"xp": 0.1}, "text": "Chests hold two upgrades."},
 	"orrery": {"name": "Broken Orrery", "slot": "necklace", "mods": {"trigger": 0.15}, "text": "Every 12 seconds one of your skills with a button is also cast by itself, each in turn."},
 	"epitaph": {"name": "Unwritten Epitaph", "slot": "necklace", "mods": {"dmg": 0.05}, "text": "Each minute of a run adds 5% damage."},
+	"lastblood": {"name": "Crown of Last Blood", "slot": "helmet", "mods": {"dmg": 0.06}, "text": "At half HP or less you have 20% more critical chance and take 10% less damage."},
+	"pall": {"name": "Pall of the Unburied", "slot": "armor", "mods": {"shield": 45.0}, "text": "Whatever heals you also fills half as much soul shield."},
+	"cantor": {"name": "Cantor's Gloves", "slot": "gloves", "mods": {"cry": 0.2}, "text": "Each shout heals 8% of your HP and soul shield."},
+	"witchlamp": {"name": "Witch's Lamp", "slot": "belt", "mods": {"hex": 0.2}, "text": "Enemies that die inside one of your hexes have a 20% chance to explode."},
+	"barefoot": {"name": "Barefoot Saint", "slot": "shoes", "mods": {"shield": 20.0}, "text": "You move 20% faster while your soul shield is full."},
+	"chalice": {"name": "Drained Chalice", "slot": "ring", "mods": {"thrift": 0.2}, "text": "Each burning aura heals you 0.4 HP per second."},
+	"horn": {"name": "Crier's Horn", "slot": "earring", "mods": {"cry": 0.15}, "text": "Shouts recharge 50% faster."},
+	"reliquary": {"name": "Empty Reliquary", "slot": "necklace", "mods": {"shield": 25.0}, "text": "Your soul shield starts to refill 2 seconds after a hit instead of 4."},
 }

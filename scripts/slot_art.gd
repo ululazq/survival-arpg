@@ -1,7 +1,7 @@
 extends Control
 ## The frame around a build icon. Its shape says what the slot does, and is the same in menus and during a run:
 ## square slab = weapon, large eight sides = main skill, round socket on a chain = support,
-## eight sides = a skill you press, diamond = passive.
+## eight sides = a skill you press, disc with four points = an aura that always burns, diamond = passive.
 
 const Look = preload("res://scripts/look.gd")
 

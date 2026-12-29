@@ -41,7 +41,7 @@ func show_all() -> void:
 	queue_redraw()
 
 func _keep_inside() -> void:
-	middle = middle.limit_length(1050.0)
+	middle = middle.limit_length(1100.0)
 	queue_redraw()
 
 func _pick(id: String) -> void:

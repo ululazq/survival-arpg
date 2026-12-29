@@ -167,6 +167,19 @@ var perks: Array = [] # equipped uniques and keystones
 var mods := {}        # summed bonuses from the passive tree
 var hp := 120.0
 var max_hp := 120.0
+var shield := 0.0      # soul shield: takes damage before HP and refills after a while without a hit
+var max_shield := 0.0
+var auras: Array = []  # see Data.candles
+var lit := {}          # strength of each aura that burns now
+var hexes := {}        # radius of each hex that burns
+var hp_lock := 0.0     # part of max HP that auras lock
+var soul_lock := 0.0   # points of soul shield that auras lock
+var war_t := 0.0       # the shouts: seconds left and strength
+var war_k := 0.0
+var iron_t := 0.0
+var iron_k := 0.0
+var dread_n := 0
+var dread_k := 0.0
 var level := 1
 var xp := 0
 var ups := {}
@@ -330,7 +343,7 @@ func _init(map_level := 1, rng_seed := 0, hero_name := "reaver", build := {}, eq
 		links.append(l)
 		if l.lead:
 			lead = l
-		else:
+		elif not Data.AURAS.has(l.id):
 			cooldown[l.id] = 0.0
 	main_id = lead.id
 	atk = Data.main_info(main_id)
@@ -338,21 +351,29 @@ func _init(map_level := 1, rng_seed := 0, hero_name := "reaver", build := {}, eq
 	for id in equipped:
 		weapon_id = Data.UNIQUES[id].get("type", weapon_id)
 	weapon = Data.WEAPONS[weapon_id]
-	var pressed: Array = links.filter(func(l): return not l.lead and l.trigger == "").map(func(l): return l.id)
+	var pressed: Array = links.filter(func(l): return not l.lead and l.trigger == "" and not Data.AURAS.has(l.id)).map(func(l): return l.id)
 	skills = pressed.filter(func(id): return id in Data.MOVES) + pressed.filter(func(id): return not id in Data.MOVES)
 	skills = skills.slice(0, Data.BUTTONS)
 	passives = b.passives.duplicate()
-	mods = Passives.total(b.get("tree", []))
-	for id in equipped:
-		var bonus: Dictionary = Data.UNIQUES[id].get("mods", {})
-		for k in bonus:
-			mods[k] = m(k) + bonus[k]
-		var more: int = ranks.get(id, 1) - 1
-		mods.dmg = m("dmg") + 0.03 * more
-		mods.hp = m("hp") + 0.02 * more
-	perks = equipped + Passives.keystones(b.get("tree", [])) + passives
-	max_hp = roundf(hero.hp * (1.0 + m("hp")) * (0.5 if has("glass") else 1.0) * (0.75 if has("evade") else 1.0))
-	hp = max_hp
+	var sum := totals(b, equipped, ranks)
+	mods = sum.mods
+	perks = sum.perks
+	var life := Data.body(hero.hp, mods, perks)
+	max_hp = life.hp
+	max_shield = life.shield
+	auras = Data.candles(links.map(func(l): return [l.id, l.supports]), life, mods, perks)
+	for a in auras.filter(func(x): return x.lit):
+		if a.soul:
+			soul_lock += a.lock * life.shield
+		else:
+			hp_lock += a.lock
+		if a.hex:
+			hexes[a.id] = Data.AURAS[a.id].r * area(owner(a.id))
+		if a.id == "v_pale":
+			max_shield += Data.PALE * a.k
+	hp = cap()
+	shield = shield_cap()
+	_kindle()
 	level_map = map_level
 	tier = Data.tier(level_map)
 	duel = Data.MAPS[map_id].has("duel")
@@ -376,7 +397,67 @@ func _init(map_level := 1, rng_seed := 0, hero_name := "reaver", build := {}, eq
 			var pool := _pool()
 			if not pool.is_empty():
 				_take(pool[rng.randi() % pool.size()])
-		hp = max_hp
+		hp = cap()
+		shield = shield_cap()
+
+## Bonuses and special rules of a tree, its passives and the items worn.
+static func totals(b: Dictionary, equipped: Array, ranks: Dictionary) -> Dictionary:
+	var sum := Passives.total(b.get("tree", []))
+	for id in equipped:
+		var bonus: Dictionary = Data.UNIQUES[id].get("mods", {}).duplicate()
+		var more: int = ranks.get(id, 1) - 1
+		bonus.dmg = bonus.get("dmg", 0.0) + 0.03 * more
+		bonus.hp = bonus.get("hp", 0.0) + 0.02 * more
+		for k in bonus:
+			sum[k] = sum.get(k, 0.0) + bonus[k]
+	return {"mods": sum, "perks": equipped + Passives.keystones(b.get("tree", [])) + b.passives}
+
+## The most HP the hero can have while his auras burn.
+func cap() -> float:
+	return maxf(1.0, roundf(max_hp * (1.0 - hp_lock)))
+
+func shield_cap() -> float:
+	return maxf(0.0, roundf(max_shield - soul_lock))
+
+## What shares of life are counted from. Hollow Vessel lives in its soul shield.
+func full() -> float:
+	return max_shield if has("hollow") else max_hp
+
+func low() -> bool:
+	return hp <= max_hp * 0.5
+
+## Close to death, whatever the auras lock.
+func danger() -> bool:
+	return shield < shield_cap() * 0.3 and (has("hollow") or hp < cap() * 0.3)
+
+func heal(x: float) -> void:
+	if has("palethirst"):
+		shield = minf(shield_cap(), shield + x)
+		return
+	if has("pall"):
+		shield = minf(shield_cap(), shield + x * 0.5)
+	hp = minf(cap(), hp + x)
+
+## Skills that cost life never kill.
+func _can_pay(cost: float) -> bool:
+	return (shield if has("hollow") else hp) > cost
+
+func _pay(cost: float) -> void:
+	if has("hollow"):
+		shield -= cost
+	else:
+		hp -= cost
+
+## How strongly each aura burns now.
+func _kindle() -> void:
+	lit.clear()
+	for a in auras:
+		if a.lit:
+			lit[a.id] = a.k * (1.5 if "lastlight" in a.supports and low() else 1.0)
+
+## How strongly a hex works at this place.
+func _hex(id: String, at: Vector2) -> float:
+	return lit.get(id, 0.0) if hexes.has(id) and at.distance_to(pos) < hexes[id] else 0.0
 
 func up(id: String) -> int:
 	return ups.get(id, 0)
@@ -426,8 +507,16 @@ func power(mult: float, tags: Array) -> float:
 	if cur != null:
 		for id in cur.supports:
 			d *= MORE.get(id, 1.0)
+	if not lit.is_empty():
+		d *= 1.0 + 0.22 * lit.get("v_" + el, 0.0)
+		if "minion" in tags:
+			d *= 1.0 + 0.35 * lit.get("v_bone", 0.0) + 0.15 * auras.filter(func(a): return a.lit and "shared" in a.supports).size()
+		if has("procession"):
+			d *= 1.0 + 0.08 * lit.size()
+	if war_t > 0.0:
+		d *= 1.0 + war_k
 	if has("frenzied"):
-		d *= 1.45 if hp < max_hp * 0.5 else 0.9
+		d *= 1.45 if low() else 0.9
 	if has("bonecrown") and "attack" in tags:
 		d *= 0.6
 	if not banner.is_empty() and banner.pos.distance_to(pos) < 190.0:
@@ -486,7 +575,7 @@ func _slowness(l: Link) -> float:
 
 ## How much faster than normal the main skill and the basic attack are.
 func _haste() -> float:
-	var speed := 1.0 + 0.12 * up("hands") + m("aspd")
+	var speed := 1.0 + 0.12 * up("hands") + m("aspd") + 0.18 * lit.get("v_haste", 0.0)
 	if hero_id == "reaver":
 		speed += 0.3 * (1.0 - hp / max_hp)
 	return speed * (1.7 if rage_t > 0.0 else 1.0) * (1.4 if has("tempo") else 1.0)
@@ -496,7 +585,7 @@ func sfx(id: String) -> void:
 		sounds.append(id)
 
 func crit_chance() -> float:
-	return 0.0 if has("ironwill") else 0.05 + m("crit") + (0.3 if has("blindfold") else 0.0) + (0.2 if by_main and sup("crits") else 0.0)
+	return 0.0 if has("ironwill") else 0.05 + m("crit") + 0.12 * lit.get("v_eye", 0.0) + (0.2 if has("lastblood") and low() else 0.0) + (0.3 if has("blindfold") else 0.0) + (0.2 if by_main and sup("crits") else 0.0)
 
 func wave_hits() -> int:
 	return maxi(2, (3 if has("echoblade") else 5) - up("echo"))
@@ -506,10 +595,12 @@ func xp_need() -> int:
 
 func max_cooldown(id: String) -> float:
 	var move := id in Data.MOVES
-	var cd: float = Data.SKILLS[id].cd / (1.0 + 0.12 * up("focus") + m("cdr"))
+	var cd: float = Data.SKILLS[id].cd / (1.0 + 0.12 * up("focus") + m("cdr") + 0.25 * lit.get("v_mind", 0.0))
 	var l := owner(id)
 	if l:
 		cd *= _slowness(l)
+	if has("horn") and id in Data.CRIES:
+		cd /= 1.5
 	if has("debt"):
 		cd *= 0.5 if move else 1.25
 	if has("pact"):
@@ -591,18 +682,31 @@ func tell(what: String) -> void:
 func _player(dt: float, move: Vector2) -> void:
 	invuln = maxf(0.0, invuln - dt)
 	for k in cooldown:
-		cooldown[k] = maxf(0.0, cooldown[k] - dt * (3.0 if has("wick") and hp < max_hp * 0.35 else 1.0))
+		cooldown[k] = maxf(0.0, cooldown[k] - dt * (2.0 if has("wick") and hp < max_hp * 0.35 else 1.0))
 	rage_t = maxf(0.0, rage_t - dt)
 	ghost_t = maxf(0.0, ghost_t - dt)
 	fear_t = maxf(0.0, fear_t - dt)
 	safe_t += dt
+	hp = minf(hp, cap())
+	_kindle()
+	war_t = maxf(0.0, war_t - dt)
+	iron_t = maxf(0.0, iron_t - dt)
+	if safe_t > (2.0 if has("reliquary") else 4.0):
+		shield = minf(shield_cap(), shield + shield_cap() * 0.3 * dt)
+	for a in auras:
+		if a.lit:
+			var gives: float = (2.0 * lit.v_mend if a.id == "v_mend" else 0.0) + (0.4 if has("chalice") else 0.0)
+			if "warm" in a.supports:
+				gives += a.lock * 10.0
+			if gives > 0.0:
+				heal(gives * dt)
 	if has("vigor") and safe_t > 4.0:
-		hp = minf(max_hp, hp + max_hp * 0.02 * dt)
-	if has("locket") and hp < max_hp * 0.5:
-		hp = minf(max_hp, hp + max_hp * 0.02 * dt)
+		heal(full() * 0.02 * dt)
+	if has("locket") and low():
+		heal(full() * 0.02 * dt)
 	still_t += dt
 	move_t = maxf(0.0, move_t - dt * 2.0)
-	hp = minf(max_hp, hp + m("regen") * dt)
+	heal(m("regen") * dt)
 	if move.length() > 0.1:
 		facing = move.normalized()
 		still_t = 0.0
@@ -623,7 +727,7 @@ func _player(dt: float, move: Vector2) -> void:
 		cur = null
 		cast_k = 1.0
 	else:
-		pos += move.limit_length(1.0) * hero.speed * (1.0 + 0.08 * up("boots") + m("speed")) * (0.85 if has("unbroken") else 1.0) * (1.5 if ghost_t > 0.0 or fear_t > 0.0 else 1.0) * (1.35 if haste_t > 0.0 else 1.0) * dt
+		pos += move.limit_length(1.0) * hero.speed * (1.0 + 0.08 * up("boots") + m("speed") + 0.08 * lit.get("v_haste", 0.0)) * (0.9 if has("procession") else 1.0) * (1.2 if has("barefoot") and max_shield > 0.0 and shield >= shield_cap() else 1.0) * (0.85 if has("unbroken") else 1.0) * (1.5 if ghost_t > 0.0 or fear_t > 0.0 else 1.0) * (1.35 if haste_t > 0.0 else 1.0) * dt
 		if boss and boss.mode == "drag" and invuln <= 0.0:
 			pos += (boss.pos - pos).limit_length(1.0) * 125.0 * dt * (0.4 if hour_t > 0.0 else 1.0)
 	if boss:
@@ -664,11 +768,11 @@ func use(id: String) -> bool:
 	var move := id in Data.MOVES
 	if state != "run" or cooldown.get(id, 1.0) > 0.0 or not id in skills or (has("reaction") and not move):
 		return false
-	var cost := (max_hp * 0.07 if has("pact") else 0.0) + (8.0 if "tax" in l.supports else 0.0)
+	var cost := (full() * 0.07 if has("pact") else 0.0) + (8.0 if "tax" in l.supports else 0.0)
 	var from := pos
-	if hp <= cost or not _cast_from(l, 1.0):
+	if not _can_pay(cost) or not _cast_from(l, 1.0):
 		return false
-	hp -= cost
+	_pay(cost)
 	empowered = hero_id == "dancer"
 	cooldown[id] = max_cooldown(id)
 	if move:
@@ -711,14 +815,14 @@ func _trigger(kind: String) -> void:
 
 ## Rest between two casts of a triggered skill.
 func trigger_time(l: Link) -> float:
-	return maxf(0.6, Data.SKILLS[l.id].cd * 0.3 * _slowness(l)) / ((2.0 if has("reaction") else 1.0) * (1.4 if has("tear") else 1.0))
+	return maxf(0.6, Data.SKILLS[l.id].cd * 0.3 * _slowness(l)) / ((2.0 if has("reaction") else 1.0) * (1.4 if has("tear") else 1.0) * (1.0 + 0.25 * lit.get("v_mind", 0.0)) * (1.5 if has("horn") and l.id in Data.CRIES else 1.0))
 
 func _triggers(dt: float) -> void:
 	if still_t > 0.4:
 		_trigger("onstill")
 	if has("orrery"):
 		orrery_next -= dt
-		var mine: Array = links.filter(func(l): return not l.lead and l.trigger == "" and not l.id in Data.MOVES)
+		var mine: Array = links.filter(func(l): return not l.lead and l.trigger == "" and not l.id in Data.MOVES and not Data.AURAS.has(l.id))
 		if orrery_next <= 0.0 and not mine.is_empty() and _closest(420.0) != null:
 			orrery_next = 12.0
 			orrery_n += 1
@@ -734,8 +838,8 @@ func _triggers(dt: float) -> void:
 		if _cast_from(l, k):
 			l.wait = trigger_time(l)
 			_fx("cast", pos, 44.0, 0.3)
-			if "tax" in l.supports and hp > 8.0:
-				hp -= 2.0
+			if "tax" in l.supports and _can_pay(8.0):
+				_pay(2.0)
 			if "echo" in l.supports:
 				again.append({"t": 0.25, "link": l, "k": k * 0.45})
 		triggered = false
@@ -817,13 +921,15 @@ func _cast(id: String) -> bool:
 			minions = minions.filter(func(g): return g.kind != "decoy")
 			_raise("decoy", pos + facing * 60.0, 5.0)
 		"offering":
-			if hp < max_hp * 0.2:
+			if not _can_pay(full() * 0.12):
 				return false
-			hp -= max_hp * 0.12
+			_pay(full() * 0.12)
 			var r := 270.0 * area()
 			_area(pos, r, power(7.0, ["skill", "phys"]), 160.0)
 			_fx("blood", pos, r, 0.45)
 			jolt = maxf(jolt, 6.0)
+		"c_war", "c_iron", "c_dread":
+			_shout(id)
 		"blink":
 			_fx("burst", pos, 40.0, 0.3)
 			for i in 10:
@@ -923,10 +1029,44 @@ func _cast(id: String) -> bool:
 	sfx(SOUND_OF.get(id, "swing1"))
 	return true
 
-const SOUND_OF := {"ghost": "blink", "hook": "swing2", "vault": "dash", "spikes": "quake", "flame": "fire", "mines": "equip", "ball": "zap", "souls": "raise", "hammer": "axe", "cloud": "cast", "banner": "rage", "hour": "bell", "decoy": "raise", "offering": "boom", "spear": "ice", "spark": "zap", "tempest": "cast", "caustic": "cast", "viper": "swing2", "rend": "axe", "blizzard": "ice", "pods": "cast", "cleave": "axe", "palm": "punch", "barrage": "bow", "fireball": "fire", "charge": "dash", "flicker": "blink", "lance": "zap", "orb": "ice", "throw": "axe", "rain": "cast", "dash": "dash", "roll": "dash", "leap": "dash", "blink": "blink", "cyclone": "axe", "blades": "equip", "storm": "bow", "snare": "swing2", "ward": "ward",
+const SOUND_OF := {"c_war": "bell", "c_iron": "block", "c_dread": "quake", "ghost": "blink", "hook": "swing2", "vault": "dash", "spikes": "quake", "flame": "fire", "mines": "equip", "ball": "zap", "souls": "raise", "hammer": "axe", "cloud": "cast", "banner": "rage", "hour": "bell", "decoy": "raise", "offering": "boom", "spear": "ice", "spark": "zap", "tempest": "cast", "caustic": "cast", "viper": "swing2", "rend": "axe", "blizzard": "ice", "pods": "cast", "cleave": "axe", "palm": "punch", "barrage": "bow", "fireball": "fire", "charge": "dash", "flicker": "blink", "lance": "zap", "orb": "ice", "throw": "axe", "rain": "cast", "dash": "dash", "roll": "dash", "leap": "dash", "blink": "blink", "cyclone": "axe", "blades": "equip", "storm": "bow", "snare": "swing2", "ward": "ward",
 	"rage": "rage", "chain": "zap", "skeletons": "raise", "golem": "raise", "totem": "raise", "meteor": "cast", "star": "cast", "nova": "cast", "quake": "cast"}
 
 ## Where the second skill points: the closest enemy, or ahead.
+## A shout grows with the crowd that hears it.
+func _shout(id: String) -> void:
+	var r := 270.0 * area()
+	var heard := _near(pos, r).filter(func(e): return e.hp > 0.0 and e.pos.distance_to(pos) < r)
+	var n := 0
+	for e in heard:
+		n += 10 if e.chief else 1
+	if boss and boss.pos.distance_to(pos) < r + boss.r:
+		n += 10
+	n = clampi(n, 2, 10)
+	var k := (1.0 + m("cry")) * cast_k
+	var sec := lasting(6.0) * (1.6 if sup("longcry") else 1.0)
+	match id:
+		"c_war":
+			war_t = sec
+			war_k = 0.04 * n * k
+		"c_iron":
+			iron_t = sec
+			iron_k = minf(0.6, 0.03 * n * k)
+			heal(full() * 0.01 * n * k)
+			shield = minf(shield_cap(), shield + shield_cap() * 0.01 * n * k)
+		"c_dread":
+			dread_n = (3 if triggered else 6) + (3 if sup("longcry") else 0)
+			dread_k = 0.5 * k
+			for e in heard:
+				if not e.chief and e.prop == "":
+					e.push = (e.pos - pos).normalized() * 260.0
+					e.frozen = maxf(e.frozen, 1.0)
+	if has("cantor"):
+		heal(full() * 0.08)
+		shield = minf(shield_cap(), shield + shield_cap() * 0.08)
+	_fx("wave", pos, r, 0.45)
+	jolt = maxf(jolt, 4.0)
+
 func _aim() -> Vector2:
 	var goal = _closest(420.0)
 	return (goal - pos).normalized() if goal != null else facing
@@ -1099,7 +1239,7 @@ func _raise(kind: String, at: Vector2, life: float) -> void:
 func _minions(dt: float) -> void:
 	for g in minions:
 		cur = g.mine
-		var pace := 1.4 if sup("frenzy") else 1.0
+		var pace := (1.4 if sup("frenzy") else 1.0) * (1.0 + 0.15 * lit.get("v_bone", 0.0))
 		g.t -= dt
 		g.age += dt
 		g.next -= dt
@@ -1223,7 +1363,7 @@ func _passives(dt: float) -> void:
 			strikes.append(_strike(spot, 0.6, 160.0, 6.0, 120.0, "cold"))
 			strikes[-1].freeze = 1.0
 	if has("cradle"):
-		hp = minf(max_hp, hp + 0.3 * minions.size() * dt)
+		heal(0.3 * minions.size() * dt)
 	if has("candelabra") and beat % 20 == 0:
 		burning_n = _near(pos, 260.0).filter(func(e): return e.burn_t > 0.0).size() + (3 if boss and boss.burn_t > 0.0 else 0)
 	glass_next -= dt
@@ -1367,8 +1507,8 @@ func _attack(dt: float) -> void:
 	attack_t = attack_time()
 	if "pace" in lead.supports:
 		pace_n = mini(12, pace_n + 1)
-	if "tax" in lead.supports and hp > 8.0:
-		hp -= 1.0
+	if "tax" in lead.supports and _can_pay(8.0):
+		_pay(1.0)
 	if has("eye") and uses % 12 == 11:
 		var struck := _near(pos, 330.0)
 		for i in mini(6, struck.size()):
@@ -1383,6 +1523,9 @@ func _attack(dt: float) -> void:
 	attack_age = 0.0
 	var k := (3.0 if empowered else 1.0) * (0.8 if has("echoblade") else 1.0)
 	empowered = false
+	if dread_n > 0:
+		dread_n -= 1
+		k *= 1.0 + dread_k
 	combo += 1
 	uses += 1
 	var strong := combo >= wave_hits()
@@ -1900,15 +2043,18 @@ func _final(dmg: float, t) -> float:
 		dmg *= 1.2
 	if t.shock_t > 0.0:
 		dmg *= (1.5 if has("sparks") else 1.25) * (1.2 if t is Boss and by_main and sup("conduct") else 1.0)
+	var bare := _hex("h_bare", t.pos)
 	if el == realm.weak:
-		dmg *= Elements.WEAK
+		dmg *= Elements.WEAK + 0.25 * bare
 	elif el == realm.strong:
-		dmg *= Elements.STRONG
+		dmg *= lerpf(Elements.STRONG, 1.0, minf(1.0, bare))
+	dmg *= 1.0 + 0.18 * _hex("h_frail", t.pos)
+	var stare := _hex("h_eye", t.pos)
 	if has("omens"):
 		dmg *= 1.0 + 0.12 * Elements.omens(t)
-	crit = rng.randf() < crit_chance() + (0.25 if by_main and sup("brittle") and not has("ironwill") and Elements.iced(self, t) else 0.0)
+	crit = rng.randf() < crit_chance() + (0.12 * stare if not has("ironwill") else 0.0) + (0.25 if by_main and sup("brittle") and not has("ironwill") and Elements.iced(self, t) else 0.0)
 	if crit:
-		dmg *= 1.6 + m("critm") + (0.9 if by_main and sup("critd") else 0.0)
+		dmg *= 1.6 + m("critm") + 0.4 * (stare + lit.get("v_eye", 0.0)) + (0.9 if by_main and sup("critd") else 0.0)
 	if has("assassin"):
 		dmg *= 1.6 if crit else 0.75
 	return dmg
@@ -1927,7 +2073,7 @@ func _on_hit(t, dmg: float) -> void:
 		t.slow_t = 2.0
 	if crit and has("claws") and leech >= 1.0:
 		leech -= 1.0
-		hp = minf(max_hp, hp + 1.0)
+		heal(1.0)
 	if cur != lead:
 		if has("brand"):
 			_burn(t, dmg * 0.2)
@@ -1949,11 +2095,11 @@ func _on_hit(t, dmg: float) -> void:
 		t.frozen = maxf(t.frozen, 1.0)
 	if has("thirst") and cur == lead and thirst >= 0.5:
 		thirst -= 0.5
-		hp = minf(max_hp, hp + 0.5)
+		heal(0.5)
 	var drink := (0.6 if sup("leech") else 0.0) + m("leech")
 	if drink > 0.0 and leech >= drink:
 		leech -= drink
-		hp = minf(max_hp, hp + drink)
+		heal(drink)
 	# What a trigger casts never sets off another trigger.
 	if crit and cur.trigger == "":
 		_trigger("oncrit")
@@ -1985,6 +2131,8 @@ func _hurt(e: Enemy, dmg: float, push: Vector2, plain := false) -> void:
 					break
 		if by_main and sup("cull") and e.hp - dmg < e.max_hp * (0.06 if e.chief else 0.18):
 			dmg = maxf(dmg, e.hp)
+		if e.prop == "" and e.hp - dmg < e.max_hp * (0.04 if e.chief else 0.12) * _hex("h_reap", e.pos):
+			dmg = maxf(dmg, e.hp)
 		if by_main and not chaining and ((sup("conduct") and e.shock_t > 0.0) or (sup("arcing") and rng.randf() < 0.25)):
 			for o in _near(e.pos, 170.0):
 				if o != e and o.hp > 0.0:
@@ -2004,10 +2152,10 @@ func _hurt(e: Enemy, dmg: float, push: Vector2, plain := false) -> void:
 			trigger_kills = 0
 			_trigger("onkill")
 		if up("blood") > 0 and kills % 4 == 0:
-			hp = minf(max_hp, hp + up("blood"))
+			heal(up("blood"))
 		heal_acc += m("killheal")
 		if heal_acc >= 1.0:
-			hp = minf(max_hp, hp + floorf(heal_acc))
+			heal(floorf(heal_acc))
 			heal_acc -= floorf(heal_acc)
 		Elements.falls(self, e)
 		if by_main and sup("finish") and rng.randf() < 0.25:
@@ -2033,9 +2181,11 @@ func _hurt(e: Enemy, dmg: float, push: Vector2, plain := false) -> void:
 			_chief_falls(e)
 		if e.elite != "":
 			champions += 1
-			hp = minf(max_hp, hp + max_hp * (1.0 if has("molar") else 0.08))
+			heal(full() * (1.0 if has("molar") else 0.08))
 			if e.elite == "volatile":
 				telegraphs.append({"pos": e.pos, "follow": false, "r": 125.0, "wait": 0.0, "t": 0.9, "life": 0.9, "dmg": 18.0})
+		if has("witchlamp") and rng.randf() < 0.2 and hexes.keys().any(func(id): return _hex(id, e.pos) > 0.0):
+			strikes.append(_strike(e.pos, 0.12, 100.0, 2.0, 60.0, "poison"))
 		if has("lantern") and rng.randf() < 0.2:
 			strikes.append(_strike(e.pos, 0.12, 95.0, 2.0, 80.0, "fire"))
 		orbs.append({"pos": e.pos, "xp": (0 if e.voice > 0.0 or e.ends > 0.0 else (90 if e.big else 45) if e.chief else KINDS[e.kind].xp * (8 if e.elite != "" else 1)) + (1 if rng.randf() < m("xp") * KINDS[e.kind].xp else 0), "pull": false})
@@ -2108,15 +2258,24 @@ func hurt_player(dmg: float) -> void:
 		_drop(pos, 0.01, 165.0, 0.8, 60.0, "cold", 1.5)
 	if has("thorns"):
 		strikes.append(_strike(pos, 0.01, 150.0, 3.0, 160.0))
-	hp = maxf(0.0, hp - dmg * dmg_scale() * (1.0 - 0.02 * mini(10, minions.size()) if has("kin") else 1.0) * (0.6 if rage_t > 0.0 else 1.0)
-		* (0.4 if ward_t > 0.0 else 1.0) * (0.8 if hero_id == "oath" else 1.0) * (1.0 - clampf(m("armor"), 0.0, 0.6)) * (0.7 if has("ironwill") else 1.0))
+	var left := (dmg * dmg_scale() * (1.0 - 0.02 * mini(10, minions.size()) if has("kin") else 1.0) * (0.6 if rage_t > 0.0 else 1.0)
+		* (0.4 if ward_t > 0.0 else 1.0) * (0.8 if hero_id == "oath" else 1.0) * (1.0 - clampf(m("armor"), 0.0, 0.6)) * (0.7 if has("ironwill") else 1.0)
+		* (1.0 - minf(0.6, 0.22 * lit.get("v_stone", 0.0))) * (1.0 - (iron_k if iron_t > 0.0 else 0.0))
+		* ((0.75 if low() else 1.15) if has("bargain") else 1.0) * (0.9 if has("lastblood") and low() else 1.0))
+	var kept := minf(shield, left)
+	shield -= kept
+	left -= kept
+	if kept > 0.0:
+		_fx("block", pos, 40.0, 0.3)
+	hp = maxf(0.0, hp - left)
 	_trigger("onhurt")
 	if hero_id == "oath":
 		strikes.append(_strike(pos, 0.01, 140.0, 2.5, 220.0))
 	invuln = 0.4
 	if hp <= 0.0 and has("breath") and not breath_used:
 		breath_used = true
-		hp = max_hp * 0.4
+		hp = minf(cap(), max_hp * 0.4)
+		shield = shield_cap() * 0.4
 		invuln = 1.5
 		strikes.append(_strike(pos, 0.01, 280.0, 6.0, 300.0))
 	_fx("hurt", pos, 40.0, 0.25)
@@ -2186,7 +2345,7 @@ func _prizes() -> void:
 				tell("Shrine of Haste, 35% faster")
 				sfx("ward")
 			"well":
-				hp = minf(max_hp, hp + max_hp * 0.6)
+				heal(full() * 0.6)
 				tell("The well heals you")
 				sfx("level")
 
@@ -2252,7 +2411,7 @@ func _chief_falls(e: Enemy) -> void:
 	trophies.append("elite" if e.big else "mini")
 	if e.elite == "":
 		champions += 1
-	hp = minf(max_hp, hp + max_hp * (1.0 if has("molar") else 0.25))
+	heal(full() * (1.0 if has("molar") else 0.25))
 	tell(e.chief[1] + " is slain")
 	jolt = maxf(jolt, 8.0)
 	_fx("wave", e.pos, 260.0, 0.6)
@@ -2495,7 +2654,7 @@ func _enemies(dt: float) -> void:
 			dir = e.path * dir.length()
 		if e.elite == "swift":
 			dir *= 1.25 if e.chief else 1.6
-		var v: Vector2 = dir * k.speed * (0.65 if d < 200.0 and has("chill") else 1.0) * (0.55 if e.slow_t > 0.0 else (0.72 if e.chill_t > 0.0 else 1.0)) * (0.7 if d < 170.0 and has("shackles") else 1.0) * (1.12 if tier >= 3 else 1.0)
+		var v: Vector2 = dir * k.speed * (0.65 if d < 200.0 and has("chill") else 1.0) * (1.0 - minf(0.6, 0.3 * _hex("h_lead", e.pos))) * (0.55 if e.slow_t > 0.0 else (0.72 if e.chill_t > 0.0 else 1.0)) * (0.7 if d < 170.0 and has("shackles") else 1.0) * (1.12 if tier >= 3 else 1.0)
 		var cell = grid.get(Vector2i((e.pos / CELL).floor()))
 		if cell != null:
 			for i in mini(cell.size(), 6):
@@ -2554,7 +2713,7 @@ func _orbs(dt: float) -> void:
 			if d < 20.0:
 				xp += o.xp
 				if has("moth"):
-					hp = minf(max_hp, hp + 0.3)
+					heal(0.3)
 				sfx("pickup")
 				o.xp = 0
 	orbs = orbs.filter(func(o): return o.xp > 0)
@@ -2567,7 +2726,7 @@ func _level_up() -> void:
 	xp -= xp_need()
 	level += 1
 	if has("embalm"):
-		hp = minf(max_hp, hp + max_hp * 0.2)
+		heal(full() * 0.2)
 	_offer()
 
 ## Upgrades this build can still take.
@@ -2577,6 +2736,9 @@ func _pool() -> Array:
 		for id in Data.BUILD_UPS.get(piece, []):
 			if not id in pool:
 				pool.append(id)
+	pool.erase("vital" if has("hollow") else "")
+	if max_shield > 0.0:
+		pool.append("vessel")
 	return pool.filter(func(id): return up(id) < Data.UPGRADES[id].max)
 
 func _offer() -> void:
@@ -2592,7 +2754,10 @@ func _take(id: String) -> void:
 	ups[id] = up(id) + 1
 	if id == "vital":
 		max_hp += 25.0
-		hp = minf(max_hp, hp + 40.0)
+		heal(40.0)
+	elif id == "vessel":
+		max_shield += 20.0
+		shield = minf(shield_cap(), shield + 20.0)
 
 func pick(i: int) -> void:
 	if state != "levelup" or i < 0 or i >= choices.size():
@@ -2624,7 +2789,7 @@ func _start_boss() -> void:
 	# In the pit four of them come in a row, so each has less life.
 	boss.max_hp = 9500.0 * boss.info.hp * {1: 1.0, 4: 0.7, 6: 0.65}.get(Data.MAPS[map_id].bosses.size(), 0.85) * _grow(1.26, 1.2)
 	boss.hp = boss.max_hp
-	hp = minf(max_hp, hp + max_hp * 0.3)
+	heal(full() * 0.3)
 	_fx("wave", boss.pos, 300.0, 0.8)
 
 func _boss_falls() -> void:
@@ -2648,7 +2813,7 @@ func _boss_falls() -> void:
 	walls.clear()
 	shots.clear()
 	pools.clear()
-	hp = minf(max_hp, hp + max_hp * 0.15)
+	heal(full() * 0.15)
 	boss = null
 	wait = 3.0
 
@@ -2756,10 +2921,10 @@ func _boss(dt: float) -> void:
 			boss.dir = to.normalized()
 			if boss.info.shy:
 				var step := _shy(boss.dir, to.length(), 190.0, 290.0) + boss.dir.orthogonal() * 0.5
-				boss.pos += step * boss.info.speed * dt
+				boss.pos += step * boss.info.speed * (1.0 - minf(0.3, 0.15 * _hex("h_lead", boss.pos))) * dt
 				boss.pos = boss_center + (boss.pos - boss_center).limit_length(BOSS_ARENA - 60.0)
 			elif to.length() > 90.0:
-				boss.pos += boss.dir * boss.info.speed * dt
+				boss.pos += boss.dir * boss.info.speed * (1.0 - minf(0.3, 0.15 * _hex("h_lead", boss.pos))) * dt
 			if boss.t <= 0.0:
 				_boss_move()
 	if boss.pos.distance_to(pos) < boss.r + 14.0:
@@ -2925,7 +3090,7 @@ func _pool_at(at: Vector2, r: float, sec: float) -> void:
 func _pools(dt: float) -> void:
 	for p in pools:
 		p.t -= dt
-		if p.life - p.t > 0.4 and p.pos.distance_to(pos) < p.r and not has("mask"):
+		if p.life - p.t > 0.4 and p.pos.distance_to(pos) < p.r and not has("mask") and not has("hollow"):
 			hurt_player(6.0)
 	pools = pools.filter(func(p): return p.t > 0.0)
 

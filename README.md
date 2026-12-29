@@ -11,12 +11,14 @@ Every boss holds trials: at certain points of his life he cannot be hurt until t
 - Left thumb: move. Attacks are automatic.
 - Right thumb: up to three skills with a button. They aim themselves.
 - Freedom: a hero is only a trait and a starting point. Any of the 7 heroes can use any weapon, skills, supports and passives, and reach any node of one shared passive tree.
-- Sockets: weapon and armor have 6, helmet, gloves and shoes 4. The first socket of a piece holds one active skill (50, movement included), the others hold supports (50) that change only this skill. They belong to the place, not to the item worn there, so a new item never breaks a build. They open one by one with the first 14 points of the passive tree.
+- Sockets: weapon and armor have 6, helmet, gloves and shoes 4. The first socket of a piece holds one active skill (53, movement included) or an aura, the others hold supports (57) that change only this skill. They belong to the place, not to the item worn there, so a new item never breaks a build. They open one by one with the first 14 points of the passive tree.
 - One of the five skills is the main skill and works by itself (35 can do that). Up to three others have a button. A skill linked to a trigger, such as Cast on Critical, has no button: only the trigger casts it, and anything the hero does can set it off. A critical Cyclone in the weapon can cast Meteor from the armor and Frost Nova from the helmet. What was cast by a trigger never sets off another one.
 - The rest of a build is a weapon for the basic attack (5) and two passives.
+- Auras (17) burn all the time without a button and lock a part of max HP for it. Twelve vigils help the hero, five hexes weaken enemies near him. Three shouts grow with the crowd that hears them.
+- Ways to live: plain HP, half of it locked by auras and strong because of it (Blood Rage, Grave Bargain, Last Light), a soul shield that takes hits first and refills after a few seconds without one, or Hollow Vessel with 1 HP and nothing but the shield.
 - Five elements: physical hits cause bleeding, fire burns, cold slows and freezes, lightning shocks, and poison adds up. A rite turns a skill into another element, so Flicker Strike can be ice or poison. Every boss and his crowd are weak to one element and resist another, but nothing is immune.
 - Summons: skeletons, a golem and a fire totem. They grow with minion nodes and upgrades.
-- 62 unique items for nine places: weapon, helmet, armor, gloves, belt, shoes, necklace, earring and ring. Bosses always drop one, elite bosses and minibosses sometimes. Found again, an item gains a rank, up to 5.
+- 70 unique items for nine places: weapon, helmet, armor, gloves, belt, shoes, necklace, earring and ring. Bosses always drop one, elite bosses and minibosses sometimes. Found again, an item gains a rank, up to 5.
 - Settings: sound, music, less motion, and quit.
 - The main skill works by itself. Its button stops and starts it, or the settings make it work only while held.
 - On PC: WASD, Space, J, L, K, Esc.

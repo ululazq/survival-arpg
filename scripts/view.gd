@@ -554,7 +554,7 @@ func _step_hero(dt: float) -> void:
 		match sim.cast_id if not sim.cast_id in Data.MOVES else "flicker":
 			"quake":
 				a.act(a.clip("2H_Melee_Attack_Chop", 0.3, 0.8), 0.45)
-			"rage", "ward", "banner", "offering":
+			"rage", "ward", "banner", "offering", "c_war", "c_iron", "c_dread":
 				a.act(a.clip("Cheer", 0.0, 0.6), 0.5)
 			"cleave":
 				a.act(a.clip("2H_Melee_Attack_Spinning"), 0.4)
@@ -938,6 +938,7 @@ func _draw_floor() -> void:
 		_flat(LIGHT, here, 7.4, Color(0.35, 0.65, 1.0, 0.2), 1.0)
 	if sim.state != "dead":
 		_flat(RING, here, 0.85, Color(1.0, 0.4, 0.25, 0.9) if sim.rage_t > 0.0 else Color(0.95, 0.75, 0.38, 0.7), 0.3, 0.05)
+		_draw_auras(here)
 	if sim.boss:
 		var c := at(sim.boss_center)
 		var r: float = sim.BOSS_ARENA / U
@@ -1050,6 +1051,28 @@ func _draw_floor() -> void:
 			_flat(LIGHT, at(o.pos), size * 3.2, Color(0.2, 0.6, 0.9, 0.35), 1.0)
 
 ## Everything of a trial that lies on the floor. Red burns, the light of a candle is safe.
+## Auras burn as small candles that circle the hero's feet, each on a thin ring of its colour.
+## A hex is a wide pale ring: enemies inside are weakened.
+const VIGILS := {"v_haste": Color(1.0, 0.85, 0.5), "v_eye": Color(0.95, 0.95, 0.85), "v_mind": Color(0.6, 0.75, 1.0), "v_stone": Color(0.7, 0.72, 0.78), "v_mend": Color(1.0, 0.72, 0.6), "v_pale": Color(0.75, 0.88, 1.0)}
+func _draw_auras(here: Vector3) -> void:
+	var n := 0
+	for id in sim.lit:
+		if sim.hexes.has(id):
+			var r: float = sim.hexes[id] / U
+			_flat(RING, here, r, Color(0.86, 0.8, 0.68, 0.42), 0.3, 0.01)
+			_flat(RUNE, here, r, Color(0.8, 0.74, 0.62, 0.1), 0.5, clock * -0.12)
+			continue
+		var c: Color = TEAL if id == "v_bone" else VIGILS.get(id, _hue(id.trim_prefix("v_"), STEEL))
+		var a := clock * 1.1 + TAU * n / 4.0
+		var r := 1.05 + 0.16 * n
+		_flat(RING, here, r, Color(c, 0.5), 0.4, 0.035)
+		var p := here + Vector3(cos(a), 0, sin(a)) * r
+		_flat(LIGHT, p, 0.6, Color(c, 0.45), 1.0)
+		_bill(FLAME, p + Vector3(0, 0.24, 0), 0.32, c, 0.85, 0.1, 0.0, fposmod(n * 0.37 - clock * 0.7, 1.0))
+		n += 1
+	if sim.war_t > 0.0 or sim.iron_t > 0.0 or sim.dread_n > 0:
+		_flat(LIGHT, here, 2.6, Color(1.0, 0.75, 0.38, 0.4), 1.0)
+
 func _draw_trial() -> void:
 	if sim.boss == null or sim.state == "won":
 		return
@@ -1671,7 +1694,7 @@ func _draw_effect(f: Dictionary, here: Vector3, chest: Vector3) -> void:
 ## Drawn on the hud, below everything else there: night at the edges and damage numbers.
 func draw_dark(on: Control, area: Vector2) -> void:
 	on.draw_texture_rect(shade, Rect2(-area * 0.12, area * 1.24), false, Color(0.02, 0.02, 0.05))
-	if sim.hp < sim.max_hp * 0.3 and sim.state == "run":
+	if sim.danger() and sim.state == "run":
 		on.draw_texture_rect(shade, Rect2(-area * 0.12, area * 1.24), false, Color(0.65, 0.04, 0.03, 0.9))
 	if _calm():
 		return

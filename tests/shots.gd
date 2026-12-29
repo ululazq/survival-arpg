@@ -228,6 +228,35 @@ func _run() -> void:
 	await press("Weapon")
 	await press("Make it the main skill")
 	check("and the weapon again", main.build().lead == "weapon")
+	# Auras: no button, a part of the life is locked, and one too many stays dark.
+	await press("Gloves")
+	await press("Vigil of Embers")
+	check("an aura says what it locks", shows("Always burns") and shows("Locks 25% of max HP. All auras together lock 25% of HP."))
+	await fits("an aura")
+	_socket("gloves", 1)
+	check("auras have supports of their own", shows("Fits this skill"))
+	await press("Heavy Hand")
+	check("other supports say why they do nothing", shows("an aura takes only supports made for auras"))
+	await press("Trimmed Wick")
+	check("Trimmed Wick locks less", shows("Locks 16% of max HP"))
+	await fits("support of an aura")
+	await _snap("3e-aura")
+	_socket("gloves", 0)
+	for l in main.hud.panel.find_children("*", "Label", true, false):
+		if l.text.begins_with("Hexes"):
+			main.hud.panel.find_children("*", "ScrollContainer", true, false)[0].scroll_vertical += int(l.global_position.y) - 420
+	await _snap("3f-aura-list")
+	main.equip("armor", 0, "v_phys")
+	main.equip("armor", 1, "devotion")
+	main.equip("helmet", 0, "v_haste")
+	main.equip("shoes", 0, "v_eye")
+	_socket("shoes", 0)
+	check("an aura without room stays dark and says so", shows("Not lit"))
+	await fits("an aura without room")
+	main.hud.show_title()
+	await fits("title with auras")
+	await _snap("1c-title-auras")
+	main.builds.binder = main._checked("binder", {})
 	await press("Shoes")
 	await press("Leap")
 	check("picking a movement skill equips it", main.link("shoes")[0] == "leap")
@@ -408,7 +437,10 @@ func _run() -> void:
 	await press("Back")
 	check("result leads back to the build", main.sim == null and shows("Gravebinder"))
 	# Builds far from each hero's own theme.
-	for combo in [["monk", {"main": "palm", "supports": ["shock", "crits", "oncrit", "swift"], "move": "roll", "second": "ward"}],
+	for combo in [["reaver", {"links": {"weapon": ["cleave", "heavy", "leech", "crits"], "armor": ["v_phys"], "helmet": ["v_stone"], "gloves": ["h_frail"], "shoes": ["leap"]}}, "-lowhp"],
+		["sage", {"tree": ["4a", "4c", "4h", "4w1", "4w2", "4w3", "4v1", "4vn", "4z"], "links": {"weapon": ["fireball", "multi", "wider"], "armor": ["v_fire"], "helmet": ["v_pale"], "gloves": ["c_war", "onkill"], "shoes": ["blink"]}}, "-hollow"],
+		["sage", {"tree": ["4a", "4c", "4h", "4w1", "4w2", "4w3", "4v1", "4vn"], "links": {"weapon": ["spear", "multi", "swift"], "armor": ["v_cold"], "helmet": ["h_lead"], "gloves": ["c_dread"], "shoes": ["blink"]}}, "-shield"],
+		["monk", {"main": "palm", "supports": ["shock", "crits", "oncrit", "swift"], "move": "roll", "second": "ward"}],
 		["oath", {"weapon": "sword", "main": "cleave", "supports": ["spirit", "multi", "ricochet", "faster"], "move": "blink", "second": "meteor"}],
 		["reaver", {"main": "cyclone", "supports": ["wider", "leech", "rhythm", "heavy"], "move": "leap", "second": "nova"}],
 		["sage", {"weapon": "bow", "main": "fireball", "supports": ["slower", "multi", "fork", "ignite"], "move": "blink", "second": "blades"}],

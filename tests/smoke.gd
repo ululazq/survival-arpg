@@ -100,7 +100,10 @@ func _init() -> void:
 		_check_main_button()
 		_check_old_builds()
 		_check_saves()
+		_check_auras()
 		_use_everything()
+	if hero == "sage" and place == "graveyard":
+		_compare_lives()
 	print("SMOKE " + hero + " reached_boss=%d unfinished=%d" % [bosses, fails])
 	quit(0 if bosses > 0 and fails == 0 else 1)
 
@@ -469,7 +472,7 @@ func _use_everything() -> void:
 	var supports: Array = Data.SUPPORTS.keys()
 	var passives: Array = Data.PASSIVES.keys()
 	var used := {}
-	for i in 60:
+	for i in 68:
 		var main: String = mains[i % mains.size()]
 		# Two skills with a button and one that is cast by itself, each with other supports.
 		var rest: Array = others.filter(func(id): return id != main)
@@ -482,7 +485,9 @@ func _use_everything() -> void:
 			var fit: Array = Data.UNIQUES.keys().filter(func(id): return Data.UNIQUES[id].slot == p)
 			return fit[i % fit.size()])
 		var sim = Sim.new(1, i + 1, "monk", b, gear, ["graveyard", "forge", "throne"][i % 3])
-		var done := {b.links.shoes[0]: 0, b.links.armor[0]: 0}
+		var done := {b.links.shoes[0]: 0}
+		if not Data.AURAS.has(b.links.armor[0]):
+			done[b.links.armor[0]] = 0
 		var chances := done.duplicate()
 		for n in 60 * 26:
 			if sim.state == "levelup":
@@ -508,3 +513,105 @@ func _use_everything() -> void:
 	var all: Array = mains + moves + Data.SKILLS.keys().filter(func(id): return not id in moves) + supports + passives + Data.UNIQUES.keys()
 	var left := all.filter(func(id): return not used.has(id))
 	print("USED %d of %d parts, left out: %s" % [all.size() - left.size(), all.size(), left])
+
+## Auras lock life, the soul shield takes hits first, and Hollow Vessel lives on its shield alone.
+func _check_auras() -> void:
+	var want := func(what: String, ok: bool) -> void:
+		if not ok:
+			printerr("SCRIPT ERROR: auras: ", what)
+	var make := func(rows: Dictionary, tree: Array, gear: Array, hero := "sage"):
+		return Sim.new(1, 5, hero, {"links": _links(rows), "tree": tree, "passives": ["vigor", "stone"]}, gear)
+	var plain = make.call({"weapon": ["fireball"]}, [], [])
+	var sim = make.call({"weapon": ["fireball"], "armor": ["v_fire", "heavy", "oncrit", "wider"], "helmet": ["v_haste"], "gloves": ["v_stone"], "shoes": ["dash"]}, [], [])
+	want.call("three of them lock 65%", is_equal_approx(sim.hp_lock, 0.65) and sim.hp == roundf(sim.max_hp * 0.35) and sim.low())
+	want.call("they have no button and take no other support", sim.skills == ["dash"] and sim.owner("v_fire").supports.is_empty())
+	want.call("a vigil helps its element", is_equal_approx(sim.power(1.0, ["fire"]), plain.power(1.0, ["fire"]) * 1.22) and is_equal_approx(sim.power(1.0, ["cold"]), plain.power(1.0, ["cold"])))
+	sim.heal(500.0)
+	want.call("healing stops at the lock", sim.hp == sim.cap())
+	sim = make.call({"weapon": ["fireball"], "armor": ["v_fire"], "helmet": ["v_haste"], "gloves": ["v_eye"], "shoes": ["v_phys"]}, [], [])
+	want.call("the fourth finds too little life", sim.lit.size() == 3 and not sim.lit.has("v_phys") and sim.hp >= 1.0)
+	sim = make.call({"weapon": ["fireball"], "armor": ["v_fire", "thrift"], "helmet": ["v_cold", "devotion"]}, [], ["chalice"])
+	want.call("supports and items change the lock", is_equal_approx(sim.hp_lock, 0.25 * 0.65 * 0.8 + 0.25 * 1.4 * 0.8) and is_equal_approx(sim.lit.v_cold, 1.4))
+	# The soul shield.
+	sim = make.call({"weapon": ["fireball"], "armor": ["v_pale", "soulbound"]}, [], ["pall", "reliquary"])
+	want.call("Soul Bound takes the same amount from the shield", sim.hp == sim.max_hp and is_equal_approx(sim.shield, roundf(70.0 + 45.0 - sim.max_hp * 0.2)))
+	sim.enemies.clear()
+	sim.invuln = 0.0
+	sim.stone_next = 99.0
+	var before: float = sim.shield
+	sim.hurt_player(10.0)
+	want.call("it takes the hit", sim.hp == sim.max_hp and sim.shield < before)
+	for i in 60 * 7:
+		sim.enemies.clear()
+		sim.shots.clear()
+		if sim.state == "run":
+			sim.step(1.0 / 60.0, Vector2.ZERO)
+	want.call("it refills", sim.shield == sim.shield_cap())
+	want.call("no shield, no Soul Bound", make.call({"weapon": ["fireball"], "armor": ["v_fire", "soulbound"]}, [], []).lit.is_empty())
+	# Hollow Vessel.
+	var path := ["4a", "4c", "4h", "4w1", "4w2", "4w3", "4v1", "4vn", "4z"]
+	want.call("the way to Hollow Vessel is whole", Passives.valid(path, 4))
+	sim = make.call({"weapon": ["fireball", "tax"], "armor": ["v_fire"], "helmet": ["offering"], "gloves": ["c_iron"], "shoes": ["dash"]}, path, [])
+	want.call("one HP and a shield", sim.max_hp == 1.0 and sim.hp == 1.0 and sim.shield > 60.0 and sim.soul_lock > 0.0 and sim.hp_lock == 0.0 and not sim.low())
+	before = sim.shield
+	want.call("Blood Offering takes the shield", sim.use("offering") and sim.hp == 1.0 and sim.shield < before)
+	before = sim.shield
+	want.call("a shout fills it", sim.use("c_iron") and sim.shield > before and sim.iron_t > 0.0)
+	want.call("upgrades fit", not "vital" in sim._pool() and "vessel" in sim._pool() and not "vessel" in plain._pool())
+	sim.invuln = 0.0
+	sim.stone_next = 99.0
+	sim.shield = 0.0
+	sim.hurt_player(5.0)
+	sim.step(1.0 / 60.0, Vector2.ZERO)
+	want.call("without it the first hit kills", sim.state == "dead")
+	# Hexes reach as far as their ring and no farther.
+	sim = make.call({"weapon": ["fireball"], "armor": ["h_reap", "wider"]}, [], [])
+	want.call("a hex has an edge", is_equal_approx(sim.hexes.h_reap, 230.0 * 1.35) and sim._hex("h_reap", sim.pos + Vector2(300, 0)) > 0.0 and sim._hex("h_reap", sim.pos + Vector2(320, 0)) == 0.0)
+	var e = sim._enemy(sim.HUSK, sim.pos + Vector2(100, 0))
+	e.max_hp = 1000.0
+	e.hp = 115.0
+	sim._hurt(e, 0.01, Vector2.ZERO)
+	want.call("the reaper takes the weak", e.hp <= 0.0)
+	# A menu that shows something else than the run would lie.
+	var m = Main.new()
+	m.saving = false
+	m.xp = 1000000
+	m.hero = "sage"
+	m.builds = {"sage": m._checked("sage", {"links": {"weapon": ["fireball"], "armor": ["v_fire", "thrift", "heavy"], "helmet": ["v_eye"], "gloves": ["v_haste"], "shoes": ["v_cold"]}, "lead": "weapon"})}
+	sim = Sim.new(1, 1, "sage", m.fighting_build(), [], "graveyard", {})
+	want.call("menu and run agree", m.candles().map(func(a): return [a.id, a.lock, a.lit]) == sim.auras.map(func(a): return [a.id, a.lock, a.lit]) and m.pressed().is_empty())
+	m.free()
+	print("AURAS checked")
+
+## Three ways to live beside the plain one: locked down to little HP, a soul shield, and Hollow Vessel.
+func _compare_lives() -> void:
+	var low := ["0a", "0b", "0n", "0d", "0o1", "0o3", "0on", "0q"]
+	var ways := {
+		"plain": ["reaver", {}, [], []],
+		"low HP": ["reaver", {"armor": ["v_phys", "lastlight"], "helmet": ["v_stone", "lastlight"], "gloves": ["v_haste", "thrift"]}, low, ["lastblood", "locket"]],
+		"shield": ["sage", {"armor": ["v_pale"], "gloves": ["v_fire", "thrift"]}, ["4a", "4c", "4h", "4w1", "4w2", "4w3", "4v1", "4v2", "4vn"], ["pall", "reliquary"]],
+		"one HP": ["sage", {"armor": ["v_pale"], "gloves": ["v_stone"]}, ["4a", "4c", "4h", "4w1", "4w2", "4w3", "4v1", "4v2", "4vn", "4z"], ["pall", "reliquary"]],
+	}
+	for map_level in [1, 5, 11]:
+		for way in ways:
+			var w: Array = ways[way]
+			var h: Dictionary = Data.HEROES[w[0]]
+			var wins := 0
+			var times := 0.0
+			for n in range(1, 7):
+				var b: Dictionary = h.build.duplicate(true)
+				for place in w[1]:
+					b.links[place] = w[1][place]
+				b.tree = w[2].duplicate()
+				while b.tree.size() < {1: 10, 5: 14, 11: 36}[map_level]:
+					var open: Array = Passives.nodes.keys().filter(func(id): return Passives.nodes[id].kind != "keystone" and Passives.can_take(b.tree, h.sector, id))
+					b.tree.append(open[dice.randi() % open.size()])
+				var gear: Array = w[3] if map_level > 1 else []
+				var sim = Sim.new(map_level, n, w[0], b, gear, "graveyard", {})
+				var steps := 0
+				while sim.state in ["run", "levelup"] and steps < 60 * 720:
+					Bot.play(sim, 1.0 / 60.0)
+					steps += 1
+				wins += int(sim.state == "won")
+				times += sim.time / 6.0
+			print("LIFE %-7s level %-2d won %d of 6, %.0f s on average" % [way, map_level, wins, times])

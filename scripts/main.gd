@@ -234,9 +234,20 @@ func trigger_of(place: String) -> String:
 			return row[i]
 	return ""
 
+## The auras of the hero's build with what each locks, as the run will see them. Each also names its place.
+func candles() -> Array:
+	var b := fighting_build()
+	var sum := Sim.totals(b, worn(), ranks)
+	var places: Array = Data.LINKS.keys().filter(func(p): return Data.AURAS.has(b.links[p][0]))
+	var rows: Array = places.map(func(p): return [b.links[p][0], range(1, b.links[p].size()).filter(func(i): return b.links[p][i] != "" and fits(p, i, b.links[p][i])).map(func(i): return b.links[p][i])])
+	var out: Array = Data.candles(rows, Data.body(Data.HEROES[hero].hp, sum.mods, sum.perks), sum.mods, sum.perks)
+	for i in out.size():
+		out[i].place = places[i]
+	return out
+
 ## Places of the skills with a button, in the order of the buttons. Those past the third have none.
 func pressed() -> Array:
-	var all: Array = Data.LINKS.keys().filter(func(p): return p != build().lead and build().links[p][0] != "" and trigger_of(p) == "")
+	var all: Array = Data.LINKS.keys().filter(func(p): return p != build().lead and build().links[p][0] != "" and not Data.AURAS.has(build().links[p][0]) and trigger_of(p) == "")
 	return all.filter(func(p): return build().links[p][0] in Data.MOVES) + all.filter(func(p): return not build().links[p][0] in Data.MOVES)
 
 ## Puts a skill or a support into a socket, "" empties it. What already sits elsewhere in the build changes places.

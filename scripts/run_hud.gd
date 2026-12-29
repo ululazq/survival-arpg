@@ -7,6 +7,7 @@ const Look = preload("res://scripts/look.gd")
 const Trials = preload("res://scripts/trials.gd")
 const IRON := Color("3a3d49")
 const IRON_LIT := Color("6b6f7f")
+const SOUL := Color("a9c9ee") # soul shield
 const GLOBE := Vector2(104, 90)
 const GLOBE_R := 58.0
 
@@ -132,6 +133,17 @@ func _liquid(c: Vector2, r: float, k: float, tint: Color, wave: float) -> void:
 		pts.append(p + Vector2(0, sin(clock * 3.0 + i * 0.9) * wave * sin(PI * i / 10.0) * minf(1.0, k * 6.0)))
 	draw_colored_polygon(pts, tint)
 
+## Iron over the upper part of the globe. part is how much of its height it covers.
+func _lid(part: float) -> void:
+	var r := GLOBE_R - 1.0
+	var y := -r + 2.0 * r * clampf(part, 0.0, 1.0)
+	var half := acos(clampf(-y / r, -1.0, 1.0)) # angle from straight up to the edge
+	var pts := PackedVector2Array()
+	for i in 25:
+		pts.append(GLOBE + Vector2.from_angle(-PI * 0.5 - half + 2.0 * half * i / 24.0) * r)
+	draw_colored_polygon(pts, Color("2a2c35"))
+	draw_line(pts[0], pts[24], IRON_LIT, 3.0)
+
 func _globe(sim) -> void:
 	var k: float = sim.hp / sim.max_hp
 	draw_circle(GLOBE + Vector2(0, 5), GLOBE_R + 11.0, Look.EDGE)
@@ -146,10 +158,28 @@ func _globe(sim) -> void:
 	draw_circle(GLOBE, GLOBE_R, Color("1a0d0e"))
 	var wave := 0.0 if main.calm else 2.5
 	_liquid(GLOBE, GLOBE_R - 1.0, life, Color("e8b7a0"), wave)
-	var beat := 0.0 if k > 0.3 or main.calm else 0.25 * (0.5 + 0.5 * sin(clock * 9.0))
+	var beat := 0.0 if not sim.danger() or main.calm else 0.25 * (0.5 + 0.5 * sin(clock * 9.0))
 	_liquid(GLOBE, GLOBE_R - 1.0, k, Color("a3231f").lightened(beat), wave)
+	var hollow: bool = sim.has("hollow")
+	var whole: float = maxf(1.0, sim.max_shield)
+	if hollow:
+		# Nothing is left of the blood, so the soul shield fills the globe.
+		draw_circle(GLOBE, GLOBE_R, Color("0d1118"))
+		_liquid(GLOBE, GLOBE_R - 1.0, sim.shield / whole, SOUL.darkened(0.45).lightened(beat), wave)
+	# What the auras lock is covered by iron from the top.
+	var locked: float = sim.soul_lock / whole if hollow else sim.hp_lock
+	if locked > 0.0:
+		_lid(locked)
 	draw_arc(GLOBE, GLOBE_R - 9.0, PI * 1.12, PI * 1.5, 16, Color(1, 1, 1, 0.22), 6.0)
-	_text(GLOBE + Vector2(0, 11), str(ceili(sim.hp)), 36, Look.BONE, 110)
+	if hollow:
+		_text(GLOBE + Vector2(0, 11), str(ceili(sim.shield)), 36, Look.BONE, 110)
+	else:
+		_text(GLOBE + Vector2(0, 11), str(ceili(sim.hp)), 36, Look.BONE, 110)
+		if sim.max_shield > 0.0:
+			# The soul shield runs around the globe and takes hits first.
+			draw_arc(GLOBE, GLOBE_R + 4.0, -PI / 2, PI * 1.5, 48, Color("151a24"), 8.0)
+			draw_arc(GLOBE, GLOBE_R + 4.0, -PI / 2, -PI / 2 + TAU * clampf(sim.shield / whole, 0.0, 1.0), 48, SOUL, 6.0)
+			_text(GLOBE + Vector2(0, 34), "+%d" % ceili(sim.shield), 21, SOUL, 90)
 	var plate := Rect2(GLOBE.x - 38, GLOBE.y + GLOBE_R + 2, 76, 30)
 	draw_rect(plate.grow(2.0), Look.EDGE)
 	draw_rect(plate, IRON)
@@ -184,6 +214,12 @@ func _sockets(sim) -> void:
 		_icon(l.id, c, 12.5, Look.BONE if l.wait <= 0.0 else Color(1, 1, 1, 0.4))
 		draw_arc(c, 19.0, 0, TAU, 28, IRON_LIT, 2.5)
 		draw_arc(c, 19.0, -PI / 2, -PI / 2 + TAU * part, 28, Look.CANDLE, 3.0)
+	# Auras after them, in their own frame. One that found too little life to lock stays dark.
+	for a in sim.auras:
+		var c := Vector2(x, 116)
+		x += 46.0
+		Look.frame(self, "aura", c, 20.0, Look.CANDLE if a.lit else IRON_LIT)
+		_icon(a.id, c, 11.5, Look.BONE if a.lit else Color(1, 1, 1, 0.25))
 	# Weapon and passives below, in the frames they have in the menus.
 	Look.frame(self, "weapon", Vector2(202, 116), 20.0, IRON_LIT)
 	_icon(sim.weapon_id, Vector2(202, 116), 12.0, Look.BONE)
@@ -271,10 +307,10 @@ func _pin(box: Rect2, off: Vector2, r: float, tint: Color) -> void:
 		var g: float = layer[0]
 		draw_colored_polygon(PackedVector2Array([c + Vector2(0, -g), c + Vector2(g, 0), c + Vector2(0, g), c + Vector2(-g, 0)]), layer[1])
 
-## Shrines that still work, with the seconds they have left.
+## Shrines and shouts that still work, with the seconds or uses they have left.
 func _blessings(sim) -> void:
 	var y := 172.0
-	for row in [[sim.might_t, "Might"], [sim.haste_t, "Haste"]]:
+	for row in [[sim.might_t, "Might"], [sim.haste_t, "Haste"], [sim.war_t, "War"], [sim.iron_t, "Iron"], [float(sim.dread_n), "Dread"]]:
 		if row[0] > 0.0:
 			draw_rect(Rect2(196, y - 20, 112, 27), Color(Look.NIGHT, 0.82))
 			_text(Vector2(252, y), "%s %d" % [row[1], ceili(row[0])], 20, Look.CANDLE, 108)

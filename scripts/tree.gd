@@ -12,6 +12,7 @@ const LABELS := {
 	"projspeed": "projectile speed", "trigger": "damage of triggered skills", "burn": "burning, bleeding and poison damage", "ignite": "chance to burn on hit",
 	"shock": "chance to shock on hit", "frost": "chance to freeze on hit", "bossdmg": "damage to bosses", "dodge": "chance to dodge a hit",
 	"pickup": "pickup range", "movecd": "movement skill recharge speed", "close": "damage to enemies near you", "dur": "skill duration", "xp": "experience",
+	"aura": "aura strength", "hex": "hex strength", "cry": "shout strength",
 }
 
 const ICONS := {"area": "wider", "crit": "crits", "critm": "critd", "minion": "skeletons", "minion_life": "m_life", "minions": "swarm", "extra": "multi",
@@ -42,22 +43,34 @@ const SECTORS := [
 const OUTER := [
 	{"w": [{"attack": 0.1}, {"hp": 0.06}, {"phys": 0.12}, {"close": 0.12}], "wn": ["Executioner", {"close": 0.25, "phys": 0.15}],
 		"o": [{"hp": 0.08}, {"phys": 0.14}, {"bleed": 0.08}, {"leech": 0.1}], "on": ["Blood Drinker", {"leech": 0.3, "hp": 0.06}],
-		"q": ["frenzied", "Blood Rage", "Deal 45% more damage below half HP, 10% less above it."]},
+		"q": ["frenzied", "Blood Rage", "Deal 45% more damage at half HP or less, 10% less above it."],
+		"v": [{"hp": 0.08}, {"cry": 0.15}], "vn": ["Gravel Throat", {"cry": 0.3, "hp": 0.06}],
+		"z": ["bargain", "Grave Bargain", "Take 25% less damage at half HP or less, 15% more above it."]},
 	{"w": [{"crit": 0.03}, {"bossdmg": 0.1}, {"poison": 0.12}, {"critm": 0.15}], "wn": ["Giant Slayer", {"bossdmg": 0.25, "crit": 0.03}],
 		"o": [{"crit": 0.04}, {"critm": 0.2}, {"bleed": 0.08}, {"trigger": 0.15}], "on": ["Deep Cuts", {"critm": 0.4, "burn": 0.2}],
-		"q": ["assassin", "Assassin", "Critical hits deal 60% more damage, other hits deal 25% less."]},
+		"q": ["assassin", "Assassin", "Critical hits deal 60% more damage, other hits deal 25% less."],
+		"v": [{"aura": 0.08}, {"thrift": 0.08}], "vn": ["Quiet Vows", {"aura": 0.12, "critm": 0.2}],
+		"z": ["lonewick", "Lone Candle", "If only one aura or hex burns, it is twice as strong."]},
 	{"w": [{"speed": 0.03}, {"pickup": 0.25}, {"movecd": 0.1}, {"dodge": 0.03}], "wn": ["Grave Robber", {"pickup": 0.5, "xp": 0.12, "poison": 0.1}],
 		"o": [{"dodge": 0.03}, {"movecd": 0.12}, {"poison": 0.14}, {"aspd": 0.07}], "on": ["Smoke Step", {"dodge": 0.08, "movecd": 0.15}],
-		"q": ["evade", "Ghost Form", "Dodge 30% of all hits, but max HP is 25% lower."]},
+		"q": ["evade", "Ghost Form", "Dodge 30% of all hits, but max HP is 25% lower."],
+		"v": [{"shield": 10.0}, {"dodge": 0.03}], "vn": ["Thin Air", {"shield": 20.0, "dodge": 0.05}],
+		"z": ["palethirst", "Pale Thirst", "Whatever would heal you fills your soul shield instead."]},
 	{"w": [{"proj": 0.12}, {"projspeed": 0.12}, {"shock": 0.05}, {"light": 0.12}], "wn": ["Arc Quiver", {"pierce": 1.0, "projspeed": 0.15}],
 		"o": [{"projspeed": 0.15}, {"proj": 0.14}, {"shock": 0.06}, {"range": 0.1}], "on": ["Storm Caller", {"shock": 0.12, "light": 0.2}],
-		"q": ["farshot", "Far Shot", "Hits deal up to 60% more damage to distant enemies, 20% less to near ones."]},
+		"q": ["farshot", "Far Shot", "Hits deal up to 60% more damage to distant enemies, 20% less to near ones."],
+		"v": [{"hex": 0.12}, {"thrift": 0.08}], "vn": ["Evil Tongue", {"hex": 0.25, "area": 0.06}],
+		"z": ["hexer", "Hexer", "Hexes are 60% stronger, all other auras 30% weaker."]},
 	{"w": [{"trigger": 0.15}, {"cdr": 0.05}, {"burn": 0.18}, {"ignite": 0.06}], "wn": ["Spark Mind", {"trigger": 0.3, "cdr": 0.06}],
 		"o": [{"burn": 0.18}, {"skill": 0.12}, {"ignite": 0.08}, {"trigger": 0.15}], "on": ["Pyre", {"ignite": 0.2, "burn": 0.3}],
-		"q": ["reaction", "Chain Reaction", "Triggers recharge twice as fast, but only movement skills still have a button."]},
+		"q": ["reaction", "Chain Reaction", "Triggers recharge twice as fast, but only movement skills still have a button."],
+		"v": [{"shield": 12.0}, {"shield": 12.0}], "vn": ["Soul Vessel", {"shield": 35.0}],
+		"z": ["hollow", "Hollow Vessel", "Your max HP is 1. Half of what it was becomes soul shield, auras and skills that cost HP take the shield instead, and foul water cannot hurt you."]},
 	{"w": [{"area": 0.06}, {"dur": 0.1}, {"frost": 0.03}, {"cold": 0.12}], "wn": ["Long Winter", {"frost": 0.06, "dur": 0.2}],
 		"o": [{"armor": 0.03}, {"hp": 0.08}, {"dur": 0.12}, {"frost": 0.03}], "on": ["Iron Vow", {"armor": 0.07, "regen": 1.5}],
-		"q": ["ironwill", "Iron Will", "Take 30% less damage, but you never land critical hits."]},
+		"q": ["ironwill", "Iron Will", "Take 30% less damage, but you never land critical hits."],
+		"v": [{"thrift": 0.08}, {"shield": 12.0}], "vn": ["Long Procession", {"thrift": 0.12, "aura": 0.1}],
+		"z": ["procession", "Procession", "Each burning aura adds 8% more damage, but you move 10% slower."]},
 ]
 
 const RING := [["", {"minion": 0.15}], ["Bone Legion", {"minions": 1.0}], ["", {"minion": 0.15}],
@@ -67,7 +80,8 @@ const RING := [["", {"minion": 0.15}], ["Bone Legion", {"minions": 1.0}], ["", {
 const SLOTS := {"s": [130, 0], "a": [215, 0], "b": [292, -15], "c": [292, 15], "n": [365, 0], "d": [440, -11], "e": [440, 11],
 	"k": [515, 0], "g": [215, 30], "h": [375, 30], "m": [78, 30],
 	"w1": [447, 30], "w2": [510, 23.5], "w3": [573, 30], "w4": [510, 36.5], "wn": [510, 30],
-	"o1": [528, -14], "o2": [528, 14], "o3": [600, -7], "o4": [600, 7], "on": [665, 0], "q": [755, 0]}
+	"o1": [528, -14], "o2": [528, 14], "o3": [600, -7], "o4": [600, 7], "on": [665, 0], "q": [755, 0],
+	"v1": [640, 24], "v2": [640, 36], "vn": [705, 30], "z": [790, 30]}
 const SPREAD := 1.35
 
 static var nodes := _build()
@@ -80,7 +94,7 @@ static func _build() -> Dictionary:
 			var at: Vector2 = Vector2.from_angle(deg_to_rad(-90 + 60 * i + SLOTS[slot][1])) * SLOTS[slot][0] * SPREAD
 			var node := {"pos": at, "links": [], "mods": {}, "name": "", "kind": "small"}
 			var d = SECTORS[i].get(slot, OUTER[i].get(slot))
-			if slot[0] in ["w", "o"] and slot[1] != "n":
+			if slot[0] in ["w", "o", "v"] and slot[1] != "n":
 				d = OUTER[i][slot[0]][int(slot[1]) - 1]
 			match slot:
 				"s":
@@ -89,11 +103,11 @@ static func _build() -> Dictionary:
 					node.kind = "notable" if RING[i][0] != "" else "small"
 					node.name = RING[i][0]
 					node.mods = RING[i][1]
-				"n", "h", "wn", "on":
+				"n", "h", "wn", "on", "vn":
 					node.kind = "notable"
 					node.name = d[0]
 					node.mods = d[1]
-				"k", "q":
+				"k", "q", "z":
 					node.kind = "keystone"
 					node.name = d[1]
 					node.key = d[0]
@@ -111,7 +125,8 @@ static func _build() -> Dictionary:
 		_link(out, "%dm" % i, "%dg" % i)
 		for pair in [["s", "a"], ["a", "b"], ["a", "c"], ["b", "n"], ["c", "n"], ["n", "d"], ["n", "e"], ["d", "k"], ["e", "k"], ["a", "g"], ["c", "h"],
 			["h", "w1"], ["w1", "w2"], ["w1", "w4"], ["w2", "w3"], ["w4", "w3"], ["w3", "wn"],
-			["d", "o1"], ["e", "o2"], ["o1", "o3"], ["o2", "o4"], ["o3", "on"], ["o4", "on"], ["on", "q"]]:
+			["d", "o1"], ["e", "o2"], ["o1", "o3"], ["o2", "o4"], ["o3", "on"], ["o4", "on"], ["on", "q"],
+			["w3", "v1"], ["w3", "v2"], ["v1", "vn"], ["v2", "vn"], ["vn", "z"]]:
 			_link(out, "%d%s" % [i, pair[0]], "%d%s" % [i, pair[1]])
 		_link(out, "%dg" % i, "%da" % j)
 		_link(out, "%dh" % i, "%db" % j)
@@ -133,6 +148,8 @@ static func describe(mods: Dictionary) -> String:
 			"pierce": lines.append("Projectiles pass through 1 more enemy")
 			"freeze": lines.append("Frost Nova freezes 1 second longer")
 			"proj": lines.append("+%d%% projectile damage" % roundi(mods[k] * 100))
+			"shield": lines.append("+%d soul shield" % roundi(mods[k]))
+			"thrift": lines.append("Auras lock %d%% less" % roundi(mods[k] * 100))
 			"armor": lines.append("%d%% less damage taken" % roundi(mods[k] * 100))
 			_: lines.append("%+d%% %s" % [roundi(mods[k] * 100), LABELS[k]])
 	return "\n".join(lines)

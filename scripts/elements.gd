@@ -42,15 +42,15 @@ static func touch(sim, t, dmg: float) -> void:
 			burn(sim, t, dmg * 0.08)
 		"cold":
 			t.chill_t = 2.0
-			if t != sim.boss and sim.rng.randf() < 0.08:
+			if t != sim.boss and sim.rng.randf() < 0.08 + 0.07 * sim.lit.get("v_cold", 0.0):
 				t.frozen = maxf(t.frozen, 0.8)
 		"light":
-			if sim.rng.randf() < 0.15:
+			if sim.rng.randf() < 0.15 + 0.1 * sim.lit.get("v_light", 0.0):
 				t.shock_t = 3.0
 		"poison":
-			poison(sim, t, dmg * 0.3)
+			poison(sim, t, dmg * 0.3 * (1.0 + 0.25 * sim.lit.get("v_poison", 0.0)))
 		"phys":
-			if sim.crit or sim.rng.randf() < 0.12:
+			if sim.crit or sim.rng.randf() < 0.12 + 0.12 * sim.lit.get("v_phys", 0.0):
 				bleed(sim, t, dmg * 0.2)
 
 ## How many different elements hit it lately.
@@ -65,7 +65,7 @@ static func _more(sim) -> float:
 	return (1.0 + sim.m("burn")) * (1.8 if sim.by_main and sim.sup("agony") else 1.0)
 
 static func burn(sim, t, dps: float) -> void:
-	t.burn = maxf(t.burn if t.burn_t > 0.0 else 0.0, dps * _more(sim))
+	t.burn = maxf(t.burn if t.burn_t > 0.0 else 0.0, dps * _more(sim) * (1.0 + 0.25 * sim.lit.get("v_fire", 0.0)))
 	t.burn_t = 3.0
 
 static func bleed(sim, t, dps: float) -> void:
@@ -114,7 +114,7 @@ static func falls(sim, e) -> void:
 		if sim.any_sup("bloodburst"):
 			_burst(sim, e.pos, 105.0, blast * 0.2, "phys", "gore")
 		if sim.has("bloodscent"):
-			sim.hp = minf(sim.max_hp, sim.hp + 1.0)
+			sim.heal(1.0)
 	if e.frozen > 0.0 and sim.has("glacier"):
 		_burst(sim, e.pos, 115.0, blast * 0.25, "cold", "")
 	if e.shock_t > 0.0 and sim.has("conductor"):
