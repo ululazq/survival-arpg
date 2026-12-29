@@ -687,7 +687,7 @@ func _fight(sim, seconds: float) -> String:
 			sim.pick(0)
 		if sim.state != "run":
 			break
-		sim.hp = maxf(sim.hp, sim.cap() * 0.9)
+		sim.hp = maxf(sim.hp, sim.cap() * 0.3)
 		if n % 90 == 0:
 			for id in sim.cooldown.keys():
 				sim.use(id)
@@ -705,7 +705,7 @@ func _check_forms() -> void:
 		if not Forms.ALL.has(id):
 			printerr("SCRIPT ERROR: no forms for ", id)
 			continue
-		var b := {"weapon": "sword", "tree": [], "passives": [], "links": {"weapon": [id], "shoes": ["dash"]}}
+		var b := {"weapon": "sword", "tree": [], "passives": [], "links": _links({"weapon": [id], "shoes": ["dash"]})}
 		var plain = Sim.new(3, 5, "reaver", b, [], "graveyard", {}, [], {id: 20})
 		plain.form = {}
 		var bare := _fight(plain, 14.0)
@@ -728,8 +728,10 @@ func _check_forms() -> void:
 ## Each keystone and each bonus of the tree can be read and survives a fight. What changes nothing here is listed.
 func _check_keystones() -> void:
 	var same := []
-	var b := {"weapon": "sword", "tree": [], "passives": [], "links": {"weapon": ["cleave"], "armor": ["v_phys"], "helmet": ["skeletons"], "gloves": ["quake"], "shoes": ["dash"]}}
-	var bare := _fight(Sim.new(3, 5, "reaver", b, [], "graveyard"), 14.0)
+	var b := {"weapon": "sword", "tree": [], "passives": [], "links": {"weapon": ["barrage", "openveins"], "armor": ["meteor", "oncrit"], "helmet": ["skeletons"], "gloves": ["v_phys"], "shoes": ["dash"]}}
+	# Often critical, with a soul shield and some healing, so each keystone finds something to change.
+	var help := [{"lines": [["crit", 0, 0.3], ["shield", 0, 30.0], ["regen", 0, 1.0]]}]
+	var bare := _fight(Sim.new(9, 5, "reaver", b, [], "graveyard", {}, help), 20.0)
 	var count := 0
 	for id in Passives.nodes:
 		if Passives.keystones([id]).is_empty():
@@ -737,9 +739,11 @@ func _check_keystones() -> void:
 		count += 1
 		var with: Dictionary = b.duplicate(true)
 		with.tree = [id]
-		if _fight(Sim.new(3, 5, "reaver", with, [], "graveyard"), 14.0) == bare:
+		if _fight(Sim.new(9, 5, "reaver", with, [], "graveyard", {}, help), 20.0) == bare:
 			same.append(Passives.keystones([id])[0])
-	print("TREE %d stones, %d keystones, without effect in this fight: %s" % [Passives.nodes.size(), count, same])
+	print("TREE %d stones, %d keystones" % [Passives.nodes.size(), count])
+	if not same.is_empty():
+		printerr("SCRIPT ERROR: keystones that change nothing: ", same)
 
 ## Everything that can be worn and seen has a shape. tests/figures.gd puts all of them on.
 func _check_outfits() -> void:

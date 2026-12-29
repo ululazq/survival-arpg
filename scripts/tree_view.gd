@@ -6,7 +6,7 @@ const Data = preload("res://scripts/data.gd")
 const Passives = preload("res://scripts/tree.gd")
 const Look = preload("res://scripts/look.gd")
 const RADIUS := {"small": 22.0, "notable": 34.0, "keystone": 46.0, "start": 28.0}
-const ZOOM_MIN := 0.22
+const ZOOM_MIN := 0.25
 const ZOOM_MAX := 1.5
 
 signal changed

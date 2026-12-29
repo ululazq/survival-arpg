@@ -11,7 +11,7 @@ Every boss holds trials: at certain points of his life he cannot be hurt until t
 - The throne opens after the graveyard, abbey, crypt and wood are won, and its level follows the lowest of them.
 - Left thumb: move. Attacks are automatic.
 - Right thumb: up to three skills with a button. They aim themselves.
-- Freedom: a hero is only a trait and a starting point. Any of the 12 heroes can use any weapon, skills, supports and passives, and reach any of the 290 stones of one shared passive tree, 31 of them keystones that change a rule.
+- Freedom: a hero is only a trait and a starting point. Any of the 12 heroes can use any weapon, skills, supports and passives, and reach any of the 260 stones of one shared passive tree, 31 of them keystones that change a rule.
 - Sockets: weapon and armor have 6, helmet, gloves and shoes 4. Any socket holds an active skill (59, movement included), an aura or a support (96). A support changes every skill it fits in the same piece. They belong to the place, not to the item worn there, so a new item never breaks a build. They open one by one with the first 14 points of the passive tree.
 - One skill is the main skill and works by itself (38 can do that). Up to three others have a button. A trigger, such as Cast on Critical, casts all skills in its piece one after the other in the order of the sockets, so they need no button. Anything the hero does can set it off. A longer chain rests longer. A critical Cyclone in the weapon can cast Meteor from the armor and Frost Nova from the helmet. What was cast by a trigger never sets off another one.
 - The rest of a build is a weapon for the basic attack (5) and two passives.
@@ -23,7 +23,7 @@ Every boss holds trials: at certain points of his life he cannot be hurt until t
 - Summons: skeletons, a golem and a fire totem. They grow with minion nodes and upgrades.
 - 90 unique items for nine places: weapon, helmet, armor, gloves, belt, shoes, necklace, earring and ring. Bosses always drop one, elite bosses and minibosses sometimes. Found again, an item gains a rank, up to 5. Each also carries one random modifier, from rank 3 on two.
 - Random items: common, rare, super rare, legendary and mythic, with one to four random modifiers, and a power that changes the way of playing on mythic ones. They lie on the ground in a beam of their colour and are picked up by walking near. The map level limits their values. Broken items give dust, and dust rolls one modifier again.
-- Equipment shows on the hero: 36 shapes to wear and 14 for unique weapons, dyed for each unique item, with trim in the colour of the rarity. It can be hidden in the settings.
+- Equipment shows on the hero: 37 shapes to wear and 14 for unique weapons, dyed for each unique item, with trim in the colour of the rarity. It can be hidden in the settings.
 - Settings: sound, music, less motion, and quit.
 - The main skill works by itself. Its button stops and starts it, or the settings make it work only while held.
 - On PC: WASD, Space, J, L, K, Esc.

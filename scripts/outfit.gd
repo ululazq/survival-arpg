@@ -20,7 +20,7 @@ const UNIQUES := {
 	"candelabra": ["candelabra", "ffffff", "ffc061"], "gavel": ["toll", "ffffff", "e6c77c"], "quill": ["quill", "ffffff", "8fa8e0"],
 	"rod": ["rod", "ffffff", "9ad8a4"], "sickle": ["sickle", "e4ecf4", "b8d88c"],
 	"glass": ["crown", "b4d8ee", "a9def2"], "bonecrown": ["crown", "fff4dc", "e6d9b4"], "lastblood": ["crown", "dc8c84", "e0505a"],
-	"blindfold": ["veil", "a89a90", "d8b87a"], "veil": ["veil", "f0e4ff", "d9c8f0"], "hood": ["sack", "ffffff", "c7a978"],
+	"blindfold": ["blindfold", "ffffff", "c0464e"], "veil": ["veil", "f0e4ff", "d9c8f0"], "hood": ["sack", "ffffff", "c7a978"],
 	"mask": ["beak", "ffffff", "a8d468"], "monocle": ["goggles", "ffffff", "e6c77c"], "scholar": ["scholar", "ffffff", "ffb04a"],
 	"antlers": ["antlers", "ffffff", "8fd48a"],
 	"still": ["fullplate", "a8a8bc", "e0606a"], "mirror": ["fullplate", "ffffff", "c4ecff"], "thorns": ["briar", "ffffff", "9fae6a"],

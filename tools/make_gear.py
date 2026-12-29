@@ -187,8 +187,21 @@ def veil():
     trim(ring(1.95, 0.205, 0.018, 0.014, 18, 1.04), "head")
     for i in range(7):
         a = math.pi * (1.12 + 0.76 * i / 6)
-        trim(move(spike(0.012, 0.07 + 0.05 * (i == 3), 4), turn("X", math.pi), at(math.cos(a) * 0.215, math.sin(a) * 0.225, 1.94)), "head")
+        trim(move(spike(0.022, 0.09 + 0.02 * (3 - abs(i - 3)), 4), at(math.cos(a) * 0.212, math.sin(a) * 0.222, 1.955)), "head")
     trim(move(ball(0.026, 8, 6), grow(1, 0.6, 1.4), at(0, -0.232, 1.955)), "head", True)
+
+
+def blindfold():
+    ghost("head")
+    hood(DARK, 0.06, 0.02, False)
+    skull((0.5, 0.42, 0.38), 1.82, 1.0)
+    # Two turns of cloth over the eyes, and what ran down below them.
+    for z, lean in ((1.865, 0.1), (1.835, -0.07)):
+        add(move(lathe([(-0.034, 0.15), (-0.03, 0.18), (0.03, 0.18), (0.034, 0.15)], 16, (0, 0, 0)), turn("Y", lean), at(0, -0.005, z)), (0.86, 0.8, 0.66), "head")
+    for s in (-1, 1):
+        trim(slab([(s * 0.05, 1.82), (s * 0.085, 1.82), (s * 0.075, 1.7), (s * 0.066, 1.66), (s * 0.058, 1.72)], 0.02, (0, -0.186, 0), 0.0), "head", True)
+    trim(slab(mf.cross_outline(0.07, 0.1, 0.02, 0.065), 0.02, (0, -0.19, 1.805), 0.0), "head")
+    add(slab([(-0.05, 1.7), (0.05, 1.7), (0.045, 1.712), (-0.045, 1.712)], 0.02, (0, -0.158, 0), 0.0), VOID, "head")
 
 
 def scholar():
@@ -227,7 +240,7 @@ def mail():
     for i in range(5):
         r = (0.27, 0.31, 0.343, 0.36, 0.345)[i]
         add(ring(1.16 + 0.08 * i, r, 0.012, 0.012, 22, 0.75), IRON, "chest")
-    robe(RUST, 0.52, 0.31, 7)
+    robe((0.36, 0.3, 0.32), 0.52, 0.31, 7)
     pauldrons(IRON, 1.12, 3)
     for s, bone in both("upperarm"):
         trim(move(ring(0.0, 0.142, 0.02, 0.01, 12), turn("Y", math.pi / 2), at(s * 0.5, 0, ARM)), bone)
@@ -387,7 +400,7 @@ def bandages():
             add(move(ring(0.0, r, 0.034, 0.016, 11), turn("X", 0.22 if i % 2 else -0.2), turn("Y", math.pi / 2), at(s * (0.62 + 0.056 * i), 0, ARM)), LINEN, bone)
     for s, bone in both("hand"):
         add(box((0.1, 0.155, 0.17), (s * 1.0, -0.005, ARM - 0.012), 0.035), LINEN, bone)
-        trim(move(ring(0.0, 0.098, 0.014, 0.012, 11), turn("Y", math.pi / 2), at(s * 0.95, 0, ARM)), bone)
+        trim(move(ring(0.0, 0.074, 0.016, 0.012, 11), turn("Y", math.pi / 2), at(s * 0.93, 0, ARM)), bone)
         cloth(LINEN, ARM - 0.05, ARM - 0.22, 0.07, 0.03, bone, 0.0, 0.1, 6, 0.8)
         move(mf.parts[-1][0], at(s * 0.95, 0, 0))
 
@@ -808,7 +821,7 @@ def rod():
         trim(move(spike(0.018, 0.13, 5), turn("Y", 0.25), turn("Z", a), at(math.cos(a) * 0.075, math.sin(a) * 0.08, 1.15)), "hand")
 
 
-WORN = (ironhood, bonemask, cowl, crown, antlers, beak, sack, veil, scholar, goggles, mail, shroud, coat, fullplate, briar, ribs, apron,
+WORN = (ironhood, bonemask, cowl, crown, antlers, beak, sack, veil, blindfold, scholar, goggles, mail, shroud, coat, fullplate, briar, ribs, apron,
         ironhands, bandages, silk, claws, shackles, chainbelt, rope, vials, lantern, satchel, ironshoes, boots, slippers, furboots, anchors,
         silverchain, teeth, candles, amulet)
 HELD = (twin, branded, rapier, sickle, scythe, femur, maul, toll, knuckles, goodbye, quill, bough, candelabra, rod)
