@@ -10,7 +10,6 @@ func _initialize() -> void:
 	main = load("res://main.tscn").instantiate()
 	main.autoplay = false
 	root.add_child(main)
-	main.view.wild.at_once = true
 	_run()
 
 func _snap(shot: String) -> void:
@@ -19,6 +18,8 @@ func _snap(shot: String) -> void:
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png("res://shots/%s.png" % shot)
 	print("SHOT ", shot)
+	if shot.begins_with("map-"):
+		print("LOAD %-24s %7d triangles, %3d draw calls, %3d enemies" % [shot, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), main.sim.enemies.size()])
 
 func check(what: String, ok: bool) -> void:
 	print("CLICK %s: %s" % ["PASS" if ok else "FAIL", what])
@@ -56,6 +57,7 @@ func _plan(land, sim, shot: String) -> void:
 func _run() -> void:
 	for i in 4:
 		await process_frame
+	main.view.wild.at_once = true
 	var heroes := ["reaver", "dancer", "monk", "sniper", "sage", "oath", "binder"]
 	for id in OS.get_cmdline_user_args():
 		main.map_id = id

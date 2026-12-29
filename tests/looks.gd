@@ -17,7 +17,6 @@ func _initialize() -> void:
 	main.autoplay = false
 	main.saving = false
 	root.add_child(main)
-	main.view.wild.at_once = true
 	_run()
 
 func _snap(shot: String) -> void:
@@ -41,6 +40,7 @@ func _until(done: Callable, most := 60 * 90) -> void:
 func _run() -> void:
 	for i in 4:
 		await process_frame
+	main.view.wild.at_once = true
 	for how in [2, 1, 0]:
 		main.looks = how
 		main.view.apply_looks()

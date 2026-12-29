@@ -11,7 +11,6 @@ func _initialize() -> void:
 	main.autoplay = false
 	main.saving = false
 	root.add_child(main)
-	main.view.wild.at_once = true
 	_run()
 
 func _snap(shot: String) -> void:
@@ -24,6 +23,7 @@ func _snap(shot: String) -> void:
 func _run() -> void:
 	for i in 4:
 		await process_frame
+	main.view.wild.at_once = true
 	var part := OS.get_cmdline_user_args()
 	if "sheet" in part:
 		main.hud.visible = false
