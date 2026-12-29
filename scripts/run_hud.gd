@@ -1,5 +1,5 @@
 extends Control
-## What the player sees over the fight: life globe, linked sockets, boss bar, skill buttons.
+## What the player sees over the fight: life globe, boss bar, skill buttons, and what works without one.
 ## It only draws. Touch input lives in hud.gd.
 
 const Data = preload("res://scripts/data.gd")
@@ -185,49 +185,51 @@ func _globe(sim) -> void:
 	draw_rect(plate, IRON)
 	_text(Vector2(GLOBE.x, plate.end.y - 7), "Lv %d" % sim.level, 21, Look.BONE, 76)
 
-## Main skill and its supports, joined by a chain. A dark socket means the support does not fit.
+## What works without a finger, in one row at the foot of the screen between the thumbs: each trigger with the
+## skills it casts, the auras, and a passive that has to recover. The whole build is on the pause screen.
 func _sockets(sim) -> void:
-	var y := 60.0
-	var all: Array = main.link(main.build().lead).slice(1).filter(func(id): return id != "")
-	draw_line(Vector2(200, y), Vector2(210 + all.size() * 41, y), Look.EDGE, 11.0)
-	draw_line(Vector2(200, y), Vector2(210 + all.size() * 41, y), IRON_LIT, 4.0)
-	_plate(Vector2(202, y), 29.0, Look.CANDLE)
-	_icon(sim.main_id, Vector2(202, y), 18.0, Look.BONE)
-	for i in all.size():
-		var id: String = all[i]
-		var c := Vector2(254 + i * 41, y)
-		var fits: bool = id in sim.lead.supports
-		draw_circle(c + Vector2(0, 3), 20.0, Look.EDGE)
-		draw_circle(c, 18.5, Color("17181e"))
-		_icon(id, c, 12.0, Look.BONE if fits else Color(1, 1, 1, 0.2))
-		draw_arc(c, 18.0, 0, TAU, 28, IRON_LIT, 2.5)
-	# Skills that a support casts. The rim fills up again after each cast.
-	var x := 348.0
-	for l in sim.links:
-		if l.trigger == "":
-			continue
-		var c := Vector2(x, 116)
-		x += 46.0
-		var part := clampf(1.0 - l.wait / sim.trigger_time(l), 0.0, 1.0)
-		draw_circle(c + Vector2(0, 3), 21.0, Look.EDGE)
-		draw_circle(c, 19.5, Color("17181e"))
-		_icon(l.id, c, 12.5, Look.BONE if l.wait <= 0.0 else Color(1, 1, 1, 0.4))
-		draw_arc(c, 19.0, 0, TAU, 28, IRON_LIT, 2.5)
-		draw_arc(c, 19.0, -PI / 2, -PI / 2 + TAU * part, 28, Look.CANDLE, 3.0)
-	# Auras after them, in their own frame. One that found too little life to lock stays dark.
+	var stones: Array = sim.passives.filter(func(id): return id == "stone")
+	var n: int = sim.auras.size() + stones.size()
+	for c in sim.chains:
+		n += c.links.size() + 1
+	if n == 0:
+		return
+	# Between the stick and the buttons. A very full build makes the row smaller instead of wider.
+	var left := 330.0
+	var room: float = size.x - 370.0 - left
+	var groups: int = sim.chains.size() + int(not sim.auras.is_empty()) + int(not stones.is_empty())
+	var k := minf(1.0, room / (n * 48.0 + (groups - 1) * 16.0))
+	var x := left + (room - (n * 48.0 + (groups - 1) * 16.0) * k) * 0.5 + 24.0 * k
+	var y := size.y - 48.0
+	for chain in sim.chains:
+		var last: float = x + chain.links.size() * 48.0 * k
+		draw_line(Vector2(x, y), Vector2(last, y), Look.EDGE, 11.0 * k)
+		draw_line(Vector2(x, y), Vector2(last, y), IRON_LIT, 4.0 * k)
+		# The rim of the trigger fills up again after the chain ran.
+		var part: float = 0.0 if chain.step >= 0 else clampf(1.0 - chain.wait / sim.chain_time(chain), 0.0, 1.0)
+		var c := Vector2(x, y)
+		draw_circle(c + Vector2(0, 3), 21.0 * k, Look.EDGE)
+		draw_circle(c, 19.5 * k, Color("17181e"))
+		_icon(chain.trigger, c, 12.5 * k, Look.BONE if part >= 1.0 else Color(1, 1, 1, 0.45))
+		draw_arc(c, 19.0 * k, 0, TAU, 28, IRON_LIT, 2.5)
+		draw_arc(c, 19.0 * k, -PI / 2, -PI / 2 + TAU * part, 28, Look.CANDLE, 3.0)
+		for i in chain.links.size():
+			x += 48.0 * k
+			# The skill that was cast last while the chain runs is lit.
+			var now: bool = chain.step == i + 1 or (chain.step < 0 and i == chain.links.size() - 1 and chain.wait > sim.chain_time(chain) - 0.15)
+			Look.frame(self, "skill", Vector2(x, y), 21.0 * k, Look.CANDLE if now else IRON_LIT)
+			_icon(chain.links[i].id, Vector2(x, y), 13.0 * k, Look.BONE if part >= 1.0 or now else Color(1, 1, 1, 0.45))
+		x += 64.0 * k
+	# One that found too little life to lock stays dark.
 	for a in sim.auras:
-		var c := Vector2(x, 116)
-		x += 46.0
-		Look.frame(self, "aura", c, 20.0, Look.CANDLE if a.lit else IRON_LIT)
-		_icon(a.id, c, 11.5, Look.BONE if a.lit else Color(1, 1, 1, 0.25))
-	# Weapon and passives below, in the frames they have in the menus.
-	Look.frame(self, "weapon", Vector2(202, 116), 20.0, IRON_LIT)
-	_icon(sim.weapon_id, Vector2(202, 116), 12.0, Look.BONE)
-	for i in 2:
-		var id: String = sim.passives[i]
-		var waiting: bool = id == "stone" and sim.stone_next > 0.0
-		Look.frame(self, "passive", Vector2(250 + i * 46, 116), 23.0, IRON_LIT)
-		_icon(id, Vector2(250 + i * 46, 116), 11.0, Color(1, 1, 1, 0.3) if waiting else Look.BONE)
+		Look.frame(self, "aura", Vector2(x, y), 20.0 * k, Look.CANDLE if a.lit else IRON_LIT)
+		_icon(a.id, Vector2(x, y), 11.5 * k, Look.BONE if a.lit else Color(1, 1, 1, 0.25))
+		x += 48.0 * k
+	if not sim.auras.is_empty():
+		x += 16.0 * k
+	for id in stones:
+		Look.frame(self, "passive", Vector2(x, y), 23.0 * k, IRON_LIT)
+		_icon(id, Vector2(x, y), 11.0 * k, Color(1, 1, 1, 0.3) if sim.stone_next > 0.0 else Look.BONE)
 
 func _experience(sim) -> void:
 	var y := size.y - 11.0
@@ -309,7 +311,7 @@ func _pin(box: Rect2, off: Vector2, r: float, tint: Color) -> void:
 
 ## Shrines and shouts that still work, with the seconds or uses they have left.
 func _blessings(sim) -> void:
-	var y := 172.0
+	var y := 56.0
 	for row in [[sim.might_t, "Might"], [sim.haste_t, "Haste"], [sim.war_t, "War"], [sim.iron_t, "Iron"], [float(sim.dread_n), "Dread"]]:
 		if row[0] > 0.0:
 			draw_rect(Rect2(196, y - 20, 112, 27), Color(Look.NIGHT, 0.82))

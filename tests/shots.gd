@@ -103,6 +103,7 @@ func _boss_shot(sim, shot: String, ready: Callable) -> void:
 func _socket(piece: String, at: int) -> void:
 	main.hud.piece = piece
 	main.hud.slot = at
+	main.hud.shelf = ""
 	main.hud.show_skills()
 
 func _run() -> void:
@@ -173,6 +174,7 @@ func _run() -> void:
 	main.beaten = {"graveyard": 2, "abbey": 1}
 	main.owned = data.UNIQUES.keys()
 	await press("Weapon")
+	await press("Active skills")
 	await fits("main skill")
 	check("skills are listed by element", shows("Cold") and shows("Lightning") and shows("Poison"))
 	check("a rite is named with the main skill", shows("A rite turns it to poison"))
@@ -191,7 +193,7 @@ func _run() -> void:
 	await fits("passives")
 	await press("Storm Crown")
 	check("picking a passive equips it", main.build().passives[0] == "crown")
-	await press("Weapon")
+	_socket("weapon", 1)
 	await press("Swarm")
 	await fits("supports")
 	check("an unfit support says so", shows("Does nothing now"))
@@ -227,7 +229,7 @@ func _run() -> void:
 	check("any piece takes any skill", main.link("armor")[0] == "star" and shows("tree point 14"))
 	_socket("armor", 1)
 	await press("Cast on Critical")
-	check("a trigger takes the button away", main.trigger_of("armor") == "oncrit" and not "armor" in main.pressed())
+	check("a trigger takes the button away", main.trigger_of("star") == "oncrit" and not "star" in main.pressed())
 	await fits("a trigger")
 	await _snap("3d-trigger")
 	_socket("armor", 0)
@@ -242,17 +244,39 @@ func _run() -> void:
 	main.equip("armor", 1, "oncrit")
 	await press("Armor")
 	await press("Make it the main skill")
-	check("another piece can lead", main.build().lead == "armor" and shows("Main skill, works by itself"))
+	check("another piece can lead", main.build().lead == main.link("armor")[0] and shows("Main skill, works by itself"))
 	await press("Weapon")
 	await press("Make it the main skill")
-	check("and the weapon again", main.build().lead == "weapon")
+	check("and the weapon again", main.build().lead == main.link("weapon")[0])
+	# Any socket takes a skill, and both skills then share the supports and the trigger of the piece.
+	for i in range(2, 6):
+		main.equip("armor", i, "")
+	_socket("armor", 2)
+	check("an empty socket names the skill beside it", shows("or another skill that shares its supports"))
+	await press("Active skills")
+	await press("Thunder Storm")
+	check("a second skill joins the piece", main.link("armor")[2] == "tempest" and shows("Cast by its support"))
+	_socket("armor", 1)
+	check("the trigger names both", shows("one after the other"))
+	await fits("two skills in one piece")
+	_socket("armor", 3)
+	await press("Wide Reach")
+	check("a support says which skills it changes", main.helped("armor", 3, "wider").size() == 2 and shows("Support, changes"))
+	await press("Carried Hex")
+	check("Carried Hex asks for a hex", shows("it needs a hex and a skill"))
+	await _snap("3g-chain")
+	main.hud.show_title()
+	await fits("title with two skills in one piece")
+	await _snap("1d-title-chain")
+	main.equip("armor", 3, "")
+	main.equip("armor", 2, "")
 	# Auras: no button, a part of the life is locked, and one too many stays dark.
 	await press("Gloves")
 	await press("Vigil of Embers")
 	check("an aura says what it locks", shows("Always burns") and shows("Locks 50 spirit. All auras together lock 50 of 100 spirit."))
 	await fits("an aura")
 	_socket("gloves", 1)
-	check("auras have supports of their own", shows("Fits this skill"))
+	check("auras have supports of their own", shows("Fits a skill in this piece"))
 	await press("Heavy Hand")
 	check("other supports say why they do nothing", shows("an aura takes only supports made for auras"))
 	await press("Trimmed Wick")
@@ -392,6 +416,7 @@ func _run() -> void:
 	check("the run starts", main.sim != null and main.hud.panel == null)
 	main.hud.pause()
 	await fits("pause")
+	await _snap("5f-pause")
 	check("pause stops the game", not main.is_processing())
 	await press("Keep fighting")
 	check("resume continues", main.is_processing() and main.hud.panel == null)
@@ -484,12 +509,15 @@ func _run() -> void:
 		["dancer", {"main": "mines", "supports": ["wider", "ignite", "swift", "crits"], "move": "vault", "second": "cloud"}],
 		# Critical hits of a cyclone cast three skills from three other pieces.
 		["dancer", {"weapon": "axe", "lead": "weapon", "links": {"weapon": ["cyclone", "crits", "critd", "wider", "swift", "leech"], "armor": ["meteor", "oncrit", "wider", "ignite"],
-			"helmet": ["nova", "oncrit", "wider"], "gloves": ["star", "oncrit", "shock"], "shoes": ["leap", "wider"]}}, "-triggers"]]:
+			"helmet": ["nova", "oncrit", "wider"], "gloves": ["star", "oncrit", "shock"], "shoes": ["leap", "wider"]}}, "-triggers"],
+		# One trigger casts four skills, a shade helps the main skill, and its hits carry a hex.
+		["sage", {"lead": "weapon", "links": {"weapon": ["fireball", "shade", "hexhand", "h_frail", "wider", "hoard"], "armor": ["onkill", "nova", "star", "meteor", "spikes", "wider"],
+			"helmet": ["c_war", "blizzard", "onhurt", "wider"], "gloves": ["v_fire", "chain", "shock"], "shoes": ["blink", "storm"]}}, "-chains"]]:
 		main.hero = combo[0]
 		main.builds[combo[0]] = main._checked(combo[0], combo[1])
 		main.start(1, 5)
 		var other = main.sim
-		_until(func(): return other.boss != null or other.time > 45.0 and other.state == "run" and other.enemies.size() > 14 and other.attack_age < 0.1 and (other.links.any(func(l): return l.trigger != "" and l.wait > 0.0) or not other.links.any(func(l): return l.trigger != "")))
+		_until(func(): return other.boss != null or other.time > 45.0 and other.state == "run" and other.enemies.size() > 14 and other.attack_age < 0.1 and (other.chains.is_empty() or other.chains.any(func(c): return c.wait > 0.0)))
 		for i in 5:
 			main.view.advance(1.0 / 60.0)
 			other.step(1.0 / 60.0, Vector2.ZERO)

@@ -1488,6 +1488,8 @@ func _draw_crowd() -> void:
 			c = Color(0.7, 0.98, 1.3)
 		if e.flash > 0.0:
 			flash = 0.42
+		if e.hexed_t > 0.0:
+			_flat(RUNE, at(e.pos), 0.85, Color(0.86, 0.8, 0.68, 0.45 * minf(1.0, e.hexed_t)), 0.6, clock * -0.8)
 		var clip: Array = Models.WALK
 		var loop := true
 		var seed: float = (e.get_instance_id() % 97) / 97.0
@@ -1576,6 +1578,14 @@ func _draw_crowd() -> void:
 		keep[id] = lerp_angle(minion_yaw.get(id, want), want, 0.22)
 		_draw_minion(g, keep[id])
 	minion_yaw = keep
+	# A shade stays where a skill was used and uses it again.
+	for s in sim.shades:
+		var p := at(s.pos)
+		var fade := clampf(s.t * 2.0, 0.0, 1.0)
+		var strikes: bool = s.since < 0.4
+		_flat(RUNE, p, 1.1, Color(0.66, 0.76, 0.95, 0.5 * fade), 0.7, clock * 0.6)
+		_flat(LIGHT, p, 2.0, Color(0.5, 0.62, 0.95, 0.4 * fade), 1.0)
+		_monster(5, p, atan2(s.dir.x, s.dir.y), 1.0, Color(0.8, 1.0, 1.6, 0.6 * fade), Models.ATTACK if strikes else Models.IDLE, s.since / 0.4 if strikes else clock, not strikes)
 
 ## A thing that has to be broken in a trial, with its life above it.
 func _draw_prop(e) -> void:

@@ -130,19 +130,17 @@ func _checked(id: String, b: Dictionary) -> Dictionary:
 		for place in Data.LINKS:
 			var row: Array = []
 			for k in b.links.get(place, []).slice(0, Data.LINKS[place]):
-				var known: bool = Data.SKILLS.has(k) and not k in used if row.is_empty() else Data.SUPPORTS.has(k) and not k in row
+				var known: bool = (Data.SKILLS.has(k) and not k in used) or (Data.SUPPORTS.has(k) and not k in row)
 				row.append(k if known else "")
+				used.append(k)
 			while row.size() < Data.LINKS[place]:
 				row.append("")
-			used.append(row[0])
 			out.links[place] = row
 		out.lead = b.get("lead", "weapon")
-		if not Data.LINKS.has(out.lead) or not Data.MAINS.has(out.links[out.lead][0]):
-			# Without a main skill nothing works by itself, so the first one that can takes its place.
-			var able: Array = Data.LINKS.keys().filter(func(p): return Data.MAINS.has(out.links[p][0]))
-			if able.is_empty():
-				out.links = h.links.duplicate(true)
-			out.lead = able[0] if not able.is_empty() else h.lead
+		# Without a main skill nothing works by itself.
+		if Data.leading(out) == "":
+			out.links = h.links.duplicate(true)
+	out.lead = Data.leading(out)
 	var list: Array = b.get("passives", [])
 	if list.size() == 2 and not list.any(func(k): return not Data.PASSIVES.has(k) or list.count(k) > 1):
 		out.passives = list.duplicate()
@@ -217,47 +215,53 @@ func socket(place: String, at: int) -> String:
 		return weapon_of(hero) if at == 0 else b.passives[at - 1]
 	return b.links[place][at]
 
-## The link of a place as the run will see it: [skill, supports that are open].
+## The open sockets of a place, as the run will see them.
 func link(place: String) -> Array:
 	return build().links[place].slice(0, sockets()[place])
 
-## Whether a support changes anything in this socket.
-func fits(place: String, at: int, id: String) -> bool:
-	if place == "body" or at == 0:
-		return true
+## The skills a support would change in this socket.
+func helped(place: String, at: int, id: String) -> Array:
 	var row := link(place)
-	row[at] = id
-	return Data.works(id, row[0], row.slice(1), build().lead == place)
+	if at < row.size():
+		row[at] = id
+	return Data.read(row, build().lead).filter(func(part): return id in part.supports).map(func(part): return part.id)
 
-func trigger_of(place: String) -> String:
-	var row := link(place)
-	for i in range(1, row.size()):
-		if row[i] != "" and Data.SUPPORTS[row[i]].has("trigger") and fits(place, i, row[i]):
-			return row[i]
+## Whether a piece does anything in this socket. Skills always do.
+func fits(place: String, at: int, id: String) -> bool:
+	return place == "body" or Data.SKILLS.has(id) or not helped(place, at, id).is_empty()
+
+## All skills in open sockets, in the order of the equipment, each with its place.
+func parts() -> Array:
+	var out := []
+	for p in Data.LINKS:
+		for part in Data.read(link(p), build().lead):
+			part.place = p
+			out.append(part)
+	return out
+
+func trigger_of(skill: String) -> String:
+	for part in parts():
+		if part.id == skill:
+			return part.trigger
 	return ""
 
-## The auras of the hero's build with what each locks, as the run will see them. Each also names its place.
+## The auras of the hero's build with what each locks, as the run will see them.
 func candles() -> Array:
-	var b := fighting_build()
-	var sum := Sim.totals(b, worn(), ranks)
-	var places: Array = Data.LINKS.keys().filter(func(p): return Data.AURAS.has(b.links[p][0]))
-	var rows: Array = places.map(func(p): return [b.links[p][0], range(1, b.links[p].size()).filter(func(i): return b.links[p][i] != "" and fits(p, i, b.links[p][i])).map(func(i): return b.links[p][i])])
-	var out: Array = Data.candles(rows, Data.body(Data.HEROES[hero].hp, sum.mods, sum.perks), sum.mods, sum.perks)
-	for i in out.size():
-		out[i].place = places[i]
-	return out
+	var sum := Sim.totals(fighting_build(), worn(), ranks)
+	return Data.candles(parts().map(func(part): return [part.id, part.supports]), Data.body(Data.HEROES[hero].hp, sum.mods, sum.perks), sum.mods, sum.perks)
 
 ## Spirit of the hero's build, for auras to lock.
 func spirit() -> float:
 	var sum := Sim.totals(fighting_build(), worn(), ranks)
 	return Data.spirit(sum.mods, sum.perks)
 
-## Places of the skills with a button, in the order of the buttons. Those past the third have none.
+## The skills that want a button, in the order of the buttons. Those past the third get none.
 func pressed() -> Array:
-	var all: Array = Data.LINKS.keys().filter(func(p): return p != build().lead and build().links[p][0] != "" and not Data.AURAS.has(build().links[p][0]) and trigger_of(p) == "")
-	return all.filter(func(p): return build().links[p][0] in Data.MOVES) + all.filter(func(p): return not build().links[p][0] in Data.MOVES)
+	var all: Array = parts().filter(func(part): return not part.lead and part.trigger == "" and not Data.AURAS.has(part.id)).map(func(part): return part.id)
+	return all.filter(func(id): return id in Data.MOVES) + all.filter(func(id): return not id in Data.MOVES)
 
-## Puts a skill or a support into a socket, "" empties it. What already sits elsewhere in the build changes places.
+## Puts a skill or a support into a socket, "" empties it. What already sits elsewhere changes places:
+## a skill anywhere in the build, a support in the same piece.
 func equip(place: String, at: int, id: String) -> void:
 	var b := build()
 	if place == "body":
@@ -269,32 +273,29 @@ func equip(place: String, at: int, id: String) -> void:
 			if b.passives[2 - at] == id:
 				b.passives[2 - at] = b.passives[at - 1]
 			b.passives[at - 1] = id
-	elif at == 0:
-		var before: String = b.links[place][0]
-		for p in b.links:
-			if p != place and id != "" and b.links[p][0] == id:
-				b.links[p][0] = b.links[place][0]
-		b.links[place][0] = id
-		# The main skill must be one that can work by itself, so the title may move on with it.
-		if not Data.MAINS.has(b.links[b.lead][0]):
-			var able: Array = Data.LINKS.keys().filter(func(p): return Data.MAINS.has(b.links[p][0]))
-			if able.is_empty():
-				b.links[place][0] = before
-				return
-			b.lead = place if place in able else able[0]
 	else:
-		var row: Array = b.links[place]
-		var other := row.find(id, 1)
-		if id != "" and other >= 0:
-			row[other] = row[at]
-		row[at] = id
+		var before: Dictionary = b.links.duplicate(true)
+		var old: String = b.links[place][at]
+		for p in (Data.LINKS.keys() if Data.SKILLS.has(id) else ([place] if id != "" else [])):
+			var other: int = b.links[p].find(id)
+			if other >= 0:
+				# The other piece may hold the same support already.
+				b.links[p][other] = "" if p != place and old in b.links[p] else old
+		b.links[place][at] = id
+		# If the main skill left, the new one takes over, or the first that can work by itself.
+		if old == b.lead and not Data.LINKS.keys().any(func(p): return old in b.links[p]):
+			b.lead = id if Data.MAINS.has(id) else Data.leading(b)
+			if b.lead == "":
+				b.links = before
+				b.lead = old
+				return
 	audio.play("equip")
 	save()
 
-## Makes the skill of this piece of equipment the main one.
-func lead_with(place: String) -> void:
-	if Data.MAINS.has(build().links[place][0]):
-		build().lead = place
+## Makes a skill of the build the main one.
+func lead_with(id: String) -> void:
+	if Data.MAINS.has(id):
+		build().lead = id
 	audio.play("equip")
 	save()
 

@@ -3,8 +3,8 @@ extends RefCounted
 
 ## Freedom rule: a hero only brings a trait, base stats and a start on the tree.
 ## A build is a weapon for the basic attack, two passive skills, and five pieces of equipment with sockets.
-## The first socket of a piece holds any active skill, the others the supports that change only this skill.
-## One of the five is the main skill and works by itself. The others have a button, or a support that casts them.
+## Any socket holds an active skill or a support. A support changes every skill it fits in the same piece.
+## One skill is the main skill and works by itself. The others have a button, or a trigger in their piece that casts them all in turn.
 ## Auras need neither: they burn all the time and lock spirit for it, or HP if the build asks for that.
 const Elements = preload("res://scripts/elements.gd")
 
@@ -97,7 +97,7 @@ const MAINS := {
 	"totem": {"rate": 2.5, "mult": 1.3, "range": 480.0, "kinds": ["minion", "proj", "area"], "tags": ["minion", "fire"], "text": "Keeps a totem throwing fireballs near you. Minion, fire projectiles."},
 }
 
-## A support changes only the skill in the same piece of equipment. "need" is the kind of skill it works with:
+## A support changes every skill it fits in the same piece of equipment. "need" is the kind of skill it works with:
 ## "" fits every skill that deals damage, "any" every skill, "lead" only the main skill, "cast" only the others.
 ## Triggers ("trigger": true) take the button away and cast the skill at 60% power when something happens.
 const SUPPORTS := {
@@ -159,6 +159,10 @@ const SUPPORTS := {
 	"warm": {"name": "Warm Candle", "need": "aura", "text": "Heals 2 HP per second while the aura burns."},
 	"shared": {"name": "Shared Vigil", "need": "aura", "text": "While the aura burns, your minions deal 15% more damage."},
 	"longcry": {"name": "Long Breath", "need": "cry", "text": "The shout lasts 60% longer, or strengthens 3 more uses."},
+	"hexhand": {"name": "Carried Hex", "need": "hex", "text": "Hexes in this piece lock nothing. Hits of the other skills in it put them on enemies for 4 seconds, 20% weaker."},
+	"mounting": {"name": "Mounting Wrath", "need": "lead", "text": "6% more damage for each second the skill keeps working, up to 48%. Lost after a second without a use."},
+	"shade": {"name": "Lingering Shade", "need": "shade", "text": "Every 6 seconds the main skill leaves a shade behind that uses it too for 4 seconds, at 60% power. Other skills are repeated once by the shade."},
+	"hoard": {"name": "Hoarded Strikes", "need": "use", "text": "While the skill is ready but unused, it stores a strike every 1.2 seconds, up to 4. The next use releases them at 45% power each."},
 }
 
 const MOVES := ["dash", "roll", "blink", "leap", "charge", "ghost", "hook", "vault"]
@@ -228,6 +232,27 @@ static func linked(old: Dictionary, hero_links: Dictionary) -> Dictionary:
 			out[place].append("")
 	return out
 
+## The main skill of a build. Saves from before v0.15 name the piece of equipment that holds it.
+static func leading(b: Dictionary) -> String:
+	var all := []
+	for place in LINKS:
+		all.append_array(b.links[place])
+	var home: Array = b.links[b.lead] if LINKS.has(b.lead) else ([b.lead] if b.lead in all else [])
+	for id in home + all:
+		if MAINS.has(id):
+			return id
+	return ""
+
+## The skills in the sockets of one piece, in their order, each with the supports that change it and the trigger that casts it.
+static func read(row: Array, lead: String) -> Array:
+	var out := []
+	for i in row.size():
+		if SKILLS.has(row[i]):
+			var helped := row.filter(func(k): return SUPPORTS.has(k) and works(k, row[i], row, row[i] == lead))
+			var casts := helped.filter(func(k): return SUPPORTS[k].has("trigger"))
+			out.append({"id": row[i], "at": i, "lead": row[i] == lead, "supports": helped, "trigger": casts[0] if not casts.is_empty() else ""})
+	return out
+
 const KINDS := {"leap": ["area"], "charge": ["area"], "hook": ["area"], "vault": ["proj"], "ward": ["area"], "golem": ["minion", "area"], "decoy": ["area"], "offering": ["area"]}
 
 ## Auras burn without a button. They lock spirit while they do: 200 points for each 1.0 of "lock".
@@ -257,18 +282,21 @@ static func spirit(mods: Dictionary, perks: Array) -> float:
 	return 0.0 if "bloodwax" in perks else SPIRIT + mods.get("spirit", 0.0)
 
 ## The auras of a build in the order of the equipment. Each lights if enough is left for it.
-## rows: [skill, supports that work]. "from" says what it locks: points of "spirit", or a part of max "hp" or of the "soul" shield.
+## rows: [skill, supports that work]. "from" says what it locks: points of "spirit", or a part of max "hp" or of the "soul" shield, or nothing because a "hit" carries it.
 static func candles(rows: Array, life: Dictionary, mods: Dictionary, perks: Array) -> Array:
 	var out := []
 	var hollow := "hollow" in perks
-	var left := {"spirit": spirit(mods, perks), "hp": MOST_LOCKED, "soul": MOST_LOCKED}
+	var left := {"spirit": spirit(mods, perks), "hp": MOST_LOCKED, "soul": MOST_LOCKED, "hit": 0.0}
 	for row in rows:
 		if not AURAS.has(row[0]):
 			continue
 		var hex: bool = AURAS[row[0]].has("r")
 		var lock: float = AURAS[row[0]].lock * (1.4 if "devotion" in row[1] else 1.0) * (0.65 if "thrift" in row[1] else 1.0) * (1.0 - minf(0.5, mods.get("thrift", 0.0)))
 		var from := "spirit"
-		if "soulbound" in row[1]:
+		if "hexhand" in row[1]:
+			from = "hit"
+			lock = 0.0
+		elif "soulbound" in row[1]:
 			from = "soul"
 			# The same amount that would be locked of HP.
 			lock = lock * life.whole / life.shield if life.shield > 0.0 else 9.0
@@ -280,11 +308,11 @@ static func candles(rows: Array, life: Dictionary, mods: Dictionary, perks: Arra
 		var lit: bool = lock <= left[from] + 0.0001
 		if lit:
 			left[from] -= lock
-		var k: float = (1.0 + mods.get("hex" if hex else "aura", 0.0)) * (1.4 if "devotion" in row[1] else 1.0) * (0.85 if "thrift" in row[1] else 1.0)
+		var k: float = (1.0 + mods.get("hex" if hex else "aura", 0.0)) * (1.4 if "devotion" in row[1] else 1.0) * (0.85 if "thrift" in row[1] else 1.0) * (0.8 if from == "hit" else 1.0)
 		if "hexer" in perks:
 			k *= 1.6 if hex else 0.7
 		out.append({"id": row[0], "supports": row[1], "lock": lock, "from": from, "lit": lit, "hex": hex, "k": k})
-	var burning := out.filter(func(a): return a.lit)
+	var burning := out.filter(func(a): return a.lit and a.from != "hit")
 	if "lonewick" in perks and burning.size() == 1:
 		burning[0].k *= 2.0
 	return out
@@ -303,7 +331,7 @@ static func kinds(skill: String, supports: Array) -> Array:
 static func element(id: String) -> String:
 	return Elements.of(MAINS[id].tags) if MAINS.has(id) else {"ward": "cold", "decoy": "fire", "offering": "phys", "golem": "phys", "leap": "phys", "charge": "phys", "hook": "phys", "vault": "phys"}.get(id, "")
 
-## Whether a support does anything for this skill, next to the others in the same piece of equipment.
+## Whether a support does anything for this skill. supports is what else sits in the same piece of equipment, skills too.
 ## Only one rite can turn a skill, only into an element it does not have, and only the first trigger counts.
 static func works(support: String, skill: String, supports: Array, lead := true) -> bool:
 	if skill == "":
@@ -311,6 +339,10 @@ static func works(support: String, skill: String, supports: Array, lead := true)
 	var have := kinds(skill, supports)
 	if support == "wider" and "wide" in have:
 		return true
+	if support == "hexhand":
+		# It joins a hex to a skill that hits, so it needs both.
+		var is_hex := func(k): return AURAS.has(k) and AURAS[k].has("r")
+		return supports.any(func(k): return element(k) != "") if is_hex.call(skill) else element(skill) != "" and supports.any(is_hex)
 	if AURAS.has(skill):
 		return SUPPORTS[support].need == "aura"
 	if Elements.RITES.has(support):
@@ -318,11 +350,12 @@ static func works(support: String, skill: String, supports: Array, lead := true)
 		return own != "" and Elements.RITES[support] != own and Elements.turned(own, supports) in ["", Elements.RITES[support]]
 	var need: String = SUPPORTS[support].need
 	if need == "cast":
-		var first: Array = supports.filter(func(id): return id != "" and SUPPORTS[id].has("trigger"))
+		var first: Array = supports.filter(func(id): return SUPPORTS.has(id) and SUPPORTS[id].has("trigger"))
 		return not lead and not skill in MOVES and (first.is_empty() or first[0] == support)
 	match need:
 		"any": return true
 		"lead": return lead
+		"shade": return "use" in have and skill != "flicker"
 		"": return not "none" in have
 	return need in have
 

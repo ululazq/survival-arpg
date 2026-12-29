@@ -37,6 +37,12 @@ func _random_links() -> Dictionary:
 		while row.size() < Data.LINKS[place]:
 			row.append("")
 		out[place] = row
+	# Often a piece holds more than one skill, which then share their supports and their trigger.
+	for place in ["armor", "helmet", "gloves"]:
+		if dice.randf() < 0.4:
+			var more: String = _any(Data.SKILLS.keys().filter(func(id): return not id in used and not id in Data.MOVES))
+			used.append(more)
+			out[place][dice.randi() % (Data.LINKS[place] - 1) + 1] = more
 	return out
 
 func _init() -> void:
@@ -105,6 +111,7 @@ func _init() -> void:
 		_check_main_button()
 		_check_old_builds()
 		_check_saves()
+		_check_chains()
 		_check_auras()
 		_use_everything()
 	print("SMOKE " + hero + " reached_boss=%d unfinished=%d" % [bosses, fails])
@@ -312,7 +319,7 @@ func _check_main_button() -> void:
 func _check_old_builds() -> void:
 	var m = Main.new()
 	var b: Dictionary = m._checked("sniper", {"attack": "bow", "skills": ["roll", "storm", "snare"], "passives": ["venom", "wisp"], "tree": []})
-	if b.weapon != "bow" or b.lead != "weapon" or b.links.weapon[0] != "barrage" or b.links.shoes[0] != "roll" or b.links.armor[0] != "storm" or b.passives != ["venom", "wisp"]:
+	if b.weapon != "bow" or b.lead != "barrage" or b.links.weapon[0] != "barrage" or b.links.shoes[0] != "roll" or b.links.armor[0] != "storm" or b.passives != ["venom", "wisp"]:
 		printerr("SCRIPT ERROR: old build not converted ", b)
 	b = m._checked("sage", {"attack": "gone", "skills": ["meteor", "nova", "star"], "main": "meteor", "second": "meteor"})
 	if b.links.weapon[0] != "meteor" or b.links.armor[0] in ["", "meteor"] or not b.links.shoes[0] in Data.MOVES:
@@ -321,7 +328,7 @@ func _check_old_builds() -> void:
 		if not ResourceLoader.exists("res://assets/icons/%s.svg" % id):
 			printerr("SCRIPT ERROR: no icon for ", id)
 	for id in Data.SUPPORTS:
-		if not (Data.mains().keys() + Data.AURAS.keys() + Data.CRIES).any(func(k): return Data.works(id, k, []) or Data.works(id, k, [], false)):
+		if not (Data.mains().keys() + Data.AURAS.keys() + Data.CRIES).any(func(k): return Data.works(id, k, ["h_lead", "nova"]) or Data.works(id, k, [], false)):
 			printerr("SCRIPT ERROR: support fits nothing: ", id)
 	if not Data.works("faster", "cleave", ["spirit"]) or Data.works("faster", "cleave", []):
 		printerr("SCRIPT ERROR: Spirit Blade should open projectile supports")
@@ -348,7 +355,7 @@ func _check_links() -> void:
 	# Each trigger has to cast its skill during a run, and that skill has no button.
 	for t in Data.SUPPORTS.keys().filter(func(id): return Data.SUPPORTS[id].has("trigger")):
 		var sim = Sim.new(1, 3, "reaver", {"links": _links({"weapon": ["cleave", "heavy", "swift", "crits"], "helmet": ["nova", t], "shoes": ["dash"]})}, [])
-		var nova = sim.owner("nova")
+		var nova = sim.chains[0]
 		if sim.skills != ["dash"] or sim.use("nova"):
 			printerr("SCRIPT ERROR: a triggered skill still has a button: ", t)
 		var casts := 0
@@ -375,20 +382,23 @@ func _check_links() -> void:
 		if sim.state == "levelup":
 			sim.pick(0)
 		sim.hp = sim.max_hp
-		var rests: Array = sim.links.map(func(l): return l.wait)
+		var rests: Array = sim.chains.map(func(c): return c.wait)
 		sim.step(1.0 / 60.0, Vector2.from_angle(i / 200.0))
-		for n in sim.links.size():
-			if sim.links[n].wait > rests[n]:
-				seen[sim.links[n].id] = seen.get(sim.links[n].id, 0) + 1
+		for n in sim.chains.size():
+			if sim.chains[n].wait > rests[n]:
+				var id: String = sim.chains[n].links[0].id
+				seen[id] = seen.get(id, 0) + 1
 	print("TRIGGER critical cyclone, 60 s: ", seen)
 	if not seen.has("meteor") or not seen.has("star"):
 		printerr("SCRIPT ERROR: both skills should be cast on critical hits: ", seen, " ", sim.state, " ", sim.time)
-	sim.owner("star").wait = 0.0
-	sim.owner("star").due = false
+	for c in sim.chains:
+		c.wait = 0.0
+		c.step = -1
+		c.due = false
 	sim.cur = sim.owner("meteor")
 	sim.crit = true
 	sim._on_hit(sim._enemy(sim.HUSK, sim.pos + Vector2(80, 0)), 10.0)
-	if sim.owner("star").due:
+	if sim.chains.any(func(c): return c.due):
 		printerr("SCRIPT ERROR: a triggered skill set off another trigger")
 	# A support changes only the skill beside it.
 	sim.cur = sim.owner("meteor")
@@ -408,28 +418,91 @@ func _check_links() -> void:
 		m.builds[id] = m._checked(id, {})
 		if m._checked(id, m.builds[id]) != m.builds[id]:
 			printerr("SCRIPT ERROR: a good build is changed on loading: ", id)
+		m.hero = id
 		for place in Data.LINKS:
 			var row: Array = m.builds[id].links[place]
-			for k in row.slice(1):
-				if k != "" and not Data.works(k, row[0], row.slice(1), place == "weapon"):
-					printerr("SCRIPT ERROR: %s starts with a useless support: %s with %s" % [id, k, row[0]])
+			for at in row.size():
+				if row[at] != "" and not m.fits(place, at, row[at]):
+					printerr("SCRIPT ERROR: %s starts with a useless support: %s in the %s" % [id, row[at], place])
 	for i in 4000:
 		m.hero = _any(Data.HEROES.keys())
 		var place: String = _any(Data.LINKS.keys())
 		var at: int = dice.randi() % Data.LINKS[place]
 		if i % 9 == 0:
-			m.lead_with(place)
-		elif at > 0:
-			m.equip(place, at, _any(Data.SUPPORTS.keys() + [""]))
+			m.lead_with(_any(m.parts().map(func(part): return part.id)))
 		else:
-			m.equip(place, 0, _any((Data.MAINS if m.build().lead == place else Data.SKILLS).keys()))
+			m.equip(place, at, _any(Data.SUPPORTS.keys() + ["", "", ""] if i % 2 == 0 else Data.SKILLS.keys()))
 		var b: Dictionary = m.build()
-		var skills: Array = b.links.values().map(func(r): return r[0]).filter(func(k): return k != "")
-		if not Data.MAINS.has(b.links[b.lead][0]) or skills.any(func(k): return skills.count(k) > 1) or m._checked(m.hero, b) != b:
+		var skills: Array = b.links.values().reduce(func(a, r): return a + r, []).filter(func(k): return Data.SKILLS.has(k))
+		if not b.lead in skills or not Data.MAINS.has(b.lead) or skills.any(func(k): return skills.count(k) > 1) or m._checked(m.hero, b) != b:
 			printerr("SCRIPT ERROR: a build broke in the menu: ", b)
 			break
 	m.audio.free()
 	m.free()
+
+## Several skills in one piece: they share supports, one trigger casts them in turn, and the four supports that need such links.
+func _check_chains() -> void:
+	var want := func(what: String, ok: bool) -> void:
+		if not ok:
+			printerr("SCRIPT ERROR: chains: ", what)
+	var clash: Array = Data.SKILLS.keys().filter(func(id): return Data.SUPPORTS.has(id) or Data.LINKS.has(id))
+	want.call("skills and supports have names of their own %s" % [clash], clash.is_empty())
+	var run := func(sim, sec: float, each: Callable) -> void:
+		for i in int(sec * 60.0):
+			if sim.state == "levelup":
+				sim.pick(0)
+			sim.hp = sim.max_hp
+			sim.sounds.clear()
+			sim.step(1.0 / 60.0, Vector2.from_angle(i / 200.0))
+			each.call()
+	var make := func(rows: Dictionary): return Sim.new(1, 4, "dancer", {"lead": "weapon", "passives": ["vigor", "stone"], "links": _links(rows)}, [])
+	var sim = make.call({"weapon": ["swift", "cleave", "wider", "nova"], "armor": ["wider", "nova", "onkill", "tempest", "c_war", "heavy"], "shoes": ["dash"]})
+	want.call("the main skill may sit anywhere", sim.main_id == "cleave" and sim.lead.supports == ["swift", "wider"])
+	var c = sim.chains[0]
+	want.call("one trigger casts them all", sim.chains.size() == 1 and c.links.map(func(l): return l.id) == ["nova", "tempest", "c_war"] and "wider" in c.links[0].supports and "wider" in c.links[1].supports and not "heavy" in c.links[2].supports)
+	want.call("more skills rest longer", sim.chain_time(c) > sim.trigger_time(c.links[0]) and sim.chain_time(c) < c.links.map(func(l): return sim.trigger_time(l)).reduce(func(a, b): return a + b))
+	var order := []
+	var last := [0]
+	run.call(sim, 40.0, func():
+		if sim.casts > last[0] and order.size() < 6:
+			order.append(sim.cast_id)
+		last[0] = sim.casts)
+	print("CHAIN cast in this order: ", order)
+	want.call("in the order of the sockets", order == ["nova", "tempest", "c_war", "nova", "tempest", "c_war"])
+	# A hex that hits carry locks nothing and has no ring.
+	sim = make.call({"weapon": ["fireball", "hexhand", "h_frail"], "armor": ["nova"], "shoes": ["dash"]})
+	want.call("a carried hex is free", sim.auras[0].lock == 0.0 and sim.auras[0].lit and sim.hexes.is_empty() and sim.lead.carries == ["h_frail"])
+	var hexed := [0]
+	run.call(sim, 20.0, func(): hexed[0] += int(sim.enemies.any(func(e): return sim._hex("h_frail", e) > 0.0)))
+	want.call("hits put it on enemies", hexed[0] > 60)
+	want.call("alone it does nothing", not Data.works("hexhand", "fireball", ["fireball", "nova"]) and not Data.works("hexhand", "h_frail", ["h_frail", "dash"]))
+	# Mounting Wrath grows with the main skill and falls with it.
+	sim = make.call({"weapon": ["fireball", "mounting"], "shoes": ["dash"]})
+	run.call(sim, 25.0, func(): pass)
+	var top: float = sim.rise
+	sim.set_main(false)
+	run.call(sim, 4.0, func(): pass)
+	print("CHAIN wrath rose to %.1f, then fell to %.1f" % [top, sim.rise])
+	want.call("wrath rises and falls", top > 3.0 and sim.rise == 0.0)
+	# Strikes are kept back while the skill waits. The main skill is off and has stored some by now.
+	sim = make.call({"weapon": ["fireball", "hoard"], "armor": ["star", "hoard"], "shoes": ["dash"]})
+	run.call(sim, 12.0, func(): pass)
+	want.call("a button that waits stores strikes", sim.owner("star").stored == 4.0)
+	var n: int = sim.casts
+	want.call("the next use lets them go", sim.use("star") and sim.owner("star").stored == 0.0 and sim.again.size() == 4)
+	run.call(sim, 1.0, func(): pass)
+	want.call("and they are cast", sim.casts >= n + 4)
+	# A shade works from its own place and never moves the hero.
+	for id in Data.MAINS.keys().filter(func(k): return Data.works("shade", k, [])):
+		sim = make.call({"weapon": [id, "shade"], "armor": ["star" if id != "star" else "nova", "shade"], "shoes": ["dash"]})
+		var seen := [0, 0]
+		run.call(sim, 14.0, func():
+			sim.use(sim.skills[1])
+			seen[0] += int(sim.shades.any(func(s): return s.link == sim.lead and s.since < 0.1))
+			seen[1] += int(sim.shades.any(func(s): return s.link != sim.lead)))
+		if seen[0] == 0 or seen[1] == 0:
+			printerr("SCRIPT ERROR: chains: no shade for ", id, " ", seen)
+	print("CHAINS checked")
 
 class Silent extends Node:
 	func play(_id: String) -> void:
@@ -577,8 +650,12 @@ func _check_auras() -> void:
 	want.call("without it the first hit kills", sim.state == "dead")
 	# Hexes reach as far as their ring and no farther.
 	sim = make.call({"weapon": ["fireball"], "armor": ["h_reap", "wider"]}, [], [])
-	want.call("a hex has an edge", is_equal_approx(sim.hexes.h_reap, 230.0 * 1.35) and sim._hex("h_reap", sim.pos + Vector2(300, 0)) > 0.0 and sim._hex("h_reap", sim.pos + Vector2(320, 0)) == 0.0)
 	var e = sim._enemy(sim.HUSK, sim.pos + Vector2(100, 0))
+	e.pos = sim.pos + Vector2(300, 0)
+	var inside: float = sim._hex("h_reap", e)
+	e.pos = sim.pos + Vector2(320, 0)
+	want.call("a hex has an edge", is_equal_approx(sim.hexes.h_reap, 230.0 * 1.35) and inside > 0.0 and sim._hex("h_reap", e) == 0.0)
+	e.pos = sim.pos + Vector2(100, 0)
 	e.max_hp = 1000.0
 	e.hp = 115.0
 	sim._hurt(e, 0.01, Vector2.ZERO)
