@@ -25,7 +25,7 @@ func _line_up(row: Array, shot: String, pose: Callable) -> void:
 		main.view.add_child(a)
 		a.setup(row[i][0], row[i][1])
 		a.scale = Vector3.ONE * 0.95
-		a.position = Vector3((i - (row.size() - 1) / 2.0) * 1.35, 0, 1.6)
+		a.position = Vector3((i - (row.size() - 1) / 2.0) * 1.2, 0, 0.6)
 		a.rotation.y = 0.35 if i < row.size() / 2 else -0.35
 		pose.call(a)
 		made.append(a)
@@ -55,5 +55,6 @@ func _run() -> void:
 	await _line_up(heroes, "31-heroes-back", func(a):
 		a.rotation.y += PI
 		a.step(0.4, false, false, false))
-	await _line_up(["plague", "penitent", "cantor", "flagellant", "brute", "Skeleton_Warrior", "Skeleton_Mage"].map(func(id): return [id, "hatchet"]), "31-enemies", func(a): a.step(0.4, false, false, false))
+	await _line_up(["plague", "penitent", "cantor", "flagellant", "brute"].map(func(id): return [id, "hatchet"]), "31-enemies", func(a): a.step(0.4, false, false, false))
+	await _line_up(main.view.Models.DEAD.map(func(id): return [id, "hatchet"]), "31-dead", func(a): a.step(0.4, false, false, false))
 	quit()

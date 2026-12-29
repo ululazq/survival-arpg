@@ -9,7 +9,7 @@ dun=KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0
 hal=KayKit-Game-Assets/KayKit-Halloween-Bits-1.0
 get() { curl -fsSL --retry 3 -o "$2" "$1"; }
 get "$adv/Knight.glb" Knight.glb
-for n in Mage Minion Rogue Warrior; do get "$ske/Skeleton_$n.glb" "Skeleton_$n.glb"; done
+get "$ske/Skeleton_Warrior.glb" Skeleton_Warrior.glb
 clone() { git init -q "$2"; git -C "$2" fetch -q --depth 1 "https://github.com/$1" "$3"; git -C "$2" checkout -q FETCH_HEAD; }
 clone $dun dungeon b0ca9bd96a8072ab36a3a5464f00ed1e06a16d07
 clone $hal halloween 6dc69bf6b2fa766a985754f35ec6a0324090e6c6

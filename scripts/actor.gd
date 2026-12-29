@@ -20,30 +20,14 @@ var go := 0.0
 var spin := 0.0
 var down := 0.0
 
-## who: a figure, or one of the skeletons with a body of its own.
-func setup(who: String, weapon: String, outline := 0.02) -> void:
-	var figure := who in Models.FIGURES
-	var model: Node3D = load(Models.DIR + (Models.RIG if figure else who) + ".glb").instantiate()
+func setup(figure: String, weapon: String, outline := 0.02) -> void:
+	var model: Node3D = load(Models.DIR + Models.rig(figure) + ".glb").instantiate()
 	add_child(model)
 	bones = Figure.shape(model)
-	var plain := _material(null, outline)
-	var skin := plain
-	if figure:
-		Figure.dress(model, bones, load(Models.DIR + "figure_%s.res" % who))
-	else:
-		skin = _material(load(Models.DIR + "skin_" + who + ".res"), outline)
-	for part in model.find_children("*", "MeshInstance3D", true, false):
-		var n := String(part.name)
-		if n in Models.GEAR:
-			part.visible = false
-			continue
-		part.material_override = skin
-		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		if "Eyes" in n:
-			var eyes := StandardMaterial3D.new()
-			eyes.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			eyes.albedo_color = Color(1.0, 0.45, 0.15)
-			part.material_override = eyes
+	var skin := _material(outline)
+	var body := Figure.dress(model, bones, load(Models.DIR + "figure_%s.res" % figure))
+	body.material_override = skin
+	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	player = model.find_children("*", "AnimationPlayer", true, false)[0]
 	for b in bones.get_bone_count():
 		var n := bones.get_bone_name(b).to_lower()
@@ -54,17 +38,14 @@ func setup(who: String, weapon: String, outline := 0.02) -> void:
 	if weapon != "" and weapon != "fists":
 		var held := MeshInstance3D.new()
 		held.mesh = load(Models.DIR + "weapon_%s.res" % weapon)
-		held.material_override = plain
+		held.material_override = skin
 		held.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		hand.add_child(held)
 	_animate(model)
 
-func _material(skin: Texture2D, outline: float) -> ShaderMaterial:
+func _material(outline: float) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = HERO
-	m.set_shader_parameter("use_skin", 1.0 if skin else 0.0)
-	if skin:
-		m.set_shader_parameter("skin", skin)
 	var line := ShaderMaterial.new()
 	line.shader = OUTLINE
 	line.set_shader_parameter("width", outline)

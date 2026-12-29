@@ -32,6 +32,8 @@ HIDE = (0.42, 0.31, 0.25)
 FUR = (0.34, 0.27, 0.25)
 FLESH = (0.66, 0.5, 0.44)
 VOID = (0.05, 0.05, 0.07)
+DEAD = (0.88, 0.8, 0.64)
+RUST = (0.54, 0.41, 0.36)
 
 parts = []  # [bmesh, colour, bones, glow]
 
@@ -456,7 +458,7 @@ def sage():
     belt(HIDE, BRASS)
     skull((0.16, 0.14, 0.15), 1.82, 1.0)
     add(slab([(-0.06, 1.62), (0.06, 1.62), (0.1, 1.74), (-0.1, 1.74)], 0.13, (0, -0.09, 0), 0.03), (0.16, 0.14, 0.15), "head")
-    add(slab([(-0.055, 1.695), (0, 1.68), (0.055, 1.695), (0.07, 1.72), (0, 1.705), (-0.07, 1.72)], 0.05, (0, -0.15, 0), 0.0), ember, "head", True)
+    add(slab([(-0.075, 1.675), (0, 1.7), (0.075, 1.675), (0.05, 1.71), (0, 1.722), (-0.05, 1.71)], 0.05, (0, -0.15, 0), 0.0), ember, "head", True)
     eyes(ember, 1.835, 0.066, -0.155, 1.3)
     # A crown of iron thorns with a coal in the middle.
     add(lathe([(1.9, 0.178), (1.95, 0.186), (1.99, 0.176)], 14, (0, 0, 0)), IRON, "head")
@@ -578,7 +580,6 @@ def flagellant():
     body(FLESH, FLESH, FLESH, sack, HIDE, HIDE, 0.95)
     robe((0.44, 0.34, 0.3), 0.28, 0.36, 4)
     belt(HIDE, IRON)
-    beads(IRON, 0.29, 1.5, "chest", 12, 0.045, 0.25)
     # A sack over the head, tied at the neck.
     bag = lathe([(1.56, 0.17), (1.62, 0.13), (1.72, 0.19), (1.88, 0.2), (2.02, 0.15), (2.1, 0.05)], 12, (0, 0, 0), 0.05, 5)
     add(bag, sack, "head")
@@ -619,6 +620,164 @@ def plague():
     for v in hat.verts:
         v.co.z += 0.12 * v.co.x * v.co.x - 0.1 * v.co.y * v.co.y
     add(hat, (0.24, 0.23, 0.24), "head")
+
+
+# The dead. Bare bones under rags, thin where people are broad.
+
+
+def skeleton(bone=DEAD, jaw=0.0, ribs=5):
+    add(path([((0, 0.03, 0.72), 0.05), ((0, 0.06, 0.95), 0.038), ((0, 0.05, 1.18), 0.038)], 5), bone, "spine")
+    add(path([((0, 0.05, 1.12), 0.04), ((0, 0.08, 1.35), 0.04), ((0, 0.02, 1.62), 0.035)], 5), bone, "chest")
+    for i in range(ribs):
+        z = 1.5 - 0.085 * i
+        w = 0.2 + 0.035 * math.sin(i * 0.8) - 0.012 * i
+        for s in (-1, 1):
+            add(path([((s * 0.02, 0.09, z + 0.03), 0.018), ((s * w, 0.06, z + 0.02), 0.022), ((s * w * 0.95, -0.1, z - 0.03), 0.022), ((s * 0.03, -0.17, z - 0.02), 0.014)], 4), bone, "chest")
+    add(box((0.06, 0.035, 0.3), (0, -0.175, 1.36), 0.0), bone, "chest")
+    add(lathe([(0.66, 0.07), (0.72, 0.15), (0.82, 0.19), (0.84, 0.14)], 8, (0, 0.01, 0), flat=0.6), bone, "hips")
+    for s, b in both("upperarm"):
+        add(path([((s * 0.05, -0.08, 1.54), 0.018), ((s * 0.27, 0, 1.53), 0.03)], 4), bone, "chest")
+        add(path([((s * 0.24, 0, ARM), 0.065), ((s * 0.33, 0, ARM), 0.035), ((s * 0.52, 0, ARM), 0.03), ((s * 0.6, 0, ARM), 0.05)], 5), bone, b)
+    for s, b in both("lowerarm"):
+        add(path([((s * 0.59, 0, ARM), 0.048), ((s * 0.68, 0, ARM), 0.038), ((s * 0.88, 0, ARM), 0.026), ((s * 0.94, 0, ARM), 0.04)], 5), bone, b)
+    for s, b in both("hand"):
+        add(box((0.1, 0.1, 0.07), (s * 1.0, 0, ARM), 0.02), bone, b)
+        for y in (-0.04, 0.0, 0.04):
+            add(path([((s * 1.04, y, ARM), 0.018), ((s * 1.12, y * 1.4, ARM - 0.02), 0.016), ((s * 1.17, y * 1.4, ARM - 0.08), 0.005)], 4), bone, b)
+    for s, b in both("upperleg"):
+        add(path([((s * 0.14, 0, 0.8), 0.065), ((s * LEG, 0, 0.72), 0.045), ((s * LEG, 0, 0.5), 0.036), ((s * LEG, 0, 0.42), 0.062)], 5), bone, b)
+    for s, b in both("lowerleg"):
+        add(path([((s * LEG, -0.01, 0.44), 0.056), ((s * LEG, 0, 0.36), 0.044), ((s * LEG, 0.01, 0.16), 0.028), ((s * LEG, 0.01, 0.08), 0.05)], 5), bone, b)
+    for s, b in both("foot"):
+        add(move(slab([(-0.07, 0), (0.22, 0), (0.2, 0.03), (0.06, 0.09), (-0.07, 0.09)], 0.11, (0, 0, 0), 0.0), turn("Z", -math.pi / 2), at(s * LEG, 0, 0)), bone, b)
+
+
+def dead_skull(colour=DEAD, glow=(1.0, 0.45, 0.14), open_jaw=0.03, size=1.0):
+    add(move(ball(0.165 * size, 10, 7), grow(0.92, 1.1, 1.0), at(0, 0.02, 1.9)), colour, "head")
+    # Brow, cheeks and a long upper jaw.
+    add(slab([(-0.055, 1.7), (0.055, 1.7), (0.075, 1.79), (0.135, 1.82), (0.15, 1.93), (-0.15, 1.93), (-0.135, 1.82), (-0.075, 1.79)], 0.17, (0, -0.09, 0), 0.025), colour, "head")
+    low = slab([(-0.05, 1.59), (0.05, 1.59), (0.085, 1.65), (0.1, 1.76), (0.07, 1.76), (0.055, 1.67), (-0.055, 1.67), (-0.07, 1.76), (-0.1, 1.76), (-0.085, 1.65)], 0.16, (0, -0.08, -open_jaw), 0.012)
+    add(low, colour, "head")
+    for i in range(5):
+        add(box((0.014, 0.02, 0.045), (-0.04 + 0.02 * i, -0.18, 1.705), 0.0), VOID, "head")
+    add(slab([(-0.02, 1.765), (0.02, 1.765), (0, 1.82)], 0.03, (0, -0.172, 0), 0.0), VOID, "head")
+    for s in (-1, 1):
+        socket = slab([(s * 0.02, 1.835), (s * 0.055, 1.81), (s * 0.115, 1.835), (s * 0.12, 1.9), (s * 0.03, 1.875)], 0.03, (0, -0.172, 0), 0.0)
+        add(socket, VOID, "head")
+        add(move(ball(0.024, 6, 4), at(s * 0.07, -0.19, 1.855)), glow, "head", True)
+
+
+def husk():
+    skeleton()
+    dead_skull()
+    cloth((0.42, 0.33, 0.3), 0.86, 0.44, 0.34, lambda k: -0.16 - 0.06 * k, skirt, 0.08, 0.2, 3, 0.9)
+    cloth((0.42, 0.33, 0.3), 0.86, 0.5, 0.36, lambda k: 0.15 + 0.06 * k, skirt, 0.08, 0.2, 7, 0.9)
+
+
+def stalker():
+    rag = (0.4, 0.36, 0.42)
+    skeleton(DEAD, 0, 4)
+    dead_skull()
+    hood(rag, 0.1, 0.0)
+    cape(rag, 0.6, 0.8, 5)
+    cloth(rag, 0.88, 0.42, 0.36, lambda k: -0.17 - 0.06 * k, skirt, 0.08, 0.2, 9, 0.9)
+
+
+def caller():
+    rag = (0.52, 0.24, 0.34)
+    skeleton(DEAD, 0, 3)
+    dead_skull(DEAD, (0.75, 0.5, 1.0))
+    robe(rag, 0.2, 0.36, 3)
+    add(lathe([(1.36, 0.3), (1.46, 0.31), (1.56, 0.2), (1.66, 0.19)], 12, (0, 0, 0), 0.06, 5, 0.8), rag, "chest")
+    # A crown of small bones.
+    for i in range(7):
+        a = math.tau * i / 7 - math.pi / 2
+        add(move(spike(0.028, 0.24, 4), turn("Y", 0.3), turn("Z", a), at(math.cos(a) * 0.13, math.sin(a) * 0.15 + 0.02, 1.98)), DEAD, "head")
+
+
+def guard():
+    skeleton(DEAD, 0, 3)
+    dead_skull()
+    add(lathe([(1.14, 0.2), (1.28, 0.27), (1.44, 0.3), (1.54, 0.18)], 10, (0, 0, 0), flat=0.76), RUST, "chest")
+    pauldrons(RUST, 1.0, 2)
+    tabard((0.45, 0.24, 0.24), 0.4, 0.34, 3, False)
+    belt(HIDE, IRON, 0.9)
+    helm = ball(0.205, 12, 8, 0.1)
+    add(move(helm, grow(0.95, 1.12, 1.1), at(0, 0.01, 1.89)), RUST, "head")
+    add(box((0.04, 0.03, 0.17), (0, -0.2, 1.85), 0.0), RUST, "head")
+    horn([(0.17, 0.0, 1.96, 0.045), (0.28, -0.02, 2.02, 0.035), (0.31, -0.06, 2.15, 0.004)], DEAD, "head", 5)
+
+
+def keeper():
+    coat = (0.38, 0.34, 0.42)
+    skeleton(DEAD, 0, 5)
+    dead_skull(DEAD, (1.0, 0.4, 0.12), 0.05)
+    pauldrons(IRON, 1.45, 3, 3, RUST)
+    gauntlets(IRON, 1.3)
+    greaves(IRON, 1.15)
+    fur(FUR, 0.31, 1.53, 17, 5, 0.26)
+    cape(coat, 0.24, 1.25, 6)
+    tabard(coat, 0.24, 0.44, 8)
+    belt(HIDE, IRON, 0.9)
+    # Chains across the ribs and a lamp at the belt.
+    for i in range(11):
+        k = i / 10
+        add(move(ball(0.036, 6, 4), at(-0.24 + 0.48 * k, -0.235 + 0.05 * abs(k - 0.5), 1.5 - 0.5 * k)), IRON, "chest")
+    add(lathe([(0.0, 0.07), (0.03, 0.08), (0.05, 0.05), (0.2, 0.05), (0.22, 0.08), (0.3, 0.01)], 6, (-0.24, -0.23, 0.56)), IRON, "hips")
+    add(lathe([(0.05, 0.062), (0.19, 0.062)], 6, (-0.24, -0.23, 0.56)), (1.0, 0.6, 0.2), "hips", True)
+    helm = ball(0.215, 14, 9, 0.12)
+    add(move(helm, grow(0.95, 1.12, 1.15), at(0, 0.01, 1.89)), IRON, "head")
+    add(lathe([(1.91, 0.2), (1.96, 0.225), (2.0, 0.205)], 12, (0, 0.01, 0), flat=1.1), RUST, "head")
+    horn([(0.18, 0.0, 1.98, 0.075), (0.36, 0.02, 1.98, 0.067), (0.5, -0.02, 2.1, 0.052), (0.52, -0.1, 2.3, 0.032), (0.44, -0.18, 2.44, 0.004)], DEAD)
+
+
+def abbot():
+    wine = (0.47, 0.22, 0.27)
+    gold = BRASS
+    skeleton(DEAD, 0, 4)
+    dead_skull(DEAD, (1.0, 0.75, 0.3), 0.04)
+    robe(wine, 0.12, 0.46, 9)
+    add(lathe([(1.1, 0.24), (1.24, 0.31), (1.42, 0.35), (1.54, 0.25), (1.6, 0.2)], 16, (0, 0, 0), 0.05, 6, 0.78), wine, "chest")
+    for s in (-1, 1):
+        cloth(gold, 1.5, 0.4, 0.12, lambda k: -0.29 - 0.06 * k, lambda p: [("chest", 1.0)] if p.z > 0.98 else skirt(p), 0.01, 0.06, 5 + s, 1.0)
+        move(parts[-1][0], at(s * 0.12, 0, 0))
+    for s, bone in both("lowerarm"):
+        sleeve = lathe([(0.0, 0.12), (0.18, 0.18), (0.3, 0.23)], 12, (0, 0, 0), 0.06, 5)
+        for v in sleeve.verts:
+            v.co.x += 0.22 * smooth(0.05, 0.3, v.co.z) * (1 if v.co.x > 0 else 0)
+        add(move(sleeve, turn("Y", math.pi / 2), turn("Z", 0 if s > 0 else math.pi), at(s * 0.56, 0, ARM)), wine, bone)
+    for s, bone in both("upperarm"):
+        add(path([((s * 0.24, 0, ARM), 0.14), ((s * 0.42, 0, ARM), 0.12), ((s * 0.6, 0, ARM), 0.12)]), wine, bone)
+    cape(wine, 0.14, 1.2, 4)
+    beads(DEAD, 0.33, 1.52, "chest", 16, 0.05, 0.3)
+    # A tall split mitre, cracked at the top.
+    for y, k in ((-0.11, 1.0), (0.12, 0.9)):
+        front = slab([(-0.18, 1.95), (0.18, 1.95), (0.22, 2.2 * k + 0.1), (0.05, 2.62 * k), (0.02, 2.48 * k), (-0.03, 2.58 * k), (-0.22, 2.2 * k + 0.1)], 0.06, (0, y, 0), 0.02)
+        add(front, wine, "head")
+    add(lathe([(1.92, 0.19), (1.95, 0.2), (2.02, 0.2), (2.03, 0.18)], 12, (0, 0.01, 0)), gold, "head")
+    add(slab(cross_outline(0.2, 0.36, 0.045, 0.24), 0.04, (0, -0.15, 2.08), 0.008), gold, "head")
+
+
+def king():
+    violet = (0.4, 0.28, 0.46)
+    skeleton(DEAD, 0, 3)
+    dead_skull(DEAD, (0.8, 0.55, 1.0), 0.04, 1.05)
+    plate(STEEL, BRASS)
+    pauldrons(STEEL, 1.4, 3, 2, BRASS)
+    gauntlets(STEEL, 1.25)
+    greaves(STEEL, 1.15)
+    tassets(STEEL)
+    tabard(violet, 0.22, 0.42, 5)
+    belt(HIDE, BRASS)
+    cape(violet, 0.08, 1.35, 8)
+    fur((0.8, 0.78, 0.74), 0.31, 1.52, 17, 6, 0.2)
+    add(lathe([(1.93, 0.19), (1.97, 0.2), (2.04, 0.21), (2.05, 0.19)], 14, (0, 0.01, 0), flat=1.05), BRASS, "head")
+    for i in range(8):
+        a = math.tau * i / 8 - math.pi / 2
+        add(move(spike(0.05, 0.36 if i % 2 == 0 else 0.22, 4), turn("Y", 0.18), turn("Z", a), at(math.cos(a) * 0.18, math.sin(a) * 0.19 + 0.01, 2.02)), BRASS, "head")
+    for s in (-1, 1):
+        hair = path([((s * 0.13, 0.06, 1.9), 0.05), ((s * 0.2, 0.05, 1.7), 0.045), ((s * 0.24, 0.0, 1.45), 0.03), ((s * 0.22, -0.06, 1.25), 0.005)], 5)
+        add(hair, (0.7, 0.68, 0.7), "head")
 
 
 # --- weapons -------------------------------------------------------------------
@@ -745,7 +904,7 @@ def finish(name, fine=0.15, most=700):
                     else:
                         side = Vector((0, 0, 1)).rotation_difference(n)
                         free = sum(shape.ray_cast(p + n * 0.012, side @ w, 0.45)[0] is None for w in ways) / len(ways)
-                        light = 0.42 + 0.68 * free
+                        light = 0.66 + 0.86 * free
                         light *= 1.0 + max(-0.2, min(0.42, (edge[v] - 0.22) * 1.1))
                         light *= 1.0 + 0.13 * noise.noise(p * 5.0) + 0.09 * noise.noise(p * 17.0)
                         c = [max(0.0, min(1.0, a * light)) for a in colour] + [1.0]
@@ -775,8 +934,8 @@ def finish(name, fine=0.15, most=700):
 
 
 ALL = {
-    0.15: (reaver, dancer, monk, sniper, sage, oath, binder, plague),
-    0.3: (penitent, cantor, flagellant, brute),
+    0.15: (reaver, dancer, monk, sniper, sage, oath, binder, plague, keeper, abbot, king),
+    0.3: (penitent, cantor, flagellant, brute, husk, stalker, caller, guard),
     0.2: (sword, axe, hatchet, knife, staff, crossbow),
 }
 

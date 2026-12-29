@@ -37,18 +37,18 @@ const SHEET := [0, 1, 2, 3, 0, 4, 5, 6, 7, 0, 6, 5, 3]
 const KIND_TINT := {9: Color(0.42, 0.9, 1.0), 10: Color(0.4, 0.75, 1.25), 11: Color(0.95, 0.72, 0.4), 12: Color(1.0, 0.72, 0.62)}
 ## Body of each boss: model, weapon, size, colour, colour while enraged.
 const BOSS_LOOK := {
-	"keeper": ["Skeleton_Warrior", "axe", 2.1, Color(1.0, 0.92, 1.12), Color(1.5, 0.7, 0.6)],
-	"abbot": ["Skeleton_Mage", "fire", 1.9, Color(1.1, 0.82, 0.62), Color(1.5, 0.7, 0.6)],
+	"keeper": ["keeper", "axe", 2.1, Color(1.0, 0.92, 1.12), Color(1.5, 0.7, 0.6)],
+	"abbot": ["abbot", "fire", 1.9, Color(1.1, 0.82, 0.62), Color(1.5, 0.7, 0.6)],
 	"ringer": ["brute", "axe", 2.0, Color(0.42, 0.78, 0.95), Color(0.6, 0.75, 1.5)],
 	"huntress": ["sniper", "bow", 1.8, Color(1.2, 1.2, 1.35), Color(1.6, 0.85, 0.85)],
 	"plaguer": ["plague", "fire", 1.9, Color(0.62, 0.95, 0.4), Color(1.1, 1.2, 0.3)],
 	"gaoler": ["penitent", "sword", 2.2, Color(0.62, 0.6, 0.66), Color(1.4, 0.6, 0.5)],
-	"matron": ["Skeleton_Mage", "fire", 1.9, Color(1.2, 0.75, 1.0), Color(1.6, 0.6, 0.8)],
+	"matron": ["abbot", "fire", 1.9, Color(1.2, 0.75, 1.0), Color(1.6, 0.6, 0.8)],
 	"duelist": ["dancer", "sword", 1.8, Color(1.4, 0.42, 0.42), Color(1.9, 0.5, 0.3)],
-	"colossus": ["Skeleton_Warrior", "axe", 3.0, Color(1.15, 1.1, 0.95), Color(1.6, 0.8, 0.5)],
+	"colossus": ["keeper", "axe", 3.0, Color(1.15, 1.1, 0.95), Color(1.6, 0.8, 0.5)],
 	"smith": ["reaver", "axe", 2.3, Color(1.1, 0.6, 0.4), Color(1.9, 0.7, 0.25)],
 	"seer": ["sage", "fire", 1.9, Color(0.6, 0.7, 1.5), Color(1.1, 0.7, 1.8)],
-	"king": ["Skeleton_Warrior", "sword", 2.7, Color(1.35, 1.0, 0.5), Color(1.7, 0.6, 0.3)],
+	"king": ["king", "sword", 2.7, Color(1.35, 1.0, 0.5), Color(1.7, 0.6, 0.3)],
 }
 ## Look of each map. "edge" stands on the border of the floor, "low" on the side of the camera, "" leaves a gap. "beyond" grows
 ## outside, "near" where tall things would hide the hero. "deep" is what lies there: 0 dark earth, 1 water, 2 abyss, 3 lava, 4 stars.
@@ -468,7 +468,8 @@ func _hero(id: String, weapon: String) -> void:
 		hero_node.setup(id, weapon)
 		hero_key = key
 	hero_node.visible = true
-	hero_node.scale = Vector3.ONE
+	# A little larger than life, so the hero is found at once in a crowd.
+	hero_node.scale = Vector3.ONE * (1.0 if sim == null else 1.14)
 	hero_node.down = 0.0
 	hero_node.yaw = 0.3
 	hero_node.rotation.y = 0.3

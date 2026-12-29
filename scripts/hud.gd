@@ -389,6 +389,7 @@ func _held(id: String) -> String:
 func _portrait(id: String) -> AtlasTexture:
 	var a := AtlasTexture.new()
 	a.atlas = portraits
+	a.filter_clip = true
 	a.region = Rect2(Data.WEAPONS.keys().find(_held(id)) * 192, Data.HEROES.keys().find(id) * 192, 192, 192)
 	return a
 
@@ -446,20 +447,17 @@ func show_title() -> void:
 func show_heroes(id: String = main.hero) -> void:
 	main.view.show_title(id, _held(id))
 	var h: Dictionary = Data.HEROES[id]
-	var sides := _row(_open(show_title), 36)
+	var page := _open(show_title)
+	page.set_meta("clear", true)
+	var sides := _row(page, 36)
 
 	var left := _col(sides, 0)
 	left.size_flags_horizontal = SIZE_EXPAND_FILL
 	_label(left, h.name, 68, Look.BONE, Look.title)
 	_wrap(_label(left, h.text, 24, Look.ASH), 520).size_flags_horizontal = SIZE_SHRINK_BEGIN
-	var gap := Control.new()
-	gap.size_flags_vertical = SIZE_EXPAND_FILL
-	gap.mouse_filter = MOUSE_FILTER_IGNORE
-	left.add_child(gap)
 	var b: Dictionary = main.builds.get(id, h.build)
 	var skill: String = b.links[b.lead][0]
-	_label(left, "%d HP, speed %d" % [h.hp, h.speed], 24, Look.BONE, Look.strong)
-	_wrap(_label(left, "Now fights with %s." % (Data.SKILLS[skill].name if skill != "" else "the basic attack only"), 22, Look.ASH), 520)
+	_label(left, "%d HP, speed %d, main skill %s" % [h.hp, h.speed, Data.SKILLS[skill].name if skill != "" else "none"], 22, Look.BONE, Look.strong)
 
 	var right := _col(sides, 14)
 	right.custom_minimum_size.x = 520
@@ -836,7 +834,7 @@ func show_settings() -> void:
 			main.view.apply_looks()
 			show_settings(), Vector2(130, 66), false, main.looks == i)
 	_label(art, ["Simple effects. Choose it if the game stutters.", "New effects, grass and mist.", "More grass, puddles and a sharper picture."][main.looks], 23, Look.ASH)
-	_wrap(_label(page, "Models: KayKit by Kay Lousberg (CC0). Impact and RPG sounds: Kenney (CC0). Icons from game-icons.net by Lorc, Delapouite, Carl Olsen, Willdabeast, Sbed and Skoll (CC BY 3.0). Fonts: Grenze and Grenze Gotisch (OFL). Made with Godot Engine.", 19, Look.ASH), 900)
+	_wrap(_label(page, "Animations and some props: KayKit by Kay Lousberg (CC0). Impact and RPG sounds: Kenney (CC0). Icons from game-icons.net by Lorc, Delapouite, Carl Olsen, Willdabeast, Sbed and Skoll (CC BY 3.0). Fonts: Grenze and Grenze Gotisch (OFL). Made with Godot Engine.", 19, Look.ASH), 900)
 
 func show_tree() -> void:
 	var row := _row(_open(show_title), 16)
@@ -984,7 +982,7 @@ func _draw() -> void:
 
 ## The title shows the 3D graveyard as it is. Other menus dim it, so their text stays easy to read.
 func _backdrop() -> void:
-	if back.is_valid():
+	if back.is_valid() and not (panel and panel.has_meta("clear")):
 		draw_rect(Rect2(Vector2.ZERO, size), Color(Look.NIGHT, 0.93))
 	else:
 		# Night behind the hero's name at the top left.

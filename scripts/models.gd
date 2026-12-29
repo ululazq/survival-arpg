@@ -2,23 +2,21 @@ extends RefCounted
 ## Which 3D models and animations the game uses. Read by tools/bake_models.gd and by view.gd.
 
 const DIR := "res://assets/models/"
-## Skeletons with their animations. People wear a figure on the bones of RIG, the dead keep their own model.
+## Bones with their animations. The dead have a few more, like rising from the ground.
 const RIG := "Knight"
-const RIGS := [RIG, "Skeleton_Warrior", "Skeleton_Mage"]
+const DEAD_RIG := "Skeleton_Warrior"
 ## Built by tools/make_figures.py. Every hero has one of the same name, and any hero can hold any weapon, since builds are free.
 const HEROES := ["reaver", "dancer", "monk", "sniper", "sage", "oath", "binder"]
-const FIGURES := HEROES + ["plague", "penitent", "cantor", "flagellant", "brute"]
+const DEAD := ["husk", "stalker", "caller", "guard", "keeper", "abbot", "king"]
+const FIGURES := HEROES + ["plague", "penitent", "cantor", "flagellant", "brute"] + DEAD
 ## weapon: its shape in tools/make_figures.py
 const WEAPONS := {"sword": "sword", "axe": "axe", "fists": "", "bow": "crossbow", "fire": "staff", "knife": "knife", "hatchet": "hatchet"}
-const GEAR := ["1H_Axe", "2H_Axe", "1H_Axe_Offhand", "Barbarian_Round_Shield", "Mug", "1H_Sword", "2H_Sword",
-	"1H_Sword_Offhand", "Badge_Shield", "Rectangle_Shield", "Round_Shield", "Spike_Shield", "Spellbook",
-	"Spellbook_open", "1H_Wand", "2H_Staff", "Knife", "Knife_Offhand", "1H_Crossbow", "2H_Crossbow", "Throwable"]
-## Horde monsters: model or figure, weapon, walk, attack.
+## Horde monsters: figure, weapon, walk, attack.
 const MONSTERS := [
-	["Skeleton_Minion", "", "Walking_D_Skeletons", "Unarmed_Melee_Attack_Punch_A"],
-	["Skeleton_Rogue", "knife", "Running_C", "1H_Melee_Attack_Stab"],
-	["Skeleton_Mage", "fire", "Walking_A", "Spellcast_Shoot"],
-	["Skeleton_Warrior", "hatchet", "Walking_A", "1H_Melee_Attack_Chop"],
+	["husk", "", "Walking_D_Skeletons", "Unarmed_Melee_Attack_Punch_A"],
+	["stalker", "knife", "Running_C", "1H_Melee_Attack_Stab"],
+	["caller", "fire", "Walking_A", "Spellcast_Shoot"],
+	["guard", "hatchet", "Walking_A", "1H_Melee_Attack_Chop"],
 	["penitent", "sword", "Walking_A", "1H_Melee_Attack_Chop"],
 	["cantor", "", "Walking_A", "Spellcast_Raise"],
 	["flagellant", "fire", "Walking_C", "Spellcast_Raise"],
@@ -47,3 +45,6 @@ const PROPS := ["gravestone", "gravemarker_A", "gravemarker_B", "grave_A", "grav
 	"hall_box_stacked", "hall_crates_stacked", "hall_keg", "hall_chest_gold", "hall_bed_frame", "hall_table_medium_broken", "hall_wall_cracked", "hall_wall_gated",
 	"hall_wall_pillar", "hall_wall_window_closed", "hall_column", "fence_pillar_broken", "pumpkin_orange", "pumpkin_orange_jackolantern",
 	"tree_dead_large_decorated", "tree_pine_yellow_large", "tree_pine_yellow_medium", "coffin_decorated", "bone_B", "bone_C", "skull_candle", "path_A", "path_B", "path_C"]
+
+static func rig(figure: String) -> String:
+	return DEAD_RIG if figure in DEAD else RIG

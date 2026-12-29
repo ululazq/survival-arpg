@@ -1,6 +1,6 @@
 extends RefCounted
 ## Turns the small, big-headed KayKit skeleton into a grown body: long limbs, broad shoulders, a small head.
-## Heroes and human enemies wear bodies from tools/make_figures.py, which stand on the same joints.
+## Everyone wears a body from tools/make_figures.py, which stands on the same joints.
 
 ## How much longer and wider each bone gets, along its own axes. Joints that hang from it move along.
 const STRETCH := {
@@ -21,7 +21,7 @@ static func reach(bones: Skeleton3D, bone: String) -> Vector3:
 	var b := bones.find_bone(bone)
 	return stretch(bones, bones.get_bone_parent(b)) if b >= 0 else Vector3.ONE
 
-## Moves the joints of a model that was just loaded and stretches what it wears. Animations need reach().
+## Moves the joints of a model that was just loaded. Animations need reach().
 static func shape(model: Node3D) -> Skeleton3D:
 	var bones: Skeleton3D = model.find_children("*", "Skeleton3D", true, false)[0]
 	for b in bones.get_bone_count():
@@ -29,21 +29,6 @@ static func shape(model: Node3D) -> Skeleton3D:
 		rest.origin *= stretch(bones, bones.get_bone_parent(b))
 		bones.set_bone_rest(b, rest)
 		bones.set_bone_pose_position(b, rest.origin)
-	var done := {}
-	for part in model.find_children("*", "MeshInstance3D", true, false):
-		if part.skin:
-			if not done.has(part.skin):
-				var skin: Skin = part.skin.duplicate()
-				for i in skin.get_bind_count():
-					var bone := skin.get_bind_bone(i)
-					if bone < 0:
-						bone = bones.find_bone(skin.get_bind_name(i))
-					skin.set_bind_pose(i, Transform3D(Basis.from_scale(stretch(bones, bone)), Vector3.ZERO) * skin.get_bind_pose(i))
-				done[part.skin] = skin
-			part.skin = done[part.skin]
-		elif part.get_parent() is BoneAttachment3D:
-			var hold := stretch(bones, bones.find_bone(part.get_parent().bone_name))
-			part.transform = Transform3D(Basis.from_scale(hold), Vector3.ZERO) * part.transform
 	return bones
 
 ## Takes off everything the model wears and puts on a body whose corners name their bones.

@@ -21,11 +21,9 @@ func _initialize() -> void:
 
 func _run() -> void:
 	await process_frame
-	for id in Models.RIGS:
+	for id in [Models.RIG, Models.DEAD_RIG]:
 		if DirAccess.copy_absolute(dir.path_join(id + ".glb"), ProjectSettings.globalize_path(Models.DIR + id + ".glb")) != OK:
 			_fail("cannot copy " + id)
-		if id != Models.RIG:
-			_skin(id)
 	for id in Models.FIGURES:
 		_store(_built("figure_" + id), "figure_" + id)
 	for w in Models.WEAPONS:
@@ -74,19 +72,6 @@ func _image(mat: Material) -> Image:
 			img.decompress()
 		return img
 	return null
-
-func _skin(id: String) -> void:
-	var node := _model(id + ".glb")
-	for part in node.find_children("*", "MeshInstance3D", true, false):
-		var img := _image(part.mesh.surface_get_material(0))
-		if img and not "Eyes" in String(part.name):
-			img.convert(Image.FORMAT_RGB8)
-			img.resize(512, 512, Image.INTERPOLATE_BILINEAR)
-			img.generate_mipmaps()
-			_store(ImageTexture.create_from_image(img), "skin_" + id)
-			node.free()
-			return
-	_fail("no texture in " + id)
 
 # --- meshes ------------------------------------------------------------------
 
@@ -175,18 +160,12 @@ func _built(id: String) -> ArrayMesh:
 		m.set_meta("bones", d.names)
 	return m
 
-## A person on the KayKit skeleton, or one of the dead with grown proportions. Its animations fit the new joints.
+## A figure on the KayKit bones, with animations that fit its longer limbs.
 func _body(who: String) -> Node3D:
-	var node := _model((Models.RIG if who in Models.FIGURES else who) + ".glb")
+	var node := _model(Models.rig(who) + ".glb")
 	stage.add_child(node)
 	var bones := Figure.shape(node)
-	if who in Models.FIGURES:
-		Figure.dress(node, bones, _built("figure_" + who))
-	else:
-		for part in node.find_children("*", "MeshInstance3D", true, false):
-			if String(part.name) in Models.GEAR:
-				part.get_parent().remove_child(part)
-				part.free()
+	Figure.dress(node, bones, _built("figure_" + who))
 	var player: AnimationPlayer = node.find_children("*", "AnimationPlayer", true, false)[0]
 	for id in player.get_animation_list():
 		var a := player.get_animation(id)
@@ -256,11 +235,10 @@ func _monster(kind: int) -> void:
 			norms.append_array(a[Mesh.ARRAY_NORMAL])
 			var paint: PackedColorArray = a[Mesh.ARRAY_COLOR] if mat == null else _colors(a, mat)
 			colors.append_array(paint)
-			var shine := 1.0 if mi and "Eyes" in String(mi.name) else 0.0
 			var n: int = a[Mesh.ARRAY_VERTEX].size()
 			var per: int = a[Mesh.ARRAY_BONES].size() / n if skin and a[Mesh.ARRAY_BONES] else 0
 			for v in n:
-				glow.append(maxf(shine, 1.0 - paint[v].a) if mat == null else shine)
+				glow.append(1.0 - paint[v].a)
 				var pull := []
 				for w in per:
 					var weight: float = a[Mesh.ARRAY_WEIGHTS][v * per + w]
@@ -419,9 +397,9 @@ func _pictures() -> void:
 		view.remove_child(node)
 		node.free()
 	# Head and shoulders, because the face tells them apart.
-	cam.size = 1.7
+	cam.size = 1.46
 	cam.rotation_degrees = Vector3(-6, 0, 0)
-	cam.position = Vector3(0, 1.72, 0) + cam.basis.z * 20.0
+	cam.position = Vector3(0, 1.83, 0) + cam.basis.z * 20.0
 	view.size = Vector2i(192, 192)
 	var faces := Image.create(FACES.size() * 192, Models.HEROES.size() * 192, false, Image.FORMAT_RGBA8)
 	for y in Models.HEROES.size():
