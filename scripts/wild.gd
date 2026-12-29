@@ -4,7 +4,7 @@ extends Node3D
 const Models = preload("res://scripts/models.gd")
 const U := 32.0
 const PIECE := 4 # cells along one side of a piece
-const PER_CELL := 13
+const PER_CELL := 17
 
 var blades: ShaderMaterial
 var haze: ShaderMaterial
@@ -95,11 +95,11 @@ func _grow(key: Vector2i, base: Vector2) -> MultiMeshInstance3D:
 					continue
 				if land and inside and p.distance_to(land.goal / U) < 14.0:
 					continue
-				var tall := dice.randf_range(0.2, 0.36) if inside else dice.randf_range(0.34, 0.68)
+				var tall := dice.randf_range(0.24, 0.44) if inside else dice.randf_range(0.4, 0.75)
 				var wide := dice.randf_range(0.8, 1.3)
 				var turn := dice.randf() * TAU
 				var dry := dice.randf()
-				var c := Color(0.2, 0.31, 0.25).lerp(Color(0.5, 0.45, 0.3), dry * dry)
+				var c := Color(0.32, 0.47, 0.36).lerp(Color(0.72, 0.64, 0.42), dry * dry)
 				if not inside:
 					c = c.darkened(0.3)
 				buf.append_array(PackedFloat32Array([cos(turn) * wide, 0, sin(turn) * wide, p.x, 0, tall, 0, 0, -sin(turn) * wide, 0, cos(turn) * wide, p.y, c.r, c.g, c.b, 1, dice.randf(), 0, 0, 0]))
@@ -140,7 +140,7 @@ func _tuft() -> ArrayMesh:
 	for i in 5:
 		var turn := TAU * i / 5.0 + 0.4 * (i % 2)
 		var out := Vector3(cos(turn), 0, sin(turn))
-		var side := Vector3(-out.z, 0, out.x) * 0.032
+		var side := Vector3(-out.z, 0, out.x) * 0.042
 		var root := out * 0.07
 		var bend := out * (0.1 + 0.05 * (i % 3))
 		var high := 1.0 - 0.13 * (i % 3)

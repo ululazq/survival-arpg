@@ -31,12 +31,12 @@ void fragment() {
 		discard;
 	}
 	float facing = max(dot(normalize(way), normalize(CAMERA_POSITION_WORLD - spot)), 0.0);
-	float v = facing * 0.75 + (n - 0.5) * 0.55 + mark.w - age * (tongue ? 0.5 : 1.15) - (tongue ? UV.y * 0.35 : 0.0);
+	float v = facing * 0.75 + (n - 0.5) * 0.8 + mark.w - age * (tongue ? 0.5 : 1.15) - (tongue ? UV.y * 0.35 : 0.0);
 	vec3 c = COLOR.rgb;
-	vec3 hot = mix(c, vec3(1.0, 0.97, 0.84), 0.78);
-	vec3 low = tongue ? c * mix(c, vec3(0.8), 0.25) * 0.8 : mix(c * c * 0.75, vec3(0.1, 0.09, 0.115), smoothstep(0.25, 0.7, age));
-	vec3 tone = mix(low, c, smoothstep(0.24, 0.29, v));
-	tone = mix(tone, hot, smoothstep(0.6, 0.66, v));
+	vec3 hot = min(mix(c, vec3(1.0), 0.35) + c * 0.36, vec3(1.0));
+	vec3 low = tongue ? c * mix(c, vec3(0.8), 0.25) * 0.8 : mix(c * mix(c, vec3(0.8), 0.25) * 0.8, vec3(0.23, 0.2, 0.23), smoothstep(0.2, 0.6, age) * step(0.0, mark.w));
+	vec3 tone = mix(low, c, smoothstep(0.34, 0.39, v));
+	tone = mix(tone, hot, smoothstep(0.76, 0.81, v));
 	// Edges glow where the shape burns away.
 	tone = mix(tone, c, smoothstep(0.1, 0.03, n - gone) * step(0.02, gone) * COLOR.a);
 	ALBEDO = pow(max(tone, vec3(0.0)), vec3(2.2));

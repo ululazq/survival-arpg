@@ -39,16 +39,19 @@ void fragment() {
 		base *= mix(clamp(1.0 + (here - beside) * 5.0, 0.55, 1.6), 1.0, dirt);
 		float green = smoothstep(0.5, 0.7, texture(noise, at / 13.0 + 0.23).r + (fine - 0.5) * 0.5) * (1.0 - dirt * 0.6);
 		base = mix(base, dot(base, vec3(0.333)) * vec3(0.62, 0.98, 0.5), green * 0.62);
-		moonlight *= mix(0.6, 1.35, smoothstep(0.35, 0.68, texture(noise, at / 47.0 + vec2(TIME * 0.005, TIME * 0.002)).r));
+		moonlight *= mix(0.85, 1.6, smoothstep(0.35, 0.68, texture(noise, at / 47.0 + vec2(TIME * 0.005, TIME * 0.002)).r));
 	}
 	vec3 c = base * (moonlight + lamp);
 	if (rich > 1) {
-		wet = smoothstep(0.585, 0.625, texture(noise, at / 21.0 + 0.61).r + (fine - 0.5) * 0.08);
+		wet = smoothstep(0.615, 0.635, texture(noise, at / 21.0 + 0.61).r + (fine - 0.5) * 0.08);
 		if (wet > 0.0) {
-			vec2 ripple = vec2(texture(noise, at / 1.9 + TIME * 0.02).r, texture(noise, at / 1.7 - TIME * 0.023).r) - 0.5;
+			vec2 ripple = vec2(textureLod(noise, at / 7.0 + TIME * 0.012, 2.5).r, textureLod(noise, at / 6.0 - TIME * 0.014, 2.5).r) - 0.5;
 			vec3 up = normalize(vec3(ripple.x * 0.16, 1.0, ripple.y * 0.16));
 			vec3 mirror = reflect(normalize(spot - CAMERA_POSITION_WORLD), up);
-			vec3 seen = vec3(0.022, 0.028, 0.055) + vec3(0.22, 0.27, 0.42) * pow(max(dot(mirror, normalize(vec3(-0.25, 0.8, -0.55))), 0.0), 26.0);
+			vec3 seen = vec3(0.012, 0.016, 0.035);
+			// Moonlit clouds far above, seen upside down.
+			float cloud = textureLod(noise, at / 26.0 + mirror.xz / mirror.y * 0.35 + TIME * 0.004, 1.5).r;
+			seen += vec3(0.07, 0.09, 0.16) * smoothstep(0.5, 0.56, cloud) + vec3(0.1, 0.12, 0.17) * smoothstep(0.62, 0.66, cloud);
 			for (int i = 0; i < 8; i++) {
 				if (lamps[i].w > 0.0) {
 					vec3 to = lamps[i].xyz - spot;
@@ -56,7 +59,7 @@ void fragment() {
 					seen += lamp_tints[i].rgb * near * pow(max(dot(mirror, normalize(to)), 0.0), 30.0) * 0.9;
 				}
 			}
-			c = mix(c, c * 0.3 + seen, wet * 0.9);
+			c = mix(c, c * 0.35 + seen, wet * 0.9);
 			c += vec3(0.02, 0.024, 0.035) * smoothstep(0.5, 0.0, abs(wet - 0.5)); // a wet edge
 		}
 	}

@@ -20,7 +20,7 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 base = paint(COLOR.rgb) * mix(0.28, 1.15, UV.y);
+	vec3 base = paint(COLOR.rgb) * mix(0.4, 1.35, UV.y);
 	vec3 c = base * (vec3(0.5, 0.54, 0.8) + lamp * 1.1);
 	ALBEDO = mix(c, NIGHT, night(spot));
 }

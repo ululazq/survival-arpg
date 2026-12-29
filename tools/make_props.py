@@ -16,11 +16,11 @@ from mathutils import Matrix, Vector, noise
 from mathutils.bvhtree import BVHTree
 
 OUT = sys.argv[-1]
-STONE = (0.47, 0.49, 0.56)
-PALE = (0.62, 0.62, 0.66)
-MOSS = (0.27, 0.36, 0.22)
-IRON = (0.17, 0.18, 0.23)
-WOOD = (0.27, 0.22, 0.23)
+STONE = (0.66, 0.68, 0.76)
+PALE = (0.86, 0.85, 0.86)
+MOSS = (0.38, 0.5, 0.3)
+IRON = (0.27, 0.28, 0.36)
+WOOD = (0.44, 0.36, 0.36)
 GLASS = (0.95, 0.62, 0.25)
 
 parts = []  # [bmesh, colour, moss, roughness of the surface]
@@ -181,8 +181,8 @@ def finish(name, fine=0.32, most=2600):
                     # How much of the sky a corner sees, turned to its own side.
                     turn = Vector((0, 0, 1)).rotation_difference(n)
                     free = sum(shape.ray_cast(p + n * 0.02, turn @ w, 1.1)[0] is None for w in ways) / len(ways)
-                    ground = min(1.0, 0.45 + p.z * 0.9)
-                    light = (0.38 + 0.62 * free) * ground
+                    ground = min(1.0, 0.66 + p.z * 0.7)
+                    light = (0.5 + 0.55 * free) * ground
                     grain = 1.0 + 0.16 * noise.noise(p * 2.3) + 0.1 * noise.noise(p * 7.0)
                     streak = 1.0 - 0.16 * max(0.0, noise.noise(Vector((p.x * 7.0, p.y * 7.0, p.z * 0.9)))) * (1.0 - abs(n.z))
                     green = moss * max(0.0, min(1.0, (n.z * 0.55 + max(0.0, 0.55 - p.z) + noise.noise(p * 1.9 + Vector((4, 1, 7))) * 0.9 - 0.42) * 2.2))

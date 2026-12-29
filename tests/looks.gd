@@ -65,6 +65,20 @@ func _run() -> void:
 	main.hero = "oath"
 	main.map_id = "graveyard"
 	main.start(1, 11)
+	# Each effect alone, at three ages.
+	for age in [0.06, 0.16, 0.32]:
+		main.start(1, 9)
+		var stage = main.sim
+		for i in 6:
+			main.view.advance(1.0 / 60.0)
+		for row in [["fire", Vector2(-330, -120), 150.0], ["frost", Vector2(-60, -190), 130.0], ["shock", Vector2(230, -140), 120.0], ["slash", Vector2(0, 0), 160.0], ["spin", Vector2(300, 120), 160.0], ["fire", Vector2(-330, 130), 80.0]]:
+			stage._fx(row[0], row[1], row[2], 0.45, 0.6)
+		for i in int(age * 60.0):
+			main.view.advance(1.0 / 60.0)
+			for f in stage.fx:
+				f.t += 1.0 / 60.0
+		await _snap("23-stage-%d" % int(age * 100))
+	main.start(1, 11)
 	for part in [0.02, 0.3, 0.6]:
 		_until(func(): return main.sim.state == "run" and main.sim.land.progress(main.sim.pos) > part, 60 * 200)
 		await _snap("22-graveyard-%d" % int(part * 100))

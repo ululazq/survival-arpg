@@ -18,9 +18,9 @@ void fragment() {
 	float a = smoothstep(0.0, 0.1, q) * smoothstep(1.0, 0.97, UV.y) * smoothstep(0.12, 0.2, whole) * step(behind, 1.0);
 	float v = q + (s - 0.5) * 0.45 + k * 0.4 - 0.3;
 	vec3 c = COLOR.rgb;
-	vec3 tone = mix(c * mix(c, vec3(0.7), 0.4) * 0.6, c, smoothstep(0.3, 0.36, v));
+	vec3 tone = mix(c * mix(c, vec3(1.0), 0.45) * 0.85, c, smoothstep(0.3, 0.36, v));
 	tone = mix(tone, vec3(1.0, 0.99, 0.95), smoothstep(0.74, 0.8, v));
 	a = clamp(a * COLOR.a, 0.0, 1.0);
 	ALBEDO = pow(max(tone * a, vec3(0.0)), vec3(2.2));
-	ALPHA = a * mix(0.55, 0.92, smoothstep(0.3, 0.7, v));
+	ALPHA = a * mix(0.25, 0.9, smoothstep(0.3, 0.7, v));
 }

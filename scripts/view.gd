@@ -565,7 +565,7 @@ func advance(dt: float) -> void:
 	for b in sim.bolts:
 		if b.blast > 0.0 and randf() < dt * 60.0:
 			if looks > 0 and b.el == "fire":
-				form(PUFF, at(b.pos, 0.9) + _any() * 0.1, _any() * 0.5 + Vector3(0, 0.6, 0), 0.42, Vector3.ONE * 0.2 * b.size, FIRE, 0.1, 0.7)
+				form(PUFF, at(b.pos, 0.9) + _any() * 0.1, _any() * 0.5 + Vector3(0, 0.6, 0), 0.42, Vector3.ONE * 0.17 * b.size, FIRE, 0.25, 0.5)
 				continue
 			mote(at(b.pos, 0.9) + _any() * 0.15, _any() * 0.5 + Vector3(0, 0.5, 0), 0.4, 0.3 * b.size, _hue(b.el, FIRE), FLAME if b.el == "fire" else SMOKE)
 		elif b.look == "orb" and randf() < dt * 30.0:
@@ -807,16 +807,16 @@ func form(kind: int, p: Vector3, v: Vector3, life: float, size: Vector3, c: Colo
 
 ## An explosion with a body: a core that turns to smoke, flames around it and a few that stay on the ground.
 func _boom(p: Vector3, r: float, c: Color, big: bool) -> void:
-	form(PUFF, p + Vector3(0, r * 0.25, 0), Vector3(0, 0.8, 0), 0.5 if big else 0.36, Vector3.ONE * r * 0.5, c, 0.45, 1.5)
+	form(PUFF, p + Vector3(0, r * 0.25, 0), Vector3(0, 0.8, 0), 0.5 if big else 0.36, Vector3.ONE * r * 0.36, c, 0.3, 1.45)
 	var n := 6 if big else 2
 	var from := randf() * TAU
 	for i in n:
 		var d := Vector3.RIGHT.rotated(Vector3.UP, from + TAU * i / n + randf_range(-0.3, 0.3))
-		form(PUFF, p + d * r * 0.35 + Vector3(0, r * 0.2, 0), d * r * 1.1 + Vector3(0, randf_range(0.8, 2.2), 0), randf_range(0.5, 0.85) if big else 0.4, Vector3.ONE * r * randf_range(0.24, 0.36), c, 0.3, 1.5)
+		form(PUFF, p + d * r * 0.35 + Vector3(0, r * 0.2, 0), d * r * 1.1 + Vector3(0, randf_range(0.8, 2.2), 0), randf_range(0.5, 0.85) if big else 0.4, Vector3.ONE * r * randf_range(0.17, 0.27), c, 0.16, 1.45)
 	n = 9 if big else 4
 	for i in n:
 		var d := Vector3.RIGHT.rotated(Vector3.UP, from + TAU * (i + 0.5) / n)
-		var size := r * randf_range(0.5, 0.8)
+		var size := r * randf_range(0.34, 0.6)
 		form(TONGUE, p + d * r * 0.5 - Vector3(0, 0.1, 0), d * r * 0.8, randf_range(0.35, 0.55), Vector3(size * 0.65, size * 1.25, size * 0.65), c, 0.2, 1.25, Basis(Vector3.UP.cross(d), 0.55))
 	if big:
 		for i in 4:
@@ -927,7 +927,7 @@ func _started(f: Dictionary) -> void:
 				for i in 5:
 					var a: float = f.ang + lerpf(-wide, wide, (i + randf()) / 5.0)
 					var d := Vector3(cos(a), 0, sin(a))
-					form(PUFF, p + d * r * 0.8, d * 1.6 + Vector3(0, 0.9, 0), 0.5, Vector3.ONE * randf_range(0.2, 0.34), _hue(look, Color(0.44, 0.42, 0.48)), -0.35, 1.6)
+					form(PUFF, p + d * r * 0.8, d * 1.6 + Vector3(0, 0.9, 0), 0.5, Vector3.ONE * randf_range(0.2, 0.34), _hue(look, Color(0.5, 0.47, 0.52)), -0.2, 1.6)
 					chip(p + d * r * 0.8, 1, Color(0.42, 0.41, 0.48), 4.5, 0.15, 0.6)
 				flare(p + Vector3(0, 1.0, 0), r * 1.7, _hue(look, Color(1.0, 0.85, 0.6)), 0.16)
 		"guard":
@@ -1873,9 +1873,9 @@ func _draw_effect(f: Dictionary, here: Vector3, chest: Vector3) -> void:
 			_flat(LIGHT, p, grow * 1.5, Color(1.0, 0.36, 0.08, fade), 1.0)
 			_bill(LIGHT, p + Vector3(0, 0.6, 0), grow * 1.3, Color(1.0, 0.75, 0.35, fade * fade))
 			_flat(RING, p, grow, Color(1.0, 0.6, 0.25, fade), 0.9, 0.05)
-			if f.r >= 112.0:
+			if f.r >= 112.0 and looks == 0:
 				_dome(p, grow, Color(1.0, 0.5, 0.18, 1.2 * fade))
-				for i in (6 if looks == 0 else 0):
+				for i in 6:
 					var a: float = TAU * i / 6.0 + f.pos.x
 					_bill(FLAME, p + Vector3(cos(a), 0.3 + out * 0.5, sin(a)) * grow * 0.55, r * 0.42, FIRE, 0.75, k, 0.0, fposmod(i * 0.31 + f.pos.y, 1.0))
 		"rot":
