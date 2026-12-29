@@ -1158,9 +1158,11 @@ func _cast(id: String) -> bool:
 			minions = minions.filter(func(g): return g.kind != "decoy")
 			_raise("decoy", pos + facing * 60.0, 5.0)
 		"offering":
-			if not _can_pay(full() * 0.12):
+			# A share of what is left, so it gets cheaper close to death.
+			var price := (shield if has("hollow") else hp) * 0.15
+			if not _can_pay(maxf(price, 1.0)):
 				return false
-			_pay(full() * 0.12)
+			_pay(price)
 			var r := 270.0 * area()
 			_area(pos, r, power(7.0, ["skill", "phys"]), 160.0)
 			_fx("blood", pos, r, 0.45)

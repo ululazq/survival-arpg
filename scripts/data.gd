@@ -519,7 +519,7 @@ const SKILLS := {
 	"banner": {"name": "War Banner", "cd": 13.0, "text": "Plant a banner for 8 seconds. Near it you deal 35% more damage."},
 	"hour": {"name": "Dead Hour", "cd": 15.0, "text": "For 4 seconds enemies, their shots and bosses move at less than half speed."},
 	"decoy": {"name": "Scarecrow", "cd": 11.0, "text": "Enemies attack it for 5 seconds. Then it explodes. Fire."},
-	"offering": {"name": "Blood Offering", "cd": 6.0, "text": "Pay 12% of your max HP to blast everything near you. Physical."},
+	"offering": {"name": "Blood Offering", "cd": 6.0, "text": "Pay 15% of the HP you have left to blast everything near you. Physical."},
 	"c_war": {"name": "War Cry", "cd": 10.0, "text": "For 6 seconds you deal 4% more damage for each enemy near you, up to 40%. Bosses and minibosses count as ten."},
 	"c_iron": {"name": "Cry of Iron", "cd": 11.0, "text": "For 6 seconds you take 3% less damage for each enemy near you, up to 30%. Each also heals 1% of your HP and soul shield."},
 	"c_dread": {"name": "Cry of Dread", "cd": 9.0, "text": "Enemies near you are thrown back and freeze in fear for a second. The next 6 uses of your main skill deal 50% more damage."},
