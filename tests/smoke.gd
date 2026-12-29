@@ -491,7 +491,7 @@ func _check_chains() -> void:
 	want.call("more skills rest longer", sim.chain_time(c) > sim.trigger_time(c.links[0]) and sim.chain_time(c) < c.links.map(func(l): return sim.trigger_time(l)).reduce(func(a, b): return a + b))
 	var order := []
 	var last := [0]
-	run.call(sim, 40.0, func():
+	run.call(sim, 120.0, func():
 		if sim.casts > last[0] and order.size() < 6:
 			order.append(sim.cast_id)
 		last[0] = sim.casts)

@@ -129,7 +129,7 @@ void fragment() {
 			c = mix(c, below, off);
 		}
 		if (rich > 0 && deep == 3) {
-			c += base * vec3(0.9, 0.2, 0.03) * smoothstep(1.0, 0.5, inside) * (1.0 - off);
+			c += base * vec3(0.5, 0.12, 0.02) * smoothstep(0.85, 0.5, inside) * (1.0 - off);
 		}
 	}
 	ALBEDO = mix(c, NIGHT, night(spot));

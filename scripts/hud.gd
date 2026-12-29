@@ -1029,17 +1029,19 @@ func show_code(text = null, news := "") -> void:
 	_label(mine, "On this phone", 34, Look.BONE, Look.title)
 	_wrap(_label(mine, _reached(main.progress()), 23), 500)
 	var said := _label(mine, news, 23, Look.CANDLE, Look.strong)
-	_button(mine, "Copy my code", func():
+	var copy := _button(mine, "Copy my code", func():
 		var code: String = main.Code.write(main.progress())
 		DisplayServer.clipboard_set(code)
-		said.text = "Copied. %d letters, so paste it, do not type it." % code.length(), Vector2(300, 88), text == null).grab_focus()
+		said.text = "Copied. %d letters, so paste it, do not type it." % code.length(), Vector2(300, 88), text == null)
+	copy.size_flags_horizontal = SIZE_SHRINK_BEGIN
+	copy.grab_focus()
 	var other := _col(row, 10)
 	other.size_flags_horizontal = SIZE_EXPAND_FILL
 	var found: Array = [{}, ""] if text == null else main.Code.read(text)
 	_label(other, "Load a code" if found[0].is_empty() else "In this code", 34, Look.BONE, Look.title)
 	if found[0].is_empty():
 		_wrap(_label(other, "Copy a code in another app, then paste it here. You see what is in it before anything changes." if found[1] == "" else found[1], 23, Look.ASH if found[1] == "" else Look.BONE), 500)
-		_button(other, "Paste a code", func(): show_code(DisplayServer.clipboard_get()), Vector2(300, 88))
+		_button(other, "Paste a code", func(): show_code(DisplayServer.clipboard_get()), Vector2(300, 88)).size_flags_horizontal = SIZE_SHRINK_BEGIN
 		return
 	_wrap(_label(other, _reached(found[0]), 23), 500)
 	_wrap(_label(other, "This replaces the progress on this phone. Copy your own code first if you want to keep it.", 23, Look.ASH), 500)
@@ -1085,7 +1087,7 @@ func show_settings() -> void:
 		main.calm = not main.calm
 		main.save()
 		show_settings(), Vector2(130, 66), false, main.calm)
-	_label(r, "No screen shake, flicker or damage numbers.", 23, Look.ASH)
+	_label(r, "No screen shake, flicker, drifting leaves or damage numbers.", 23, Look.ASH)
 	var way := _row(page, 24)
 	_label(way, "Main skill", 28).custom_minimum_size.x = 160
 	_button(way, "Hold" if main.hold_main else "Tap", func():

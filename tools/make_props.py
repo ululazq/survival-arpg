@@ -309,7 +309,7 @@ def tomb(name):
     # Laid flat on the lid: up becomes along, thick becomes up.
     m = Matrix.Translation((-0.75, 0, 1.2)) @ Matrix(((0, 0, 1, 0), (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
     bmesh.ops.transform(parts[-1][0], matrix=m, verts=parts[-1][0].verts)
-    finish(name)
+    finish(name, 0.6, 1200)
 
 
 def picket(x, h, r=0.034):
@@ -344,7 +344,7 @@ def fence(name, gone=(), pillar=True, sunk=0.0):
     if gone:
         for i in range(3):
             add(box((0.3, 0.26, 0.2), (dice.uniform(-0.4, 1.2), dice.uniform(-0.6, 0.6), 0.09), 0.05, dice.uniform(0, 3), 0.3))
-    finish(name, 0.5)
+    finish(name, 0.9, 900)
 
 
 def ruin(name):

@@ -180,6 +180,7 @@ func _run() -> void:
 	await _snap("2-code")
 	await press("Replace my progress")
 	check("the code brings the progress back", main.dust == 41 and main.xp == 3000 and shows("Progress loaded"))
+	main.dust = 0
 	await press("Back")
 	await press("Quit game")
 	check("Quit game leaves the game", main.leaving)
