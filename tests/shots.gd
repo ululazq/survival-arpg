@@ -469,7 +469,7 @@ func _run() -> void:
 	main.beaten = {}
 	main.gear = {}
 	main.state_changed()
-	check("a win gives XP and an item", main.xp > xp and main.owned.size() >= 3)
+	check("a win gives XP and an item", main.xp > xp and not main.dropped.is_empty())
 	check("the first win opens two maps", main.beaten == {"graveyard": 1} and main.open_level("abbey") == 1 and main.open_level("village") == 1 and main.opened == "The Ashen Abbey and Plague Village are open" and main.open_level("graveyard") == 2)
 	for i in 25:
 		main.view.advance(1.0 / 60.0)
@@ -517,11 +517,18 @@ func _run() -> void:
 		main.builds[combo[0]] = main._checked(combo[0], combo[1])
 		main.start(1, 5)
 		var other = main.sim
-		_until(func(): return other.boss != null or other.time > 45.0 and other.state == "run" and other.enemies.size() > 14 and other.attack_age < 0.1 and (other.chains.is_empty() or other.chains.any(func(c): return c.wait > 0.0)) and (not "shade" in other.lead.supports or other.shades.any(func(g): return g.t > 1.0 and g.since < 0.3 and g.pos.distance_to(other.pos) > 60.0 and g.pos.distance_to(other.pos) < 220.0)))
+		_until(func(): return other.boss != null or other.time > 45.0 and other.state == "run" and other.enemies.size() > 14 and other.attack_age < 0.1 and (other.chains.is_empty() or other.chains.any(func(c): return c.wait > 0.0)))
 		for i in 5:
 			main.view.advance(1.0 / 60.0)
 			other.step(1.0 / 60.0, Vector2.ZERO)
 		await _snap("11-%s-%s%s" % [combo[0], other.main_id, combo[2] if combo.size() > 2 else ""])
+	# A shade that strikes beside the hero, and enemies under a carried hex.
+	main.hero = "sage"
+	main.start(1, 5)
+	var dim = main.sim
+	_until(func(): return dim.state == "won" or dim.state == "run" and dim.time > 12.0 and dim.shades.any(func(g): return g.link == dim.lead and g.since < 0.3 and g.pos.distance_to(dim.pos) > 60.0 and g.pos.distance_to(dim.pos) < 220.0))
+	check("a shade is seen", dim.state == "run")
+	await _snap("11-shade")
 	# The abbey: its crowd, an elite, and each part of the Abbot's fight.
 	main.hero = "oath"
 	main.map_id = "abbey"
