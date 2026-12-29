@@ -1,0 +1,789 @@
+"""Builds the heroes, the human enemies and their weapons with Blender as a Python module.
+
+Usage: python tools/make_figures.py <folder>
+Writes one <name>.json per figure: corners, normals, colours, bones and triangles, Y up. Bodies stand in a T-pose whose joints
+are those of scripts/figure.gd, so the animations of the KayKit skeleton move them. The fourth colour value is 0 where it glows.
+"""
+import json
+import math
+import os
+import random
+import sys
+
+import bmesh
+import bpy
+from mathutils import Matrix, Vector, noise
+from mathutils.bvhtree import BVHTree
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from make_props import box, cross_outline, cut, lathe, slab, tube  # noqa: E402
+
+OUT = sys.argv[-1]
+# Joints in the T-pose. They follow from STRETCH in scripts/figure.gd.
+HIPS, SPINE, CHEST, NECK = 0.69, 0.92, 1.333, 1.629
+SHOULDER, ELBOW, WRIST, ARM = 0.276, 0.59, 0.928, 1.48
+LEG, HIP, KNEE, ANKLE = 0.188, 0.827, 0.43, 0.17
+
+STEEL = (0.62, 0.65, 0.74)
+IRON = (0.36, 0.38, 0.46)
+BRASS = (0.72, 0.55, 0.3)
+BONE = (0.86, 0.8, 0.66)
+HIDE = (0.42, 0.31, 0.25)
+FUR = (0.34, 0.27, 0.25)
+FLESH = (0.66, 0.5, 0.44)
+VOID = (0.05, 0.05, 0.07)
+
+parts = []  # [bmesh, colour, bones, glow]
+
+
+def add(bm, colour, bones, glow=False):
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    parts.append([bm, colour, bones, glow])
+    return bm
+
+
+def move(bm, *steps):
+    m = Matrix.Identity(4)
+    for s in steps:
+        m = s @ m
+    bmesh.ops.transform(bm, matrix=m, verts=bm.verts)
+    return bm
+
+
+def at(x, y, z):
+    return Matrix.Translation((x, y, z))
+
+
+def turn(axis, a):
+    return Matrix.Rotation(a, 4, axis)
+
+
+def grow(x, y, z):
+    return Matrix.Diagonal((x, y, z, 1))
+
+
+def ball(r, u=12, v=8, low=None):
+    """A ball, or only what lies above "low" (in radii)."""
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=u, v_segments=v, radius=r)
+    if low is not None:
+        bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, low * r), plane_no=(0, 0, 1), clear_inner=True)
+        bmesh.ops.holes_fill(bm, edges=[e for e in bm.edges if e.is_boundary])
+    return bm
+
+
+def spike(r, h, sides=5):
+    bm = bmesh.new()
+    bmesh.ops.create_cone(bm, cap_ends=True, segments=sides, radius1=r, radius2=0.004, depth=h)
+    return move(bm, at(0, 0, h / 2))
+
+
+def path(points, sides=8):
+    return tube([(Vector(p), r) for p, r in points], sides)
+
+
+def both(bone):
+    return ((1, bone + ".l"), (-1, bone + ".r"))
+
+
+def smooth(a, b, x):
+    t = max(0.0, min(1.0, (x - a) / (b - a)))
+    return t * t * (3 - 2 * t)
+
+
+def skirt(p):
+    """Cloth below the belt follows the leg on its side."""
+    t = smooth(0.92, 0.3, p.z) * 0.8
+    left = smooth(-0.14, 0.14, p.x)
+    return [("hips", 1 - t), ("upperleg.l", t * left), ("upperleg.r", t * (1 - left))]
+
+
+def back(p):
+    """A cape hangs from the shoulders and swings a little with the legs."""
+    t = smooth(1.5, 0.2, p.z)
+    left = smooth(-0.3, 0.3, p.x)
+    return [("chest", 1 - t * 0.75), ("hips", t * 0.35), ("upperleg.l", t * 0.4 * left), ("upperleg.r", t * 0.4 * (1 - left))]
+
+
+# --- cloth ---------------------------------------------------------------------
+
+
+def cloth(colour, top, low, wide, y, bones, curve=0.12, torn=0.16, seed=1, narrow=0.7):
+    """A hanging piece with a torn lower edge. curve bends its sides toward the body."""
+    dice = random.Random(seed)
+    cols, rows = 10, 8
+    bm = bmesh.new()
+    sheets = []
+    drop = [dice.uniform(0, torn) * (1.4 if i % 2 else 0.4) for i in range(cols + 1)]
+    for layer in (0, 1):
+        sheet = []
+        for r in range(rows + 1):
+            k = r / rows
+            row = []
+            for c in range(cols + 1):
+                u = c / cols * 2 - 1
+                w = wide * (narrow + (1 - narrow) * k) * 0.5
+                z = top + (low + drop[c] - top) * k
+                fold = math.sin(u * 9.0 + seed) * 0.022 * (0.3 + k)
+                away = (y(k) if callable(y) else y) + fold
+                sign = 1 if away > 0 else -1
+                row.append(bm.verts.new((u * w, away - sign * curve * u * u - sign * layer * 0.03, z)))
+            sheet.append(row)
+        sheets.append(sheet)
+    a, b = sheets
+    for r in range(rows):
+        for c in range(cols):
+            bm.faces.new((a[r][c], a[r][c + 1], a[r + 1][c + 1], a[r + 1][c]))
+            bm.faces.new((b[r][c], b[r + 1][c], b[r + 1][c + 1], b[r][c + 1]))
+    rim = [(0, c) for c in range(cols)] + [(r, cols) for r in range(rows)] + [(rows, c) for c in range(cols, 0, -1)] + [(r, 0) for r in range(rows, 0, -1)]
+    for i, (r, c) in enumerate(rim):
+        r2, c2 = rim[(i + 1) % len(rim)]
+        bm.faces.new((a[r][c], b[r][c], b[r2][c2], a[r2][c2]))
+    add(bm, colour, bones)
+
+
+def cape(colour, low=0.32, wide=1.05, seed=3):
+    cloth(colour, 1.56, low, wide, lambda k: 0.2 + 0.2 * k, back, 0.1, 0.24, seed, 0.62)
+
+
+def robe(colour, low=0.2, r=0.4, seed=2):
+    bm = lathe([(low, r), (low + 0.18, r * 0.93), (0.6, r * 0.8), (0.8, 0.27), (0.98, 0.215)], 24, (0, 0, 0), 0.075, 8, 0.86)
+    dice = random.Random(seed)
+    for v in bm.verts:
+        if v.co.z < low + 0.03:
+            v.co.z += dice.uniform(0, 0.17)
+    add(bm, colour, skirt)
+
+
+def tabard(colour, low=0.28, wide=0.36, seed=4, behind=True):
+    cloth(colour, 0.93, low, wide, lambda k: -0.2 - 0.1 * k, skirt, 0.04, 0.16, seed, 0.85)
+    if behind:
+        cloth(colour, 0.93, low + 0.05, wide, lambda k: 0.19 + 0.1 * k, skirt, 0.04, 0.16, seed + 9, 0.85)
+
+
+# --- body ----------------------------------------------------------------------
+
+
+def body(chest, belly, arm, fore, leg, shin, bulk=1.0, hand=None, trunk=True):
+    b = bulk
+    if trunk:
+        add(lathe([(0.68, 0.13), (0.74, 0.2), (0.86, 0.225), (0.97, 0.2)], 14, (0, 0, 0), flat=0.78), leg, "hips")
+        add(lathe([(0.9, 0.195), (1.02, 0.19 * b), (1.14, 0.205 * b), (1.24, 0.22 * b)], 14, (0, 0, 0), flat=0.76), belly, "spine")
+        add(lathe([(1.12, 0.2 * b), (1.24, 0.275 * b), (1.38, 0.32 * b), (1.5, 0.29 * b), (1.57, 0.17), (1.6, 0.1)], 16, (0, 0, 0), flat=0.7), chest, "chest")
+        add(lathe([(1.54, 0.105), (1.7, 0.09)], 10, (0, 0, 0)), belly, "chest")
+    for s, bone in both("upperarm"):
+        add(path([((s * 0.2, 0, ARM), 0.09 * b), ((s * 0.3, 0, ARM + 0.005), 0.115 * b), ((s * 0.42, 0, ARM), 0.105 * b), ((s * 0.6, 0, ARM), 0.075)]), arm, bone)
+    for s, bone in both("lowerarm"):
+        add(path([((s * 0.55, 0, ARM), 0.075), ((s * 0.67, 0, ARM), 0.095 * b), ((s * 0.82, 0, ARM), 0.075), ((s * 0.94, 0, ARM), 0.06)]), fore, bone)
+    for s, bone in both("hand"):
+        add(box((0.15, 0.13, 0.15), (s * 1.02, -0.005, ARM - 0.015), 0.035), hand or fore, bone)
+        add(box((0.07, 0.06, 0.09), (s * 0.98, -0.085, ARM - 0.01), 0.02), hand or fore, bone)
+    for s, bone in both("upperleg"):
+        add(path([((s * 0.13, 0, 0.88), 0.12), ((s * 0.175, 0, 0.75), 0.135 * b), ((s * LEG, 0, 0.56), 0.112 * b), ((s * LEG, 0, 0.4), 0.085)]), leg, bone)
+    for s, bone in both("lowerleg"):
+        add(path([((s * LEG, 0, 0.47), 0.085), ((s * LEG, 0.02, 0.33), 0.1 * b), ((s * LEG, 0.015, 0.2), 0.075), ((s * LEG, 0.01, 0.1), 0.075)]), shin, bone)
+    for s, bone in both("foot"):
+        shoe = slab([(-0.1, 0), (0.24, 0), (0.23, 0.05), (0.1, 0.1), (0.03, 0.17), (-0.1, 0.17)], 0.155, (0, 0, 0), 0.025)
+        add(move(shoe, turn("Z", -math.pi / 2), at(s * LEG, 0, 0.0)), shin, bone)
+
+
+def belt(colour, buckle, z=0.95):
+    add(lathe([(z - 0.05, 0.225), (z - 0.04, 0.24), (z + 0.04, 0.24), (z + 0.05, 0.225)], 16, (0, 0, 0), flat=0.8), colour, "hips")
+    add(box((0.13, 0.05, 0.12), (0, -0.2, z), 0.02), buckle, "hips")
+
+
+def pauldrons(colour, size=1.0, lames=3, spikes=0, trim=None, only=0):
+    for s, bone in both("upperarm"):
+        if only and s != only:
+            continue
+        for i in range(lames):
+            r = (0.205 - 0.022 * i) * size
+            plate = ball(r, 14, 9, -0.12)
+            add(move(plate, grow(1.0, 1.02, 0.86), turn("Y", s * (0.35 + 0.3 * i)), at(s * (0.31 + 0.1 * i * size), 0, ARM + 0.05 - 0.028 * i)), colour if i % 2 == 0 or not trim else trim, bone)
+        for i in range(spikes):
+            a = s * (0.1 + 0.55 * i)
+            add(move(spike(0.045 * size, 0.24 * size), at(0, 0, 0.16 * size), turn("Y", a), at(s * 0.32, 0, ARM + 0.05)), BONE if spikes > 2 else IRON, bone)
+
+
+def gauntlets(colour, size=1.0, knuckles=False):
+    for s, bone in both("lowerarm"):
+        cuff = lathe([(0.0, 0.135 * size), (0.06, 0.12 * size), (0.2, 0.092 * size), (0.3, 0.08 * size)], 10, (0, 0, 0))
+        add(move(cuff, turn("Y", s * math.pi / 2), at(s * 0.62, 0, ARM)), colour, bone)
+    for s, bone in both("hand"):
+        add(box((0.17 * size, 0.15 * size, 0.1 * size), (s * 1.02, 0, ARM + 0.045), 0.03), colour, bone)
+        if knuckles:
+            for y in (-0.05, 0.0, 0.05):
+                add(move(spike(0.024, 0.09, 4), turn("Y", s * math.pi / 2), at(s * 1.09, y * size, ARM + 0.03)), BONE, bone)
+
+
+def greaves(colour, size=1.0):
+    for s, bone in both("lowerleg"):
+        plate = slab([(-0.07, 0.12), (0.07, 0.12), (0.095, 0.36), (0.07, 0.47), (0, 0.55), (-0.07, 0.47), (-0.095, 0.36)], 0.09, (s * LEG, -0.07, 0), 0.03)
+        add(plate, colour, bone)
+    for s, bone in both("upperleg"):
+        add(move(ball(0.1 * size, 10, 7), grow(1, 0.8, 1), at(s * LEG, -0.05, KNEE + 0.02)), colour, bone)
+        add(slab([(-0.09, 0.5), (0.09, 0.5), (0.12, 0.78), (-0.12, 0.78)], 0.08, (s * 0.195, -0.1, 0), 0.03), colour, bone)
+
+
+def plate(colour, trim=None):
+    """Breastplate with a ridge, a gorget and three rows over the belly."""
+    add(lathe([(1.13, 0.235), (1.26, 0.31), (1.4, 0.345), (1.5, 0.31), (1.56, 0.2)], 16, (0, 0, 0), flat=0.73), colour, "chest")
+    add(slab([(-0.03, 1.14), (0.03, 1.14), (0.05, 1.42), (0, 1.52), (-0.05, 1.42)], 0.08, (0, -0.235, 0), 0.02), trim or colour, "chest")
+    add(lathe([(1.5, 0.215), (1.58, 0.165), (1.68, 0.17)], 12, (0, 0, 0)), trim or colour, "chest")
+    for i in range(3):
+        add(lathe([(0.93 + 0.075 * i, 0.232), (1.02 + 0.075 * i, 0.218)], 14, (0, 0, 0), flat=0.8), colour, "spine")
+
+
+def tassets(colour, n=3):
+    for s, bone in both("upperleg"):
+        for i in range(n):
+            p = slab([(-0.1, 0), (0.1, 0), (0.085, 0.13), (-0.085, 0.13)], 0.045, (0, 0, 0), 0.015)
+            add(move(p, turn("X", -0.12), turn("Z", s * 0.75), at(s * (0.2 + 0.012 * (n - i)), -0.14, 0.6 + 0.09 * i)), colour, bone)
+
+
+def fur(colour, r=0.3, z=1.5, n=17, seed=5, long=0.2):
+    """Tufts around the shoulders."""
+    dice = random.Random(seed)
+    for ring in range(2):
+        for i in range(n):
+            a = math.tau * (i + 0.5 * ring) / n
+            tuft = spike(0.075, long * dice.uniform(0.8, 1.3), 4)
+            lean = 2.05 + dice.uniform(-0.2, 0.2) - 0.4 * ring
+            add(move(tuft, turn("Y", lean), turn("Z", a), at(math.cos(a) * r * (0.95 - 0.25 * ring), math.sin(a) * r * 0.7 * (0.95 - 0.25 * ring), z + 0.07 * ring)), colour, "chest")
+
+
+def beads(colour, r, z, bone, n=16, size=0.045, low=0.12):
+    for i in range(n):
+        a = math.tau * i / n
+        add(move(ball(size, 7, 5), at(math.cos(a) * r, math.sin(a) * r * 0.78, z - low * max(0.0, -math.sin(a)))), colour, bone)
+
+
+# --- heads ---------------------------------------------------------------------
+
+
+def eyes(colour, z=1.84, gap=0.062, y=-0.17, size=1.0, one=False):
+    """Two slanted slits, or a single round one."""
+    if one:
+        add(move(ball(0.042 * size, 10, 6), grow(1, 0.5, 1), at(0, y, z)), colour, "head", True)
+        return
+    for s in (-1, 1):
+        shape = [(-0.034, -0.004), (0.0, -0.018), (0.036, 0.002), (0.034, 0.02), (-0.03, 0.006)]
+        if s < 0:
+            shape = [(-x, w) for x, w in shape[::-1]]
+        add(slab([(x * size, w * size) for x, w in shape], 0.03, (s * gap, y, z), 0.0), colour, "head", True)
+
+
+def hood(colour, tall=0.0, deep=0.0, mantle=True):
+    shell = lathe([(1.58, 0.15), (1.66, 0.2), (1.8, 0.235), (1.95, 0.205), (2.06 + tall * 0.5, 0.12), (2.12 + tall, 0.02)], 16, (0, 0, 0))
+    for v in shell.verts:
+        # The tip falls back and the brow reaches forward.
+        k = smooth(1.9, 2.12 + tall, v.co.z)
+        v.co.y += 0.12 * k + (-0.05 - deep if v.co.y < 0 and v.co.z > 1.7 and v.co.z < 2.0 else 0.02)
+    shell = cut(shell, lathe([(1.62, 0.05), (1.72, 0.125), (1.84, 0.135), (1.94, 0.09), (2.0, 0.01)], 12, (0, -0.27 - deep, 0), flat=1.5))
+    add(shell, colour, "head")
+    if mantle:
+        add(lathe([(1.4, 0.36), (1.44, 0.375), (1.54, 0.27), (1.64, 0.17), (1.68, 0.14)], 18, (0, 0, 0), 0.05, 6, 0.76), colour, "chest")
+
+
+def skull(colour=VOID, z=1.82, size=1.0):
+    add(move(ball(0.165 * size, 14, 10), grow(0.92, 1.0, 1.16), at(0, 0, z)), colour, "head")
+
+
+def horn(points, colour, bone="head", sides=7):
+    for s in (-1, 1):
+        add(path([((s * x, y, z), r) for x, y, z, r in points], sides), colour, bone)
+
+
+# --- figures -------------------------------------------------------------------
+
+
+def reaver():
+    red = (0.56, 0.17, 0.16)
+    body(FLESH, FLESH, FLESH, HIDE, (0.3, 0.24, 0.24), HIDE, 1.12)
+    # Straps over a scarred chest, one huge shoulder, furs.
+    for s in (-1, 1):
+        strap = slab([(-0.045, 0), (0.045, 0), (0.045, 0.62), (-0.045, 0.62)], 0.05, (0, 0, 0), 0.012)
+        add(move(strap, turn("Y", s * 0.5), at(s * -0.15, -0.245, 1.0)), HIDE, "chest")
+    add(move(ball(0.07, 10, 6), grow(1, 0.5, 1), at(0, -0.275, 1.28)), IRON, "chest")
+    fur(FUR, 0.33, 1.52, 17, 5, 0.24)
+    pauldrons(IRON, 1.25, 2, 3, red, 1)
+    pauldrons(HIDE, 0.95, 2, 0, None, -1)
+    gauntlets(IRON, 1.1)
+    greaves(IRON, 1.0)
+    tabard(red, 0.3, 0.4, 4)
+    fur(FUR, 0.27, 0.9, 13, 8, 0.2)
+    belt(HIDE, BRASS, 0.97)
+    add(move(ball(0.075, 10, 7), grow(0.9, 0.8, 1.1), at(0.16, -0.21, 0.85)), BONE, "hips")
+    cape(red, 0.42, 1.0, 6)
+    # A helm like a skull, with horns.
+    skull(VOID, 1.82, 1.0)
+    add(move(ball(0.2, 16, 10, 0.02), grow(0.96, 1.06, 1.2), at(0, 0.005, 1.84)), IRON, "head")
+    add(slab([(-0.035, 1.72), (0.035, 1.72), (0.055, 1.86), (0.2, 1.88), (0.19, 1.95), (-0.19, 1.95), (-0.2, 1.88), (-0.055, 1.86)], 0.07, (0, -0.19, 0), 0.018), IRON, "head")
+    for s in (-1, 1):
+        cheek = slab([(-0.07, 0.0), (0.05, -0.03), (0.085, 0.14), (0.0, 0.17), (-0.085, 0.14)], 0.05, (0, 0, 0), 0.015)
+        add(move(cheek, turn("Z", s * 0.75), at(s * 0.135, -0.135, 1.66)), IRON, "head")
+    add(slab([(-0.022, 1.93), (0.022, 1.93), (0.03, 2.06), (0, 2.12), (-0.03, 2.06)], 0.3, (0, -0.06, 0), 0.01), red, "head")
+    horn([(0.16, 0.0, 1.94, 0.062), (0.3, 0.0, 1.97, 0.056), (0.4, -0.03, 2.08, 0.043), (0.41, -0.08, 2.23, 0.026), (0.36, -0.13, 2.34, 0.004)], BONE)
+    eyes((1.0, 0.32, 0.12), 1.835, 0.075, -0.175, 1.15)
+
+
+def dancer():
+    night = (0.27, 0.31, 0.46)
+    silk = (0.68, 0.66, 0.72)
+    body(night, night, night, IRON, (0.24, 0.26, 0.36), IRON, 0.9)
+    add(lathe([(1.13, 0.2), (1.26, 0.26), (1.4, 0.295), (1.48, 0.26)], 16, (0, 0, 0), flat=0.73), STEEL, "chest")
+    add(slab([(-0.02, 1.15), (0.02, 1.15), (0.09, 1.4), (0, 1.36), (-0.09, 1.4)], 0.06, (0, -0.2, 0), 0.012), night, "chest")
+    # Blades at one shoulder like the feathers of a wing.
+    for i in range(4):
+        blade = slab([(-0.045, 0), (0.045, 0), (0.05, 0.26 - 0.03 * i), (0, 0.42 - 0.05 * i)], 0.03, (0, 0, 0), 0.01)
+        add(move(blade, turn("Y", 0.55 + 0.33 * i), at(0.29 + 0.03 * i, 0.03 * i, ARM + 0.06)), STEEL, "upperarm.l")
+    pauldrons(STEEL, 0.8, 2, 0, night)
+    gauntlets(STEEL, 0.9)
+    greaves(STEEL, 0.9)
+    tabard(night, 0.22, 0.26, 7)
+    belt(silk, STEEL)
+    cloth(silk, 0.95, 0.35, 0.2, lambda k: -0.21 - 0.12 * k, skirt, 0.01, 0.2, 12, 0.5)
+    # Two long ends of the scarf.
+    for s in (-1, 1):
+        cloth(silk, 1.6, 0.62, 0.2, lambda k, s=s: 0.2 + 0.28 * k + 0.04 * s, back, 0.01, 0.3, 20 + s, 0.6)
+        move(parts[-1][0], at(s * 0.13, 0, 0))
+    add(lathe([(1.5, 0.23), (1.56, 0.26), (1.66, 0.2), (1.7, 0.15)], 14, (0, 0, 0), 0.06, 5, 0.85), silk, "chest")
+    hood(night, 0.06, 0.0, False)
+    skull(VOID, 1.82, 0.95)
+    # A smooth mask without a mouth.
+    mask = slab([(-0.03, 1.64), (0.03, 1.64), (0.1, 1.74), (0.115, 1.88), (0.07, 1.95), (-0.07, 1.95), (-0.115, 1.88), (-0.1, 1.74)], 0.09, (0, -0.15, 0), 0.035)
+    add(mask, (0.84, 0.83, 0.86), "head")
+    add(slab([(-0.007, 1.7), (0.007, 1.7), (0.012, 1.94), (-0.012, 1.94)], 0.1, (0, -0.155, 0), 0.0), (0.6, 0.2, 0.22), "head")
+    eyes((0.7, 0.88, 1.0), 1.84, 0.058, -0.2, 0.95)
+
+
+def monk():
+    ochre = (0.64, 0.4, 0.2)
+    skin = (0.5, 0.42, 0.42)
+    body(skin, skin, skin, skin, (0.28, 0.24, 0.26), HIDE, 1.1, IRON)
+    # Chest and belly muscles.
+    for s in (-1, 1):
+        add(move(ball(0.13, 12, 8), grow(1.05, 0.5, 0.75), at(s * 0.115, -0.175, 1.41)), skin, "chest")
+        for i in range(3):
+            add(move(ball(0.06, 8, 6), grow(1.1, 0.5, 0.75), at(s * 0.058, -0.15, 1.02 + 0.085 * i)), skin, "spine")
+    gauntlets(IRON, 1.55, True)
+    for s, bone in both("lowerarm"):
+        for i in range(2):
+            ring = lathe([(0.0, 0.15 - 0.02 * i), (0.05, 0.15 - 0.02 * i)], 10, (0, 0, 0))
+            add(move(ring, turn("Y", s * math.pi / 2), at(s * (0.68 + 0.12 * i), 0, ARM)), BRASS, bone)
+    robe(ochre, 0.3, 0.38, 5)
+    belt((0.3, 0.2, 0.2), BRASS)
+    cloth((0.3, 0.2, 0.2), 0.95, 0.3, 0.24, lambda k: -0.23 - 0.14 * k, skirt, 0.02, 0.18, 6, 0.8)
+    beads((0.36, 0.2, 0.17), 0.27, 1.55, "chest", 16, 0.052, 0.3)
+    sash = slab([(-0.09, 0), (0.09, 0), (0.09, 0.72), (-0.09, 0.72)], 0.05, (0, 0, 0), 0.015)
+    add(move(sash, turn("Y", -0.52), at(0.18, -0.225, 0.95)), ochre, "chest")
+    add(move(ball(0.17, 12, 8, -0.1), grow(1, 1, 0.8), turn("Y", -0.4), at(-0.29, 0, ARM + 0.03)), ochre, "upperarm.r")
+    # Shaved head, a knot of hair and a mask of iron with tusks.
+    skull(skin, 1.83, 1.0)
+    for s in (-1, 1):
+        add(move(ball(0.035, 7, 5), grow(0.5, 1, 1.4), at(s * 0.155, 0.01, 1.8)), skin, "head")
+    add(path([((0, 0.08, 1.98), 0.05), ((0, 0.13, 2.06), 0.055), ((0, 0.22, 2.08), 0.04), ((0, 0.3, 1.98), 0.006)], 7), VOID, "head")
+    brow = slab([(-0.15, 1.88), (-0.02, 1.845), (0.02, 1.845), (0.15, 1.88), (0.13, 1.92), (-0.13, 1.92)], 0.08, (0, -0.135, 0), 0.015)
+    add(brow, skin, "head")
+    jaw = slab([(-0.07, 1.62), (0.07, 1.62), (0.14, 1.72), (0.15, 1.8), (0.03, 1.79), (0, 1.83), (-0.03, 1.79), (-0.15, 1.8), (-0.14, 1.72)], 0.12, (0, -0.13, 0), 0.03)
+    add(jaw, IRON, "head")
+    for i in range(6):
+        add(box((0.014, 0.03, 0.05), (-0.055 + 0.022 * i, -0.195, 1.7), 0.0), BONE, "head")
+    horn([(0.075, -0.18, 1.69, 0.02), (0.1, -0.21, 1.75, 0.016), (0.1, -0.21, 1.83, 0.003)], BONE, "head", 5)
+    eyes((1.0, 0.72, 0.25), 1.838, 0.062, -0.165, 1.0)
+
+
+def sniper():
+    moss = (0.33, 0.4, 0.29)
+    dark = (0.27, 0.27, 0.25)
+    body(HIDE, HIDE, moss, HIDE, dark, HIDE, 0.92)
+    add(lathe([(1.13, 0.21), (1.26, 0.265), (1.4, 0.3), (1.5, 0.26)], 16, (0, 0, 0), flat=0.73), (0.36, 0.28, 0.24), "chest")
+    strap = slab([(-0.035, 0), (0.035, 0), (0.035, 0.7), (-0.035, 0.7)], 0.05, (0, 0, 0), 0.01)
+    add(move(strap, turn("Y", 0.55), at(-0.18, -0.215, 0.98)), dark, "chest")
+    for i in range(4):
+        add(box((0.035, 0.05, 0.11), (-0.12 + 0.075 * i, -0.24, 1.09 + 0.12 * i), 0.01), BRASS, "chest")
+    # A quiver full of bolts on the back.
+    quiver = lathe([(0.0, 0.085), (0.55, 0.11), (0.58, 0.12), (0.62, 0.11)], 9, (0, 0, 0))
+    add(move(quiver, turn("Y", -0.5), at(0.16, 0.27, 1.0)), HIDE, "chest")
+    for i in range(5):
+        a = math.tau * i / 5
+        bolt = path([((0, 0, 0.5), 0.012), ((0, 0, 0.74), 0.012), ((0, 0, 0.75), 0.034), ((0, 0, 0.86), 0.02)], 4)
+        add(move(bolt, at(math.cos(a) * 0.055, math.sin(a) * 0.055, 0), turn("Y", -0.5), at(0.16, 0.27, 1.0)), BONE, "chest")
+    pauldrons((0.36, 0.28, 0.24), 0.9, 3, 0, dark, 1)
+    gauntlets(dark, 0.95)
+    greaves((0.36, 0.28, 0.24), 0.9)
+    belt(dark, BRASS)
+    for x in (-0.17, 0.17):
+        add(box((0.11, 0.09, 0.13), (x, -0.17, 0.87), 0.02), HIDE, "hips")
+    cloth(moss, 0.93, 0.35, 0.62, lambda k: 0.19 + 0.13 * k, skirt, 0.18, 0.24, 14, 0.8)
+    cape(moss, 0.55, 0.95, 9)
+    # Feathers on the mantle, a deep hood and a mask of bone with one eye.
+    fur((0.24, 0.27, 0.24), 0.32, 1.47, 15, 3, 0.2)
+    hood(moss, 0.12, 0.03)
+    skull(VOID, 1.82, 0.95)
+    mask = slab([(0.0, 1.6), (0.06, 1.69), (0.115, 1.8), (0.11, 1.93), (0.05, 1.97), (-0.05, 1.97), (-0.11, 1.93), (-0.115, 1.8), (-0.06, 1.69)], 0.1, (0, -0.15, 0), 0.035)
+    add(mask, BONE, "head")
+    add(move(lathe([(0.0, 0.062), (0.05, 0.066), (0.07, 0.05)], 12, (0, 0, 0)), turn("X", math.pi / 2), at(0, -0.17, 1.85)), IRON, "head")
+    eyes((0.62, 1.0, 0.45), 1.85, 0, -0.24, 1.0, True)
+
+
+def sage():
+    ash = (0.33, 0.29, 0.31)
+    ember = (1.0, 0.45, 0.12)
+    body(ash, ash, ash, VOID, ash, IRON, 0.92, VOID)
+    robe(ash, 0.16, 0.42, 8)
+    cloth((0.6, 0.24, 0.12), 0.95, 0.24, 0.27, lambda k: -0.24 - 0.17 * k, skirt, 0.03, 0.16, 5, 0.85)
+    add(lathe([(1.12, 0.225), (1.26, 0.28), (1.4, 0.32), (1.52, 0.29), (1.56, 0.2)], 16, (0, 0, 0), flat=0.75), ash, "chest")
+    # Cracks that still burn.
+    for x, z, a, h in ((-0.1, 1.3, 0.5, 0.2), (0.07, 1.36, -0.6, 0.17), (0.0, 1.2, 0.15, 0.16)):
+        crack = slab([(-0.012, 0), (0.008, 0.02), (0.016, h * 0.5), (0.0, h), (-0.01, h * 0.5)], 0.05, (0, 0, 0), 0.0)
+        add(move(crack, turn("Y", a), at(x, -0.225, z)), ember, "chest", True)
+    for s, bone in both("upperarm"):
+        sleeve = lathe([(0.0, 0.11), (0.2, 0.13), (0.3, 0.15)], 12, (0, 0, 0), 0.05, 5)
+        add(move(sleeve, turn("Y", s * math.pi / 2), at(s * 0.28, 0, ARM)), ash, bone)
+    for s, bone in both("lowerarm"):
+        sleeve = lathe([(0.0, 0.12), (0.18, 0.17), (0.3, 0.215)], 12, (0, 0, 0), 0.06, 5)
+        for v in sleeve.verts:
+            v.co.x += 0.2 * smooth(0.05, 0.3, v.co.z) * (1 if v.co.x > 0 else 0)
+        add(move(sleeve, turn("Y", math.pi / 2), turn("Z", 0 if s > 0 else math.pi), at(s * 0.56, 0, ARM)), ash, bone)
+        add(slab([(-0.1, -0.01), (0.1, -0.006), (0.11, 0.004), (-0.09, 0.01)], 0.14, (s * 0.88, 0, ARM + 0.01), 0.0), ember, bone, True)
+    pauldrons(IRON, 0.95, 2, 2)
+    # A high broken collar.
+    for i in range(9):
+        a = math.pi * (0.02 + 0.96 * i / 8)
+        shard = slab([(-0.065, 0), (0.065, 0), (0.05, 0.3 + 0.12 * math.sin(a)), (-0.02, 0.38 + 0.14 * math.sin(a))], 0.035, (0, 0, 0), 0.01)
+        add(move(shard, turn("X", -0.25), turn("Z", a - math.pi / 2), at(math.cos(a) * 0.25, math.sin(a) * 0.2 + 0.03, 1.5)), IRON, "chest")
+    belt(HIDE, BRASS)
+    skull((0.16, 0.14, 0.15), 1.82, 1.0)
+    add(slab([(-0.06, 1.62), (0.06, 1.62), (0.1, 1.74), (-0.1, 1.74)], 0.13, (0, -0.09, 0), 0.03), (0.16, 0.14, 0.15), "head")
+    add(slab([(-0.055, 1.695), (0, 1.68), (0.055, 1.695), (0.07, 1.72), (0, 1.705), (-0.07, 1.72)], 0.05, (0, -0.15, 0), 0.0), ember, "head", True)
+    eyes(ember, 1.835, 0.066, -0.155, 1.3)
+    # A crown of iron thorns with a coal in the middle.
+    add(lathe([(1.9, 0.178), (1.95, 0.186), (1.99, 0.176)], 14, (0, 0, 0)), IRON, "head")
+    for i in range(9):
+        a = math.tau * (i + 0.5) / 9 - math.pi / 2
+        add(move(spike(0.034, 0.3 if i % 2 else 0.2), turn("Y", 0.2), turn("Z", a), at(math.cos(a) * 0.165, math.sin(a) * 0.165, 1.95)), IRON, "head")
+    add(move(ball(0.03, 8, 5), at(0, -0.185, 1.945)), ember, "head", True)
+
+
+def oath():
+    white = (0.74, 0.7, 0.62)
+    body(IRON, IRON, IRON, IRON, IRON, STEEL, 1.08)
+    plate(STEEL, BRASS)
+    pauldrons(STEEL, 1.2, 3, 0, BRASS)
+    # A raised guard at the neck of the left shoulder.
+    guard = slab([(-0.12, 0), (0.12, 0), (0.13, 0.16), (0, 0.24), (-0.13, 0.16)], 0.045, (0, 0, 0), 0.015)
+    add(move(guard, turn("Z", math.pi / 2), at(0.27, 0, ARM + 0.13)), STEEL, "upperarm.l")
+    gauntlets(STEEL, 1.15)
+    greaves(STEEL, 1.1)
+    tabard(white, 0.24, 0.36, 3)
+    cross = slab(cross_outline(0.2, 0.34, 0.05, 0.22), 0.05, (0, -0.265, 0.5), 0.008)
+    add(cross, (0.55, 0.2, 0.18), skirt)
+    tassets(STEEL)
+    belt(HIDE, BRASS)
+    cape((0.36, 0.38, 0.5), 0.2, 1.1, 2)
+    # Great helm: a flat top, a narrow slit and a cross of brass.
+    helm = lathe([(1.6, 0.17), (1.68, 0.2), (1.82, 0.21), (1.97, 0.2), (2.06, 0.165), (2.09, 0.06)], 14, (0, 0, 0), flat=1.08)
+    helm = cut(helm, box((0.3, 0.2, 0.042), (0, -0.22, 1.85), 0.0))
+    add(helm, STEEL, "head")
+    add(box((0.32, 0.06, 0.07), (0, -0.115, 1.85), 0.0), VOID, "head")
+    add(box((0.045, 0.05, 0.44), (0, -0.215, 1.83), 0.012), BRASS, "head")
+    for s in (-1, 1):
+        add(move(box((0.17, 0.035, 0.035), (0, 0, 0), 0.01), turn("Z", s * 0.45), at(s * 0.095, -0.2, 1.895)), BRASS, "head")
+        for i in range(3):
+            add(box((0.014, 0.05, 0.05), (s * (0.05 + 0.032 * i), -0.2 + 0.016 * i, 1.72), 0.0), VOID, "head")
+    for i in range(7):
+        a = math.tau * i / 7 - math.pi / 2
+        add(move(spike(0.036, 0.17 if i else 0.24, 4), turn("Y", 0.25), turn("Z", a), at(math.cos(a) * 0.165, math.sin(a) * 0.17, 2.02)), BRASS, "head")
+    eyes((1.0, 0.86, 0.5), 1.85, 0.07, -0.16, 1.05)
+
+
+def binder():
+    plum = (0.39, 0.31, 0.44)
+    dark = (0.27, 0.23, 0.31)
+    glow = (0.35, 1.0, 0.62)
+    body(plum, dark, plum, dark, dark, HIDE, 0.92, (0.5, 0.47, 0.46))
+    robe(plum, 0.17, 0.41, 11)
+    cloth(dark, 0.95, 0.22, 0.3, lambda k: -0.24 - 0.16 * k, skirt, 0.03, 0.2, 15, 0.8)
+    add(lathe([(1.12, 0.215), (1.26, 0.27), (1.4, 0.305), (1.52, 0.26)], 16, (0, 0, 0), flat=0.75), dark, "chest")
+    # Ribs worn over the robe.
+    for i in range(4):
+        for s in (-1, 1):
+            z = 1.44 - 0.075 * i
+            add(path([((s * 0.02, -0.245, z), 0.02), ((s * 0.13, -0.24, z + 0.02), 0.021), ((s * (0.245 - 0.012 * i), -0.13, z), 0.017), ((s * (0.28 - 0.015 * i), 0.0, z - 0.02), 0.006)], 5), BONE, "chest")
+    add(box((0.045, 0.045, 0.33), (0, -0.25, 1.33), 0.012), BONE, "chest")
+    for s, bone in both("lowerarm"):
+        sleeve = lathe([(0.0, 0.11), (0.18, 0.16), (0.3, 0.2)], 12, (0, 0, 0), 0.06, 5)
+        for v in sleeve.verts:
+            v.co.x += 0.2 * smooth(0.05, 0.3, v.co.z) * (1 if v.co.x > 0 else 0)
+        add(move(sleeve, turn("Y", math.pi / 2), turn("Z", 0 if s > 0 else math.pi), at(s * 0.56, 0, ARM)), plum, bone)
+    # A skull on each shoulder.
+    for s, bone in both("upperarm"):
+        add(move(ball(0.125, 12, 8), grow(0.95, 1.1, 0.95), at(s * 0.33, -0.01, ARM + 0.09)), BONE, bone)
+        add(box((0.13, 0.08, 0.08), (s * 0.33, -0.09, ARM + 0.01), 0.02), BONE, bone)
+        for e in (-1, 1):
+            add(move(ball(0.034, 7, 5), at(s * 0.33 + e * 0.048, -0.115, ARM + 0.095)), VOID, bone)
+    belt(HIDE, BONE)
+    add(move(ball(0.06, 9, 6), at(-0.18, -0.2, 0.84)), BONE, "hips")
+    lamp = lathe([(0.0, 0.03), (0.02, 0.055), (0.12, 0.055), (0.16, 0.015)], 7, (0.2, -0.2, 0.74))
+    add(lamp, glow, "hips", True)
+    cape(dark, 0.36, 1.0, 13)
+    hood(plum, 0.02, 0.0)
+    skull(VOID, 1.82, 0.95)
+    # The skull of a stag.
+    face = lathe([(0.0, 0.055), (0.05, 0.062), (0.17, 0.075), (0.26, 0.125), (0.34, 0.12), (0.4, 0.05)], 10, (0, 0, 0), flat=0.75)
+    add(move(face, turn("X", -0.34), at(0, -0.235, 1.56)), BONE, "head")
+    for s in (-1, 1):
+        add(move(ball(0.042, 8, 6), at(s * 0.078, -0.19, 1.845)), VOID, "head")
+        add(move(ball(0.02, 7, 5), at(s * 0.082, -0.225, 1.845)), glow, "head", True)
+        add(move(ball(0.016, 6, 4), at(s * 0.025, -0.285, 1.6)), VOID, "head")
+    horn([(0.07, -0.1, 1.95, 0.034), (0.17, -0.02, 2.1, 0.031), (0.3, 0.03, 2.24, 0.026), (0.33, 0.0, 2.4, 0.019), (0.27, -0.05, 2.54, 0.004)], BONE, "head", 6)
+    horn([(0.2, -0.01, 2.13, 0.024), (0.21, -0.1, 2.24, 0.017), (0.18, -0.16, 2.33, 0.003)], BONE, "head", 5)
+    horn([(0.31, 0.03, 2.27, 0.021), (0.42, 0.02, 2.33, 0.015), (0.48, -0.02, 2.43, 0.003)], BONE, "head", 5)
+
+
+# Enemies. Simpler, because up to 220 of them walk at once.
+
+
+def penitent():
+    rust = (0.5, 0.39, 0.35)
+    body(IRON, IRON, HIDE, IRON, HIDE, IRON, 1.0)
+    add(lathe([(1.12, 0.23), (1.28, 0.31), (1.44, 0.33), (1.55, 0.19)], 12, (0, 0, 0), flat=0.74), rust, "chest")
+    pauldrons(rust, 1.0, 2)
+    tabard((0.4, 0.33, 0.33), 0.32, 0.38, 3)
+    helm = lathe([(1.58, 0.18), (1.7, 0.2), (1.95, 0.19), (2.1, 0.05)], 10, (0, 0, 0))
+    add(cut(helm, box((0.27, 0.2, 0.04), (0, -0.2, 1.84), 0.0)), rust, "head")
+    add(box((0.28, 0.06, 0.07), (0, -0.1, 1.84), 0.0), VOID, "head")
+    eyes((1.0, 0.45, 0.15), 1.84, 0.065, -0.145, 1.1)
+    # A tower shield with a cross.
+    shield = slab([(-0.26, -0.3), (0, -0.5), (0.26, -0.3), (0.28, 0.42), (-0.28, 0.42)], 0.06, (0, 0, 0), 0.02)
+    sign = slab(cross_outline(0.3, 0.62, 0.07, 0.42), 0.06, (0, -0.04, -0.3), 0.01)
+    # In the T-pose the back of the hand looks up.
+    for bm, c in ((shield, IRON), (sign, BRASS)):
+        add(move(bm, turn("X", -math.pi / 2), turn("Z", math.pi / 2), at(0.92, 0, ARM + 0.14)), c, "lowerarm.l")
+
+
+def cantor():
+    grey = (0.44, 0.4, 0.44)
+    body(grey, grey, grey, grey, grey, HIDE, 0.9, FLESH)
+    robe(grey, 0.14, 0.42, 21)
+    cloth((0.5, 0.42, 0.3), 1.5, 0.5, 0.2, lambda k: -0.27 - 0.05 * k, lambda p: [("chest", 1.0)] if p.z > 0.95 else skirt(p), 0.02, 0.1, 5, 1.0)
+    hood(grey, 0.16, 0.03)
+    skull(VOID, 1.82, 0.95)
+    eyes((1.0, 0.5, 0.2), 1.84, 0.055, -0.17, 1.1)
+
+
+def flagellant():
+    sack = (0.62, 0.53, 0.42)
+    body(FLESH, FLESH, FLESH, sack, HIDE, HIDE, 0.95)
+    robe((0.44, 0.34, 0.3), 0.28, 0.36, 4)
+    belt(HIDE, IRON)
+    beads(IRON, 0.29, 1.5, "chest", 12, 0.045, 0.25)
+    # A sack over the head, tied at the neck.
+    bag = lathe([(1.56, 0.17), (1.62, 0.13), (1.72, 0.19), (1.88, 0.2), (2.02, 0.15), (2.1, 0.05)], 12, (0, 0, 0), 0.05, 5)
+    add(bag, sack, "head")
+    for s in (-1, 1):
+        add(move(ball(0.045, 8, 5), grow(1, 0.5, 1), at(s * 0.07, -0.185, 1.86)), VOID, "head")
+    eyes((1.0, 0.4, 0.15), 1.86, 0.07, -0.215, 0.7)
+
+
+def brute():
+    body(FLESH, FLESH, FLESH, HIDE, (0.3, 0.26, 0.27), HIDE, 1.25)
+    for s in (-1, 1):
+        add(move(ball(0.14, 10, 7), grow(1.05, 0.55, 0.75), at(s * 0.125, -0.2, 1.42)), FLESH, "chest")
+    apron = lambda p: [("chest", 1.0)] if p.z > 1.0 else skirt(p)
+    cloth((0.45, 0.24, 0.21), 1.42, 0.36, 0.44, lambda k: -0.29 - 0.06 * math.sin(k * 3), apron, 0.1, 0.1, 4, 0.8)
+    pauldrons(IRON, 1.2, 2, 2, None, 1)
+    belt(HIDE, IRON)
+    # The hood of an executioner.
+    add(lathe([(1.4, 0.34), (1.52, 0.27), (1.62, 0.19), (1.8, 0.205), (1.96, 0.17), (2.2, 0.03)], 14, (0, 0, 0), 0.03, 5, 0.9), (0.27, 0.22, 0.24), "head")
+    eyes((1.0, 0.35, 0.12), 1.83, 0.075, -0.18, 1.2)
+
+
+def plague():
+    coat = (0.4, 0.4, 0.36)
+    body(coat, coat, coat, HIDE, coat, HIDE, 1.0)
+    robe(coat, 0.16, 0.42, 6)
+    belt(HIDE, BRASS)
+    for x in (-0.19, -0.07, 0.19):
+        add(lathe([(0.0, 0.035), (0.09, 0.04), (0.11, 0.018), (0.15, 0.02)], 8, (x, -0.22, 0.78)), (0.5, 1.0, 0.3), "hips", True)
+    fur((0.25, 0.25, 0.27), 0.34, 1.5, 17, 9, 0.24)
+    cape((0.3, 0.3, 0.3), 0.3, 1.0, 4)
+    skull(HIDE, 1.82, 1.02)
+    # A long beak, round glasses and a wide hat.
+    add(path([((0, -0.12, 1.79), 0.1), ((0, -0.27, 1.78), 0.075), ((0, -0.42, 1.72), 0.045), ((0, -0.54, 1.63), 0.006)], 8), BONE, "head")
+    for s in (-1, 1):
+        add(move(lathe([(0, 0.052), (0.05, 0.05)], 10, (0, 0, 0)), turn("X", math.pi / 2), turn("Z", s * 0.4), at(s * 0.085, -0.125, 1.87)), BRASS, "head")
+        add(move(ball(0.036, 8, 5), at(s * 0.105, -0.175, 1.87)), (0.6, 1.0, 0.3), "head", True)
+    hat = lathe([(1.93, 0.42), (1.95, 0.43), (1.97, 0.2), (2.18, 0.165), (2.21, 0.1)], 16, (0, 0, 0))
+    for v in hat.verts:
+        v.co.z += 0.12 * v.co.x * v.co.x - 0.1 * v.co.y * v.co.y
+    add(hat, (0.24, 0.23, 0.24), "head")
+
+
+# --- weapons -------------------------------------------------------------------
+# The grip is at the origin and the blade points up.
+
+
+def blade(rings, x=0.0, z=0.0, flat=0.22):
+    return move(lathe(rings, 4, (0, 0, 0), flat=flat), at(x, 0, z))
+
+
+def sword():
+    add(path([((0, 0, -0.26), 0.03), ((0, 0, 0.14), 0.032)], 7), HIDE, "hand")
+    add(move(ball(0.055, 8, 6), at(0, 0, -0.3)), BRASS, "hand")
+    add(slab([(-0.25, 0.19), (-0.23, 0.12), (0, 0.15), (0.23, 0.12), (0.25, 0.19), (0.08, 0.21), (-0.08, 0.21)], 0.075, (0, 0, 0), 0.015), IRON, "hand")
+    add(blade([(0.18, 0.09), (0.3, 0.075), (1.15, 0.062), (1.45, 0.003)]), STEEL, "hand")
+    add(blade([(0.2, 0.03), (0.95, 0.018), (1.0, 0.002)], flat=0.95), IRON, "hand")
+
+
+def crescent(s, big=1.0, holes=True):
+    out = [(0.03, 0.62), (0.16, 0.66), (0.33, 0.5), (0.42, 0.56), (0.5, 0.78), (0.5, 0.98), (0.42, 1.2), (0.3, 1.32), (0.17, 1.02), (0.03, 1.02)]
+    mid = 0.85
+    pts = [(s * x * big, mid + (z - mid) * big) for x, z in out]
+    return slab(pts if s > 0 else pts[::-1], 0.06, (0, 0, 0), 0.026)
+
+
+def axe():
+    add(path([((0, 0, -0.45), 0.034), ((0, 0, 0.4), 0.032), ((0, 0, 1.16), 0.034)], 7), HIDE, "hand")
+    add(move(spike(0.045, 0.16), turn("X", math.pi), at(0, 0, -0.44)), IRON, "hand")
+    for s in (-1, 1):
+        add(crescent(s), STEEL, "hand")
+        add(slab([(s * 0.02, 0.68), (s * 0.24, 0.74), (s * 0.24, 0.94), (s * 0.02, 0.98)][:: s], 0.1, (0, 0, 0), 0.02), IRON, "hand")
+    add(blade([(1.12, 0.05), (1.2, 0.06), (1.44, 0.003)]), IRON, "hand")
+
+
+def hatchet():
+    add(path([((0, 0, -0.3), 0.03), ((0, 0, 0.86), 0.03)], 7), HIDE, "hand")
+    add(move(crescent(1, 0.85), at(0, 0, -0.18)), IRON, "hand")
+    add(move(spike(0.05, 0.22, 4), turn("Y", -math.pi / 2), at(-0.02, 0, 0.67)), IRON, "hand")
+
+
+def knife():
+    add(path([((0, 0, -0.2), 0.028), ((0, 0, 0.1), 0.03)], 6), HIDE, "hand")
+    add(box((0.2, 0.06, 0.05), (0, 0, 0.13), 0.012), IRON, "hand")
+    add(slab([(-0.05, 0.14), (0.05, 0.14), (0.07, 0.4), (0.03, 0.44), (0.07, 0.6), (0.02, 0.92), (-0.05, 0.6)], 0.035, (0, 0, 0), 0.014), STEEL, "hand")
+
+
+def staff():
+    glow = (1.0, 0.5, 0.15)
+    add(path([((0, 0, -0.9), 0.02), ((0.015, 0, -0.4), 0.034), ((-0.015, 0, 0.3), 0.036), ((0, 0, 0.78), 0.044)], 7), HIDE, "hand")
+    add(lathe([(0.72, 0.05), (0.78, 0.085), (0.84, 0.06)], 9, (0, 0, 0)), IRON, "hand")
+    # Iron claws around a coal.
+    for i in range(5):
+        a = math.tau * i / 5
+        c, s = math.cos(a), math.sin(a)
+        add(path([((c * 0.05, s * 0.05, 0.8), 0.026), ((c * 0.17, s * 0.17, 0.92), 0.026), ((c * 0.19, s * 0.19, 1.07), 0.021), ((c * 0.1, s * 0.1, 1.25), 0.004)], 5), IRON, "hand")
+    coal = ball(0.115, 8, 6)
+    dice = random.Random(2)
+    for v in coal.verts:
+        v.co *= dice.uniform(0.86, 1.12)
+    add(move(coal, at(0, 0, 1.0)), glow, "hand", True)
+
+
+def crossbow():
+    # Laid along the arm: forward is -Y, as the model it replaces.
+    add(slab([(-0.28, -0.1), (-0.1, -0.13), (0.1, -0.05), (0.9, -0.03), (0.92, 0.05), (-0.05, 0.06), (-0.28, 0.02)], 0.085, (0, 0, 0), 0.02), HIDE, "hand")
+    move(parts[-1][0], turn("Z", -math.pi / 2))
+    add(box((0.035, 0.86, 0.03), (0, -0.45, 0.065), 0.0), STEEL, "hand")
+    for s in (-1, 1):
+        add(path([((s * 0.02, -0.86, 0.03), 0.045), ((s * 0.25, -0.88, 0.03), 0.04), ((s * 0.45, -0.78, 0.03), 0.032), ((s * 0.6, -0.6, 0.03), 0.02), ((s * 0.64, -0.62, 0.03), 0.006)], 6), IRON, "hand")
+        add(path([((s * 0.6, -0.61, 0.045), 0.009), ((0, -0.2, 0.06), 0.009)], 4), BONE, "hand")
+        add(move(spike(0.035, 0.16, 4), turn("X", math.pi / 2), at(s * 0.07, -0.92, 0.03)), IRON, "hand")
+    add(path([((0, -0.18, 0.095), 0.016), ((0, -0.96, 0.095), 0.016), ((0, -0.98, 0.095), 0.035), ((0, -1.12, 0.095), 0.003)], 5), BONE, "hand")
+
+
+# --- writing -------------------------------------------------------------------
+
+
+def finish(name, fine=0.15, most=700):
+    corners, normals, colours, bones, weights, index = [], [], [], [], [], []
+    names = []
+    for bm, *_ in parts:
+        bmesh.ops.triangulate(bm, faces=bm.faces)
+        for _ in range(2):
+            long = [e for e in bm.edges if e.calc_length() > fine]
+            if not long or len(bm.faces) > most:
+                break
+            bmesh.ops.subdivide_edges(bm, edges=long, cuts=1)
+            bmesh.ops.triangulate(bm, faces=bm.faces)
+    whole = bmesh.new()
+    for bm, *_ in parts:
+        mesh = bpy.data.meshes.new("tmp")
+        bm.to_mesh(mesh)
+        whole.from_mesh(mesh)
+        bpy.data.meshes.remove(mesh)
+    shape = BVHTree.FromBMesh(whole)
+    dice = random.Random(name)
+    ways = []
+    for _ in range(24):
+        z = dice.uniform(0.08, 1.0)
+        a = dice.uniform(0, math.tau)
+        ways.append(Vector((math.cos(a) * math.sqrt(1 - z * z), math.sin(a) * math.sqrt(1 - z * z), z)))
+    for bm, colour, bone, glow in parts:
+        bm.normal_update()
+        bm.verts.index_update()
+        edge = {}
+        for v in bm.verts:
+            # Worn edges are lighter, creases darker.
+            near = [(e.other_vert(v).co - v.co).normalized().dot(v.normal) for e in v.link_edges if e.calc_length() > 1e-6]
+            edge[v.index] = -sum(near) / max(1, len(near))
+        mesh = bpy.data.meshes.new("part")
+        bm.to_mesh(mesh)
+        mesh.set_sharp_from_angle(angle=math.radians(42))
+        known = {}
+        for tri in mesh.polygons:
+            for l in tri.loop_indices:
+                v = mesh.loops[l].vertex_index
+                n = mesh.corner_normals[l].vector
+                key = (v, round(n.x, 2), round(n.y, 2), round(n.z, 2))
+                if key not in known:
+                    p = mesh.vertices[v].co
+                    known[key] = len(corners) // 3
+                    if glow:
+                        c = list(colour) + [0.0]
+                    else:
+                        side = Vector((0, 0, 1)).rotation_difference(n)
+                        free = sum(shape.ray_cast(p + n * 0.012, side @ w, 0.45)[0] is None for w in ways) / len(ways)
+                        light = 0.42 + 0.68 * free
+                        light *= 1.0 + max(-0.2, min(0.42, (edge[v] - 0.22) * 1.1))
+                        light *= 1.0 + 0.13 * noise.noise(p * 5.0) + 0.09 * noise.noise(p * 17.0)
+                        c = [max(0.0, min(1.0, a * light)) for a in colour] + [1.0]
+                    pull = [(bone, 1.0)] if isinstance(bone, str) else [w for w in bone(p) if w[1] > 0.01]
+                    total = sum(w for _, w in pull)
+                    for i in range(4):
+                        b, w = pull[i] if i < len(pull) else (pull[0][0], 0.0)
+                        if b not in names:
+                            names.append(b)
+                        bones.append(names.index(b))
+                        weights.append(round(w / total, 3))
+                    corners.extend((round(p.x, 4), round(p.z, 4), round(-p.y, 4)))
+                    normals.extend((round(n.x, 3), round(n.z, 3), round(-n.y, 3)))
+                    colours.extend(round(x, 3) for x in c)
+                index.append(known[key])
+            index[-1], index[-2] = index[-2], index[-1]
+        bpy.data.meshes.remove(mesh)
+        bm.free()
+    whole.free()
+    count = len(index) // 3
+    print("FIGURE %-16s %5d triangles, %5d corners, %d parts" % (name, count, len(corners) // 3, len(parts)))
+    if count < 40 or count > 22000:
+        raise SystemExit("FIGURE FAILED: %s has %d triangles" % (name, count))
+    with open(os.path.join(OUT, name + ".json"), "w") as f:
+        json.dump({"v": corners, "n": normals, "c": colours, "b": bones, "w": weights, "names": names, "i": index}, f, separators=(",", ":"))
+    parts.clear()
+
+
+if __name__ == "__main__":
+    os.makedirs(OUT, exist_ok=True)
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    for make in (reaver, dancer, monk, sniper, sage, oath, binder, plague):
+        make()
+        finish("figure_" + make.__name__)
+    for make in (penitent, cantor, flagellant, brute):
+        make()
+        finish("figure_" + make.__name__, 0.3)
+    for make in (sword, axe, hatchet, knife, staff, crossbow):
+        make()
+        finish("weapon_" + make.__name__, 0.2)
+    print("FIGURES DONE")

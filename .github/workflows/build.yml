@@ -70,7 +70,7 @@ jobs:
           path: |
             assets/models
             assets/sprites
-          key: models-${{ hashFiles('tools/bake_models.gd', 'tools/make_props.py', 'tools/get_assets.sh', 'scripts/models.gd') }}
+          key: models-${{ hashFiles('tools/bake_models.gd', 'tools/make_props.py', 'tools/make_figures.py', 'scripts/figure.gd', 'tools/get_assets.sh', 'scripts/models.gd') }}
 
       - uses: actions/setup-python@v5
         if: steps.models.outputs.cache-hit != 'true'
@@ -78,13 +78,15 @@ jobs:
           python-version: "3.11"
 
       # Blender runs here as a Python module, so nobody needs it on their own computer.
-      - name: Build the gothic props
+      - name: Build the gothic props and figures
         if: steps.models.outputs.cache-hit != 'true'
         run: |
           sudo apt-get install -y -qq libxi6 libxkbcommon0 libsm6 libxfixes3 libxrender1 libgl1 libegl1 >/dev/null
           pip install -q "bpy==4.5.*" --extra-index-url https://download.blender.org/pypi/
           mkdir -p /tmp/gothic
-          python tools/make_props.py /tmp/gothic
+          python tools/make_props.py /tmp/gothic & a=$!
+          python tools/make_figures.py /tmp/gothic & b=$!
+          wait $a; wait $b
 
       - name: Prepare models
         if: steps.models.outputs.cache-hit != 'true'
@@ -104,7 +106,7 @@ jobs:
           path: |
             assets/models
             assets/sprites
-          key: models-${{ hashFiles('tools/bake_models.gd', 'tools/make_props.py', 'tools/get_assets.sh', 'scripts/models.gd') }}
+          key: models-${{ hashFiles('tools/bake_models.gd', 'tools/make_props.py', 'tools/make_figures.py', 'scripts/figure.gd', 'tools/get_assets.sh', 'scripts/models.gd') }}
 
       - name: Import project
         run: godot --headless --path . --import 2>&1 | tee import.log
@@ -123,8 +125,11 @@ jobs:
           code=0
           show() { timeout 700 xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-driver opengl3 --audio-driver Dummy --resolution 1280x720 -s "$@"; }
           show tests/looks.gd > looks.log 2>&1 & d=$!
+          show tests/figures.gd > figures.log 2>&1 & e=$!
           if [ "$ONLY" = looks ]; then
             wait $d || code=$?
+            wait $e || code=$?
+            cat figures.log >> looks.log
             cat looks.log
             if grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error" looks.log; then exit 1; fi
             exit $code
@@ -132,8 +137,8 @@ jobs:
           show tests/shots.gd > shots.log 2>&1 & a=$!
           show tests/maps.gd -- graveyard village abbey crypt gaol wood > maps1.log 2>&1 & b=$!
           show tests/maps.gd -- causeway ossuary forge observatory orchard night > maps2.log 2>&1 & c=$!
-          for p in $a $b $c $d; do wait $p || code=$?; done
-          cat maps1.log maps2.log looks.log >> shots.log
+          for p in $a $b $c $d $e; do wait $p || code=$?; done
+          cat maps1.log maps2.log looks.log figures.log >> shots.log
           cat shots.log
           if grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error|CLICK FAIL" import.log shots.log; then exit 1; fi
           test $code = 0

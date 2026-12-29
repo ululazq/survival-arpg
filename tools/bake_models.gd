@@ -4,6 +4,7 @@ extends SceneTree
 ## Heroes and the boss keep their skeletons. Props and weapons become single meshes coloured per corner.
 
 const Models = preload("res://scripts/models.gd")
+const Figure = preload("res://scripts/figure.gd")
 const FACES := ["sword", "axe", "fists", "bow", "fire"]
 
 var dir := ""
@@ -20,12 +21,15 @@ func _initialize() -> void:
 
 func _run() -> void:
 	await process_frame
-	for id in Models.HERO_FILES:
+	for id in Models.RIGS:
 		if DirAccess.copy_absolute(dir.path_join(id + ".glb"), ProjectSettings.globalize_path(Models.DIR + id + ".glb")) != OK:
 			_fail("cannot copy " + id)
-		_skin(id)
+		if id != Models.RIG:
+			_skin(id)
+	for id in Models.FIGURES:
+		_store(_built("figure_" + id), "figure_" + id)
 	for w in Models.WEAPONS:
-		if Models.WEAPONS[w][0] != "":
+		if Models.WEAPONS[w] != "":
 			_store(_weapon(w), "weapon_" + w)
 	for i in Models.MONSTERS.size():
 		_monster(i)
@@ -142,32 +146,63 @@ func _flatten(node: Node3D) -> ArrayMesh:
 			_append(all, a, _colors(a, part.mesh.surface_get_material(s)), _to_root(part, node))
 	return _mesh(all)
 
-## A prop written by tools/make_props.py.
+## A prop or a figure written by the Blender scripts. Figures have a fourth colour value and name their bones.
 func _built(id: String) -> ArrayMesh:
 	var d = JSON.parse_string(FileAccess.get_file_as_string(dir.path_join("gothic/%s.json" % id)))
 	if not d is Dictionary:
 		_fail("cannot read " + id)
 		return ArrayMesh.new()
 	var a := _new_arrays()
+	if d.has("names"):
+		var pull := PackedInt32Array()
+		var weights := PackedFloat32Array()
+		for b in d.b:
+			pull.append(int(b))
+		for w in d.w:
+			weights.append(w)
+		a[Mesh.ARRAY_BONES] = pull
+		a[Mesh.ARRAY_WEIGHTS] = weights
+	var n: int = d.c.size() * 3 / d.v.size()
 	for i in range(0, d.v.size(), 3):
 		a[Mesh.ARRAY_VERTEX].append(Vector3(d.v[i], d.v[i + 1], d.v[i + 2]))
 		a[Mesh.ARRAY_NORMAL].append(Vector3(d.n[i], d.n[i + 1], d.n[i + 2]))
-		a[Mesh.ARRAY_COLOR].append(Color(d.c[i], d.c[i + 1], d.c[i + 2]))
+		var c: int = i / 3 * n
+		a[Mesh.ARRAY_COLOR].append(Color(d.c[c], d.c[c + 1], d.c[c + 2], d.c[c + 3] if n == 4 else 1.0))
 	for i in d.i:
 		a[Mesh.ARRAY_INDEX].append(int(i))
-	return _mesh(a)
+	var m := _mesh(a)
+	if d.has("names"):
+		m.set_meta("bones", d.names)
+	return m
+
+## A person on the KayKit skeleton, or one of the dead with grown proportions. Its animations fit the new joints.
+func _body(who: String) -> Node3D:
+	var node := _model((Models.RIG if who in Models.FIGURES else who) + ".glb")
+	stage.add_child(node)
+	var bones := Figure.shape(node)
+	if who in Models.FIGURES:
+		Figure.dress(node, bones, _built("figure_" + who))
+	else:
+		for part in node.find_children("*", "MeshInstance3D", true, false):
+			if String(part.name) in Models.GEAR:
+				part.get_parent().remove_child(part)
+				part.free()
+	var player: AnimationPlayer = node.find_children("*", "AnimationPlayer", true, false)[0]
+	for id in player.get_animation_list():
+		var a := player.get_animation(id)
+		for t in a.get_track_count():
+			if a.track_get_type(t) == Animation.TYPE_POSITION_3D:
+				var reach := Figure.reach(bones, a.track_get_path(t).get_concatenated_subnames())
+				for k in a.track_get_key_count(t):
+					a.track_set_key_value(t, k, a.track_get_key_value(t, k) * reach)
+	return node
 
 func _weapon(w: String) -> ArrayMesh:
-	var node := _model(Models.WEAPONS[w][0] + ".glb")
-	var found := node.find_children(Models.WEAPONS[w][1], "MeshInstance3D", true, false)
-	if found.is_empty():
-		_fail("no weapon " + w)
-		return ArrayMesh.new()
+	var a := _built("weapon_" + Models.WEAPONS[w]).surface_get_arrays(0)
 	var all := _new_arrays()
-	for s in found[0].mesh.get_surface_count():
-		var a: Array = found[0].mesh.surface_get_arrays(s)
-		_append(all, a, _colors(a, found[0].mesh.surface_get_material(s)), found[0].transform)
-	node.free()
+	# The crossbow lies along the arm, the others stand up from the hand.
+	var hold := Transform3D(Basis(Vector3.UP, PI / 2), Vector3(-0.0, -0.01, -0.105)) if w == "bow" else Transform3D.IDENTITY
+	_append(all, a, a[Mesh.ARRAY_COLOR], hold)
 	return _mesh(all)
 
 # --- monsters ----------------------------------------------------------------
@@ -182,8 +217,7 @@ func _hand(bones: Skeleton3D) -> int:
 
 func _monster(kind: int) -> void:
 	var info: Array = Models.MONSTERS[kind]
-	var node := _model(info[0] + ".glb")
-	stage.add_child(node)
+	var node := _body(info[0])
 	var player: AnimationPlayer = node.find_children("*", "AnimationPlayer", true, false)[0]
 	var bones: Skeleton3D = node.find_children("*", "Skeleton3D", true, false)[0]
 	var base := _to_root(bones, node)
@@ -197,10 +231,7 @@ func _monster(kind: int) -> void:
 	var index := PackedInt32Array()
 	var parts := []
 	for p in node.find_children("*", "MeshInstance3D", true, false):
-		var keep: Array = info[4] if info.size() > 4 else []
-		var hide: Array = info[5] if info.size() > 5 else []
-		if (not String(p.name) in Models.GEAR or String(p.name) in keep) and not String(p.name) in hide:
-			parts.append([p.mesh, p])
+		parts.append([p.mesh, p])
 	if info[1] != "":
 		parts.append([_weapon(info[1]), null])
 	for part in parts:
@@ -223,12 +254,13 @@ func _monster(kind: int) -> void:
 			var first := verts.size()
 			verts.append_array(a[Mesh.ARRAY_VERTEX])
 			norms.append_array(a[Mesh.ARRAY_NORMAL])
-			colors.append_array(a[Mesh.ARRAY_COLOR] if mi == null else _colors(a, mat))
+			var paint: PackedColorArray = a[Mesh.ARRAY_COLOR] if mat == null else _colors(a, mat)
+			colors.append_array(paint)
 			var shine := 1.0 if mi and "Eyes" in String(mi.name) else 0.0
 			var n: int = a[Mesh.ARRAY_VERTEX].size()
 			var per: int = a[Mesh.ARRAY_BONES].size() / n if skin and a[Mesh.ARRAY_BONES] else 0
 			for v in n:
-				glow.append(shine)
+				glow.append(maxf(shine, 1.0 - paint[v].a) if mat == null else shine)
 				var pull := []
 				for w in per:
 					var weight: float = a[Mesh.ARRAY_WEIGHTS][v * per + w]
@@ -291,7 +323,7 @@ func _monster(kind: int) -> void:
 		for i in used.size():
 			a[Mesh.ARRAY_VERTEX].append(rest[0][used[i]])
 			a[Mesh.ARRAY_NORMAL].append(rest[1][used[i]])
-			a[Mesh.ARRAY_COLOR].append(colors[used[i]])
+			a[Mesh.ARRAY_COLOR].append(Color(colors[used[i]], 1.0))
 			uv2.append(Vector2(i, glow[used[i]]))
 		a[Mesh.ARRAY_TEX_UV2] = uv2
 		for i in part[0]:
@@ -386,29 +418,29 @@ func _pictures() -> void:
 		_store(ImageTexture.create_from_image(img), tile)
 		view.remove_child(node)
 		node.free()
-	cam.size = 3.0
-	cam.rotation_degrees = Vector3(-24, 0, 0)
-	cam.position = Vector3(0, 1.05, 0) + cam.basis.z * 20.0
+	# Head and shoulders, because the face tells them apart.
+	cam.size = 1.7
+	cam.rotation_degrees = Vector3(-6, 0, 0)
+	cam.position = Vector3(0, 1.72, 0) + cam.basis.z * 20.0
 	view.size = Vector2i(192, 192)
 	var faces := Image.create(FACES.size() * 192, Models.HEROES.size() * 192, false, Image.FORMAT_RGBA8)
 	for y in Models.HEROES.size():
-		var look: Array = Models.HEROES.values()[y]
-		var node := _model(look[0] + ".glb")
-		for part in node.find_children("*", "MeshInstance3D", true, false):
-			part.visible = not (String(part.name) in Models.GEAR or String(part.name) in look[1])
+		var node := _body(Models.HEROES[y])
+		stage.remove_child(node)
 		view.add_child(node)
 		node.rotation.y = 0.35
 		var player: AnimationPlayer = node.find_children("*", "AnimationPlayer", true, false)[0]
 		player.play("Idle")
 		player.seek(0.4, true)
 		var bones: Skeleton3D = node.find_children("*", "Skeleton3D", true, false)[0]
+		var paint := StandardMaterial3D.new()
+		paint.vertex_color_use_as_albedo = true
+		paint.vertex_color_is_srgb = true
+		bones.get_node("Figure").material_override = paint
 		var slot := BoneAttachment3D.new()
 		slot.bone_name = bones.get_bone_name(_hand(bones))
 		bones.add_child(slot)
 		var held := MeshInstance3D.new()
-		var paint := StandardMaterial3D.new()
-		paint.vertex_color_use_as_albedo = true
-		paint.vertex_color_is_srgb = true
 		held.material_override = paint
 		slot.add_child(held)
 		for x in FACES.size():

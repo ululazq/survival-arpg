@@ -2,6 +2,7 @@ extends Node3D
 ## A hero or the boss: a real skeleton with blended animations, an outline and a shadow on the ground.
 
 const Models = preload("res://scripts/models.gd")
+const Figure = preload("res://scripts/figure.gd")
 const HERO := preload("res://shaders/hero.gdshader")
 const OUTLINE := preload("res://shaders/outline.gdshader")
 const SHADOW := preload("res://shaders/hero_shadow.gdshader")
@@ -10,6 +11,7 @@ const LEGS := ["leg", "foot", "toe", "heel", "knee", "root", "hips"]
 var lit: Array = []   # materials that need the lamps
 var faded: Array = [] # materials with a "fade" value
 var player: AnimationPlayer
+var bones: Skeleton3D
 var tree: AnimationTree
 var graph: AnimationNodeBlendTree
 var hand: BoneAttachment3D
@@ -18,14 +20,21 @@ var go := 0.0
 var spin := 0.0
 var down := 0.0
 
-func setup(file: String, hide: Array, weapon: String, outline := 0.022) -> void:
-	var model: Node3D = load(Models.DIR + file + ".glb").instantiate()
+## who: a figure, or one of the skeletons with a body of its own.
+func setup(who: String, weapon: String, outline := 0.02) -> void:
+	var figure := who in Models.FIGURES
+	var model: Node3D = load(Models.DIR + (Models.RIG if figure else who) + ".glb").instantiate()
 	add_child(model)
-	var skin := _material(load(Models.DIR + "skin_" + file + ".res"), outline)
+	bones = Figure.shape(model)
 	var plain := _material(null, outline)
+	var skin := plain
+	if figure:
+		Figure.dress(model, bones, load(Models.DIR + "figure_%s.res" % who))
+	else:
+		skin = _material(load(Models.DIR + "skin_" + who + ".res"), outline)
 	for part in model.find_children("*", "MeshInstance3D", true, false):
 		var n := String(part.name)
-		if n in Models.GEAR or n in hide:
+		if n in Models.GEAR:
 			part.visible = false
 			continue
 		part.material_override = skin
@@ -36,7 +45,6 @@ func setup(file: String, hide: Array, weapon: String, outline := 0.022) -> void:
 			eyes.albedo_color = Color(1.0, 0.45, 0.15)
 			part.material_override = eyes
 	player = model.find_children("*", "AnimationPlayer", true, false)[0]
-	var bones: Skeleton3D = model.find_children("*", "Skeleton3D", true, false)[0]
 	for b in bones.get_bone_count():
 		var n := bones.get_bone_name(b).to_lower()
 		if n.begins_with("handslot") and n.ends_with("r"):
@@ -96,11 +104,12 @@ func clip(id: String, from := 0.0, to := 1.0, loop := false) -> String:
 			continue
 		var n := out.add_track(kind)
 		out.track_set_path(n, a.track_get_path(t))
+		var reach := Figure.reach(bones, a.track_get_path(t).get_concatenated_subnames())
 		for i in steps:
 			var at := length * i / (steps - 1)
 			var src := a.length * from + at
 			match kind:
-				Animation.TYPE_POSITION_3D: out.position_track_insert_key(n, at, a.position_track_interpolate(t, src))
+				Animation.TYPE_POSITION_3D: out.position_track_insert_key(n, at, a.position_track_interpolate(t, src) * reach)
 				Animation.TYPE_ROTATION_3D: out.rotation_track_insert_key(n, at, a.rotation_track_interpolate(t, src))
 				Animation.TYPE_SCALE_3D: out.scale_track_insert_key(n, at, a.scale_track_interpolate(t, src))
 	lib.add_animation(key, out)

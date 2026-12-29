@@ -39,15 +39,15 @@ const KIND_TINT := {9: Color(0.42, 0.9, 1.0), 10: Color(0.4, 0.75, 1.25), 11: Co
 const BOSS_LOOK := {
 	"keeper": ["Skeleton_Warrior", "axe", 2.1, Color(1.0, 0.92, 1.12), Color(1.5, 0.7, 0.6)],
 	"abbot": ["Skeleton_Mage", "fire", 1.9, Color(1.1, 0.82, 0.62), Color(1.5, 0.7, 0.6)],
-	"ringer": ["Knight", "axe", 2.0, Color(0.42, 0.78, 0.95), Color(0.6, 0.75, 1.5)],
-	"huntress": ["Rogue_Hooded", "bow", 1.8, Color(1.2, 1.2, 1.35), Color(1.6, 0.85, 0.85)],
-	"plaguer": ["Mage", "fire", 1.9, Color(0.62, 0.95, 0.4), Color(1.1, 1.2, 0.3)],
-	"gaoler": ["Knight", "sword", 2.2, Color(0.62, 0.6, 0.66), Color(1.4, 0.6, 0.5)],
+	"ringer": ["brute", "axe", 2.0, Color(0.42, 0.78, 0.95), Color(0.6, 0.75, 1.5)],
+	"huntress": ["sniper", "bow", 1.8, Color(1.2, 1.2, 1.35), Color(1.6, 0.85, 0.85)],
+	"plaguer": ["plague", "fire", 1.9, Color(0.62, 0.95, 0.4), Color(1.1, 1.2, 0.3)],
+	"gaoler": ["penitent", "sword", 2.2, Color(0.62, 0.6, 0.66), Color(1.4, 0.6, 0.5)],
 	"matron": ["Skeleton_Mage", "fire", 1.9, Color(1.2, 0.75, 1.0), Color(1.6, 0.6, 0.8)],
-	"duelist": ["Rogue", "sword", 1.8, Color(1.4, 0.42, 0.42), Color(1.9, 0.5, 0.3)],
+	"duelist": ["dancer", "sword", 1.8, Color(1.4, 0.42, 0.42), Color(1.9, 0.5, 0.3)],
 	"colossus": ["Skeleton_Warrior", "axe", 3.0, Color(1.15, 1.1, 0.95), Color(1.6, 0.8, 0.5)],
-	"smith": ["Barbarian", "axe", 2.3, Color(1.1, 0.6, 0.4), Color(1.9, 0.7, 0.25)],
-	"seer": ["Mage", "fire", 1.9, Color(0.6, 0.7, 1.5), Color(1.1, 0.7, 1.8)],
+	"smith": ["reaver", "axe", 2.3, Color(1.1, 0.6, 0.4), Color(1.9, 0.7, 0.25)],
+	"seer": ["sage", "fire", 1.9, Color(0.6, 0.7, 1.5), Color(1.1, 0.7, 1.8)],
 	"king": ["Skeleton_Warrior", "sword", 2.7, Color(1.35, 1.0, 0.5), Color(1.7, 0.6, 0.3)],
 }
 ## Look of each map. "edge" stands on the border of the floor, "low" on the side of the camera, "" leaves a gap. "beyond" grows
@@ -465,7 +465,7 @@ func _hero(id: String, weapon: String) -> void:
 			hero_node.free()
 		hero_node = Actor.new()
 		add_child(hero_node)
-		hero_node.setup(Models.HEROES[id][0], Models.HEROES[id][1], weapon)
+		hero_node.setup(id, weapon)
 		hero_key = key
 	hero_node.visible = true
 	hero_node.scale = Vector3.ONE
@@ -502,7 +502,7 @@ func show_sim(new_sim) -> void:
 		if not boss_nodes.has(id):
 			var a := Actor.new()
 			add_child(a)
-			a.setup(BOSS_LOOK[id][0], [], BOSS_LOOK[id][1], 0.018)
+			a.setup(BOSS_LOOK[id][0], BOSS_LOOK[id][1], 0.016)
 			a.scale = Vector3.ONE * BOSS_LOOK[id][2]
 			boss_nodes[id] = a
 		boss_nodes[id].visible = false

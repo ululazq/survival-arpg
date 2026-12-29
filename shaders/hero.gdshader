@@ -24,6 +24,7 @@ void fragment() {
 	}
 	vec3 base = mix(paint(COLOR.rgb), texture(skin, UV).rgb, use_skin) * tint.rgb;
 	vec3 c = toon(base, normalize(way), normalize(CAMERA_POSITION_WORLD - spot), lamp);
-	c = mix(c, base * 2.0, shine);
+	// The bodies of tools/make_figures.py glow where their colour has no alpha: eyes, embers.
+	c = mix(c, base * 2.0, max(shine, (1.0 - COLOR.a) * (1.0 - use_skin)));
 	ALBEDO = mix(c, vec3(1.0, 0.95, 0.85), flash);
 }

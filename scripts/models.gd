@@ -2,40 +2,27 @@ extends RefCounted
 ## Which 3D models and animations the game uses. Read by tools/bake_models.gd and by view.gd.
 
 const DIR := "res://assets/models/"
-const HERO_FILES := ["Barbarian", "Rogue", "Rogue_Hooded", "Mage", "Knight", "Skeleton_Warrior", "Skeleton_Mage"]
-## hero: [model, parts to hide]. Any hero can hold any weapon, since builds are free.
-const HEROES := {
-	"reaver": ["Barbarian", []],
-	"dancer": ["Rogue", ["Rogue_Cape"]],
-	"monk": ["Barbarian", ["Barbarian_Hat", "Barbarian_Cape"]],
-	"sniper": ["Rogue_Hooded", []],
-	"sage": ["Mage", []],
-	"oath": ["Knight", []],
-	"binder": ["Mage", ["Mage_Hat"]],
-}
-## weapon: [model that holds it, mesh name]
-const WEAPONS := {
-	"sword": ["Knight", "1H_Sword"],
-	"axe": ["Barbarian", "2H_Axe"],
-	"fists": ["", ""],
-	"bow": ["Rogue_Hooded", "2H_Crossbow"],
-	"fire": ["Mage", "2H_Staff"],
-	"knife": ["Rogue_Hooded", "Knife"],
-	"hatchet": ["Barbarian", "1H_Axe"],
-}
+## Skeletons with their animations. People wear a figure on the bones of RIG, the dead keep their own model.
+const RIG := "Knight"
+const RIGS := [RIG, "Skeleton_Warrior", "Skeleton_Mage"]
+## Built by tools/make_figures.py. Every hero has one of the same name, and any hero can hold any weapon, since builds are free.
+const HEROES := ["reaver", "dancer", "monk", "sniper", "sage", "oath", "binder"]
+const FIGURES := HEROES + ["plague", "penitent", "cantor", "flagellant", "brute"]
+## weapon: its shape in tools/make_figures.py
+const WEAPONS := {"sword": "sword", "axe": "axe", "fists": "", "bow": "crossbow", "fire": "staff", "knife": "knife", "hatchet": "hatchet"}
 const GEAR := ["1H_Axe", "2H_Axe", "1H_Axe_Offhand", "Barbarian_Round_Shield", "Mug", "1H_Sword", "2H_Sword",
 	"1H_Sword_Offhand", "Badge_Shield", "Rectangle_Shield", "Round_Shield", "Spike_Shield", "Spellbook",
 	"Spellbook_open", "1H_Wand", "2H_Staff", "Knife", "Knife_Offhand", "1H_Crossbow", "2H_Crossbow", "Throwable"]
-## Horde monsters: model, weapon, walk, attack, gear to keep, parts to hide.
+## Horde monsters: model or figure, weapon, walk, attack.
 const MONSTERS := [
 	["Skeleton_Minion", "", "Walking_D_Skeletons", "Unarmed_Melee_Attack_Punch_A"],
 	["Skeleton_Rogue", "knife", "Running_C", "1H_Melee_Attack_Stab"],
 	["Skeleton_Mage", "fire", "Walking_A", "Spellcast_Shoot"],
 	["Skeleton_Warrior", "hatchet", "Walking_A", "1H_Melee_Attack_Chop"],
-	["Knight", "sword", "Walking_A", "1H_Melee_Attack_Chop", ["Rectangle_Shield"], ["Knight_Cape"]],
-	["Rogue_Hooded", "", "Walking_A", "Spellcast_Raise"],
-	["Mage", "fire", "Walking_C", "Spellcast_Raise", [], ["Mage_Hat"]],
-	["Barbarian", "hatchet", "Running_A", "1H_Melee_Attack_Chop", [], ["Barbarian_Cape"]],
+	["penitent", "sword", "Walking_A", "1H_Melee_Attack_Chop"],
+	["cantor", "", "Walking_A", "Spellcast_Raise"],
+	["flagellant", "fire", "Walking_C", "Spellcast_Raise"],
+	["brute", "hatchet", "Running_A", "1H_Melee_Attack_Chop"],
 ]
 ## Model of each kind in sim.gd. Bombers share the husk's.
 const SHEET := [0, 1, 2, 3, 0, 4, 5, 6, 7]
@@ -50,7 +37,7 @@ const FRAMES := 94
 const MONSTER_TRIS := 1900
 const SHADOW_TRIS := 500
 
-## Built by tools/make_props.py for the graveyard. The others above are the KayKit models.
+## Built by tools/make_props.py for the graveyard. The others below are KayKit models.
 const GOTHIC := ["goth_stone_a", "goth_stone_b", "goth_cross", "goth_mourner", "goth_obelisk", "goth_tomb", "goth_fence", "goth_fence_plain", "goth_fence_broken", "goth_ruin", "goth_chapel", "goth_tree_a", "goth_tree_b"]
 const PROPS := ["gravestone", "gravemarker_A", "gravemarker_B", "grave_A", "grave_A_destroyed", "grave_B", "post_skull", "coffin", "bone_A", "skull",
 	"ribcage", "shrine_candles", "post_lantern", "lantern_standing", "candle_triple", "fence", "fence_broken", "fence_pillar",

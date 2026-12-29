@@ -420,14 +420,7 @@ func show_title() -> void:
 	gap.size_flags_vertical = SIZE_EXPAND_FILL
 	gap.mouse_filter = MOUSE_FILTER_IGNORE
 	left.add_child(gap)
-	var strip := _row(left, 8)
-	for id in Data.HEROES:
-		var b := _button(strip, "", func():
-			main.hero = id
-			show_title(), Vector2(84, 92), false, id == main.hero, "equip")
-		b.tooltip_text = Data.HEROES[id].name
-		var p := _picture(b, _portrait(id), Vector2.ZERO)
-		p.set_anchors_and_offsets_preset(PRESET_FULL_RECT, PRESET_MODE_MINSIZE, 4)
+	_button(left, "Change hero", show_heroes, Vector2(250, 88), false, false, "open").size_flags_horizontal = SIZE_SHRINK_BEGIN
 
 	var right := _col(sides, 9)
 	right.custom_minimum_size.x = 476
@@ -448,6 +441,54 @@ func show_title() -> void:
 	var place: Dictionary = Data.MAPS[main.map_id]
 	_button(right, "%s, level %d. Change map" % [place.name, map_level], show_maps, Vector2(0, 88), false, false, "open")
 	_button(right, place.enter, func(): main.start(map_level), Vector2(0, 88), true, false, "bell").grab_focus()
+
+## Every hero as a card. The one looked at stands on the left like on the title, and is only taken with the button below.
+func show_heroes(id: String = main.hero) -> void:
+	main.view.show_title(id, _held(id))
+	var h: Dictionary = Data.HEROES[id]
+	var sides := _row(_open(show_title), 36)
+
+	var left := _col(sides, 0)
+	left.size_flags_horizontal = SIZE_EXPAND_FILL
+	_label(left, h.name, 68, Look.BONE, Look.title)
+	_wrap(_label(left, h.text, 24, Look.ASH), 520).size_flags_horizontal = SIZE_SHRINK_BEGIN
+	var gap := Control.new()
+	gap.size_flags_vertical = SIZE_EXPAND_FILL
+	gap.mouse_filter = MOUSE_FILTER_IGNORE
+	left.add_child(gap)
+	var b: Dictionary = main.builds.get(id, h.build)
+	var skill: String = b.links[b.lead][0]
+	_label(left, "%d HP, speed %d" % [h.hp, h.speed], 24, Look.BONE, Look.strong)
+	_wrap(_label(left, "Now fights with %s." % (Data.SKILLS[skill].name if skill != "" else "the basic attack only"), 22, Look.ASH), 520)
+
+	var right := _col(sides, 14)
+	right.custom_minimum_size.x = 520
+	_heading(right, "Heroes", show_title)
+	# Room for many more: the list scrolls.
+	var list := ScrollContainer.new()
+	list.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	list.size_flags_vertical = SIZE_EXPAND_FILL
+	list.scroll_deadzone = 14
+	right.add_child(list)
+	var cards := GridContainer.new()
+	cards.columns = 3
+	cards.add_theme_constant_override("h_separation", 10)
+	cards.add_theme_constant_override("v_separation", 10)
+	list.add_child(cards)
+	for k in Data.HEROES:
+		var card := _button(cards, "", func(): show_heroes(k), Vector2(163, 196), false, k == id, "equip")
+		card.mouse_filter = MOUSE_FILTER_PASS
+		if k == id:
+			_bring_into_view(list, card)
+		var c := _col(card, 0)
+		c.set_anchors_and_offsets_preset(PRESET_FULL_RECT, PRESET_MODE_MINSIZE, 6)
+		_picture(c, _portrait(k), Vector2.ZERO).size_flags_vertical = SIZE_EXPAND_FILL
+		var l := _label(c, Data.HEROES[k].name, 21, Look.CANDLE if k == main.hero else Look.BONE, Look.strong)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_button(right, "Play as %s" % h.name, func():
+		main.hero = id
+		main.save()
+		show_title(), Vector2(0, 88), true, false, "bell").grab_focus()
 
 func _bosses(id: String) -> String:
 	var all: Array = Data.MAPS[id].bosses
