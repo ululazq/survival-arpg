@@ -158,6 +158,10 @@ jobs:
       matrix:
         map: [graveyard, village, abbey, crypt, gaol, wood, causeway, ossuary, forge, observatory, orchard, pit, night, throne]
         heroes: ["reaver dancer monk sniper", "sage oath binder"]
+        include:
+          # Not maps and heroes but ways to live: low HP, soul shield and one HP against the plain way.
+          - map: lives
+            heroes: plain-reaver low-reaver plain-sage shield-sage hollow-sage
     steps:
       - uses: actions/checkout@v4
 

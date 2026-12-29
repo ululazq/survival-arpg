@@ -42,6 +42,11 @@ func _random_links() -> Dictionary:
 func _init() -> void:
 	var hero: String = OS.get_cmdline_user_args()[0]
 	var place: String = OS.get_cmdline_user_args()[1]
+	if place == "lives":
+		dice.seed = 7
+		_compare_lives(hero)
+		quit()
+		return
 	var items: Array = Data.UNIQUES.keys()
 	var bosses := 0
 	var fails := 0
@@ -102,8 +107,6 @@ func _init() -> void:
 		_check_saves()
 		_check_auras()
 		_use_everything()
-	if hero == "sage" and place == "graveyard":
-		_compare_lives()
 	print("SMOKE " + hero + " reached_boss=%d unfinished=%d" % [bosses, fails])
 	quit(0 if bosses > 0 and fails == 0 else 1)
 
@@ -305,7 +308,7 @@ func _check_main_button() -> void:
 		if sim.uses == uses:
 			printerr("SCRIPT ERROR: main skill does not come back: ", id)
 
-## Builds saved by v0.4 must load with their skills kept, and every support must be usable by some main skill.
+## Builds saved by v0.4 must load with their skills kept, and every support must be usable by some main skill, aura or shout.
 func _check_old_builds() -> void:
 	var m = Main.new()
 	var b: Dictionary = m._checked("sniper", {"attack": "bow", "skills": ["roll", "storm", "snare"], "passives": ["venom", "wisp"], "tree": []})
@@ -318,7 +321,7 @@ func _check_old_builds() -> void:
 		if not ResourceLoader.exists("res://assets/icons/%s.svg" % id):
 			printerr("SCRIPT ERROR: no icon for ", id)
 	for id in Data.SUPPORTS:
-		if not Data.mains().keys().any(func(k): return Data.works(id, k, []) or Data.works(id, k, [], false)):
+		if not (Data.mains().keys() + Data.AURAS.keys() + Data.CRIES).any(func(k): return Data.works(id, k, []) or Data.works(id, k, [], false)):
 			printerr("SCRIPT ERROR: support fits nothing: ", id)
 	if not Data.works("faster", "cleave", ["spirit"]) or Data.works("faster", "cleave", []):
 		printerr("SCRIPT ERROR: Spirit Blade should open projectile supports")
@@ -592,34 +595,41 @@ func _check_auras() -> void:
 	print("AURAS checked")
 
 ## Three ways to live beside the plain one: locked down to little HP, a soul shield, and Hollow Vessel.
-func _compare_lives() -> void:
+## All wear nine items of the same rank, so only the way of living differs. Each way runs in its own process.
+func _compare_lives(way: String) -> void:
 	var low := ["0a", "0b", "0n", "0d", "0o1", "0o3", "0on", "0q"]
-	var ways := {
-		"plain": ["reaver", {}, [], []],
-		"low HP": ["reaver", {"armor": ["v_phys", "bloodwick", "lastlight"], "helmet": ["h_frail"], "gloves": ["v_haste", "bloodwick"]}, low, ["lastblood", "locket"]],
-		"shield": ["sage", {"armor": ["v_pale"], "gloves": ["v_fire", "thrift"]}, ["4a", "4c", "4h", "4w1", "4w2", "4w3", "4v1", "4v2", "4vn"], ["pall", "reliquary"]],
-		"one HP": ["sage", {"armor": ["v_pale"], "gloves": ["v_stone"]}, ["4a", "4c", "4h", "4w1", "4w2", "4w3", "4v1", "4v2", "4vn", "4z"], ["pall", "reliquary"]],
-	}
+	var pale := ["4a", "4c", "4h", "4w1", "4w2", "4w3", "4v1", "4v2", "4vn"]
+	var w: Array = {
+		"plain-reaver": ["reaver", {}, [], []],
+		"low-reaver": ["reaver", {"armor": ["v_phys", "bloodwick", "lastlight"], "helmet": ["h_frail"], "gloves": ["v_haste", "bloodwick"]}, low, ["lastblood", "locket"]],
+		"plain-sage": ["sage", {}, [], []],
+		"shield-sage": ["sage", {"armor": ["v_pale"], "gloves": ["v_fire", "thrift"]}, pale, ["pall", "reliquary"]],
+		"hollow-sage": ["sage", {"armor": ["v_pale"], "gloves": ["v_stone"]}, pale + ["4z"], ["pall", "reliquary"]],
+	}[way]
+	var worn := {"weapon": "harvest" if w[0] == "reaver" else "bough", "helmet": "hood", "armor": "shroud", "gloves": "grip", "belt": "lantern", "shoes": "runaway", "ring": "signet", "earring": "molar", "necklace": "breath"}
+	for id in w[3]:
+		worn[Data.UNIQUES[id].slot] = id
+	var h: Dictionary = Data.HEROES[w[0]]
 	for map_level in [1, 5, 11]:
-		for way in ways:
-			var w: Array = ways[way]
-			var h: Dictionary = Data.HEROES[w[0]]
-			var wins := 0
-			var times := 0.0
-			for n in range(1, 7):
-				var b: Dictionary = h.build.duplicate(true)
-				for place in w[1]:
-					b.links[place] = w[1][place]
-				b.tree = w[2].duplicate()
-				while b.tree.size() < {1: 10, 5: 14, 11: 36}[map_level]:
-					var open: Array = Passives.nodes.keys().filter(func(id): return Passives.nodes[id].kind != "keystone" and Passives.can_take(b.tree, h.sector, id))
-					b.tree.append(open[dice.randi() % open.size()])
-				var gear: Array = w[3] if map_level > 1 else []
-				var sim = Sim.new(map_level, n, w[0], b, gear, "graveyard", {})
-				var steps := 0
-				while sim.state in ["run", "levelup"] and steps < 60 * 720:
-					Bot.play(sim, 1.0 / 60.0)
-					steps += 1
-				wins += int(sim.state == "won")
-				times += sim.time / 6.0
-			print("LIFE %-7s level %-2d won %d of 6, %.0f s on average" % [way, map_level, wins, times])
+		var wins := 0
+		var times := 0.0
+		for n in range(1, 11):
+			var b: Dictionary = h.build.duplicate(true)
+			for place in w[1]:
+				b.links[place] = w[1][place]
+			b.tree = w[2].duplicate()
+			while b.tree.size() < {1: 10, 5: 14, 11: 36}[map_level]:
+				var open: Array = Passives.nodes.keys().filter(func(id): return Passives.nodes[id].kind != "keystone" and Passives.can_take(b.tree, h.sector, id))
+				b.tree.append(open[dice.randi() % open.size()])
+			var gear: Array = worn.values() if map_level > 1 else []
+			var ranks := {}
+			for id in gear:
+				ranks[id] = 1 + map_level / 5
+			var sim = Sim.new(map_level, n, w[0], b, gear, "graveyard", ranks)
+			var steps := 0
+			while sim.state in ["run", "levelup"] and steps < 60 * 720:
+				Bot.play(sim, 1.0 / 60.0)
+				steps += 1
+			wins += int(sim.state == "won")
+			times += sim.time / 10.0
+		print("LIFE %-12s level %-2d won %d of 10, %.0f s on average" % [way, map_level, wins, times])
