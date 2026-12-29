@@ -9,11 +9,11 @@ extends RefCounted
 const Elements = preload("res://scripts/elements.gd")
 
 const HEROES := {
-	"reaver": {"name": "Bloodreaver", "sector": 0, "hp": 140.0, "speed": 200.0,
+	"reaver": {"name": "Bloodreaver", "sector": 0, "hp": 150.0, "speed": 200.0, "mods": {"armor": 0.12},
 		"build": {"weapon": "axe", "lead": "weapon", "passives": ["thirst", "hunter"], "links": {
 			"weapon": ["cleave", "heavy", "leech", "bloodburst", "crits", "wider"], "armor": ["quake", "onkill", "wider", "heavy", "knock", "opener"],
 			"helmet": ["offering", "wider", "openveins", "crits"], "gloves": ["rend", "openveins", "critd", "crits"], "shoes": ["leap", "wider", "knock", "heavy"]}},
-		"text": "Up to 60% more damage and 30% speed as HP drops."},
+		"text": "Up to 60% more damage and 30% speed as HP drops. Takes 12% less damage."},
 	"dancer": {"name": "Blade Dancer", "sector": 1, "hp": 115.0, "speed": 210.0,
 		"build": {"weapon": "sword", "lead": "weapon", "passives": ["echoing", "stone"], "links": {
 			"weapon": ["flicker", "leech", "crits", "critd", "wider", "echo"], "armor": ["rain", "oncrit", "critd", "wider", "shock", "heavy"],
@@ -46,7 +46,7 @@ const HEROES := {
 		"text": "Minions deal 25% more damage, and you keep one more skeleton."},
 	"witch": {"name": "Thornwitch", "sector": 3, "hp": 108.0, "speed": 206.0, "mods": {"thrift": 0.25, "hex": 0.15},
 		"build": {"weapon": "fire", "lead": "weapon", "passives": ["chill", "omens"], "links": {
-			"weapon": ["souls", "multi", "wither", "deepcold", "frost", "heavy"], "armor": ["h_frail", "lamplight", "h_lead", "wider", "devotion", ""],
+			"weapon": ["souls", "multi", "wither", "deepcold", "frost", "heavy"], "armor": ["h_frail", "lamplight", "h_lead", "wider", "thrift", ""],
 			"helmet": ["v_cold", "lamplight", "warm", ""], "gloves": ["corpse", "wider", "phantom", "heavy"], "shoes": ["blink", "swift", "reserve", ""]}},
 		"text": "All auras and hexes lock 25% less, and hexes are 15% stronger."},
 	"crow": {"name": "Crow Knight", "sector": 1, "hp": 120.0, "speed": 208.0,
@@ -549,9 +549,9 @@ const SKILLS := {
 	"v_mist": {"name": "Vigil of Mist", "text": "You dodge 10% of all hits."},
 	"v_rot": {"name": "Vigil of Rot", "text": "Burning, bleeding and poison are 28% stronger."},
 	"v_pyre": {"name": "Living Pyre", "text": "Enemies near you burn all the time. You lose 1% of your max HP per second, but never the last of it. Fire."},
-	"w_ash": {"name": "Herald of Ash", "text": "Slain enemies that burn have a 40% chance to explode. Fire."},
-	"w_ice": {"name": "Herald of Ice", "text": "Slain enemies that are slowed or frozen have a 40% chance to burst into ice. Cold."},
-	"w_storm": {"name": "Herald of Thunder", "text": "Slain enemies that are shocked have a 60% chance to call lightning on 2 others. Lightning."},
+	"w_ash": {"name": "Ash Herald", "text": "Slain enemies that burn have a 40% chance to explode. Fire."},
+	"w_ice": {"name": "Ice Herald", "text": "Slain enemies that are slowed or frozen have a 40% chance to burst into ice. Cold."},
+	"w_storm": {"name": "Storm Herald", "text": "Slain enemies that are shocked have a 60% chance to call lightning on 2 others. Lightning."},
 	"h_weak": {"name": "Hex of Weakness", "text": "While enemies are near you, you take 14% less damage."},
 }
 

@@ -1298,8 +1298,8 @@ func _draw_floor() -> void:
 			_flat(RING, p, 0.5 + 0.08 * g, Color(c, 0.85), 0.4, 0.07)
 			_flat(LIGHT, p, 1.1 + 0.3 * g, Color(c, 0.5), 1.0)
 			if not s.pull:
-				_line(p, p + Vector3(0, high, 0), 0.16 + 0.05 * g, Color(c, 0.6))
-				_line(p, p + Vector3(0, high * 0.8, 0), 0.05, Color(c.lightened(0.5), 0.9))
+				_line(p, p + Vector3(0, high, 0), 0.5 + 0.12 * g, Color(c, 0.75))
+				_line(p, p + Vector3(0, high * 0.8, 0), 0.16, Color(c.lightened(0.25), 0.8))
 			_solid(solids, p + Vector3(0, 0.45, 0), Basis(Vector3.UP, clock * 1.6 + s.pos.x) * Basis(Vector3.RIGHT, 0.6) * Basis.from_scale(Vector3(0.2, 0.2, 0.2)), c, 0.35)
 	for o in sim.orbs:
 		if _seen(o.pos):
@@ -1627,7 +1627,7 @@ func _draw_crowd() -> void:
 		_flat(RUNE, p, 1.1, Color(0.66, 0.76, 0.95, 0.5 * fade), 0.7, clock * 0.6)
 		_flat(LIGHT, p, 2.0, Color(0.5, 0.62, 0.95, 0.4 * fade), 1.0)
 		# Solid and pale. A half clear body would come out as a grid of dots.
-		_monster(5, p, atan2(s.dir.x, s.dir.y), 1.0, Color(1.7, 2.0, 2.7, fade), Models.ATTACK if strikes else Models.IDLE, s.since / 0.4 if strikes else clock, not strikes)
+		_monster(5, p, atan2(s.dir.x, s.dir.y), 1.0, Color(0.75, 0.95, 1.5, fade), Models.ATTACK if strikes else Models.IDLE, s.since / 0.4 if strikes else clock, not strikes)
 
 ## A thing that has to be broken in a trial, with its life above it.
 func _draw_prop(e) -> void:

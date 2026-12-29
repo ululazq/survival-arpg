@@ -722,7 +722,7 @@ func hp_scale() -> float:
 
 ## Heroes on later maps have trained skills and random items, so enemies have more life there.
 func _seasoned() -> float:
-	return 1.0 + 0.04 * maxf(0.0, level_map - 3)
+	return 1.0 + 0.06 * maxf(0.0, level_map - 3)
 
 func dmg_scale() -> float:
 	# Long duels must end: after 100 seconds the boss hits 4% harder every second.

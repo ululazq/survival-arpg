@@ -891,7 +891,9 @@ func show_items() -> void:
 	for id in here:
 		var worn: bool = main.gear.get(item_place, "") == id
 		var pair := _row(list, 8)
-		var b := _line(pair, _item_art(id), _item_name(id), _item_text(id), Vector2(0, 100), worn, func():
+		# A long text of a mythic item needs a third row, sometimes a fourth.
+		var says := _item_text(id)
+		var b := _line(pair, _item_art(id), _item_name(id), says, Vector2(0, 100 + 26 * clampi((says.length() - 1) / 70 - 1, 0, 2)), worn, func():
 			main.toggle(id)
 			show_items(), "gear", _grade(id))
 		b.size_flags_horizontal = SIZE_EXPAND_FILL

@@ -443,6 +443,9 @@ func _check_links() -> void:
 		m.builds[id] = m._checked(id, {})
 		if m._checked(id, m.builds[id]) != m.builds[id]:
 			printerr("SCRIPT ERROR: a good build is changed on loading: ", id)
+		var dark: Array = Sim.new(1, 1, id, m.builds[id], []).auras.filter(func(a): return not a.lit)
+		if not dark.is_empty():
+			printerr("SCRIPT ERROR: %s starts with an aura that does not burn: %s" % [id, dark])
 		m.hero = id
 		for place in Data.LINKS:
 			var row: Array = m.builds[id].links[place]
@@ -609,7 +612,8 @@ func _use_everything() -> void:
 			for k in done:
 				var id: String = k
 				var before: float = sim.cooldown[id]
-				var goal: bool = sim._best_cluster(380.0) != null
+				# Open the Graves needs a grave besides.
+				var goal: bool = sim._best_cluster(380.0) != null and (id != "corpse" or not sim._fresh_graves(400.0).is_empty())
 				sim.use(id)
 				done[k] += int(sim.cooldown[id] > before)
 				# Some skills wait for something to aim at, and during a trial there may be nothing.

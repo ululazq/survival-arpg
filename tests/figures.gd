@@ -25,7 +25,7 @@ func _line_up(row: Array, shot: String, pose: Callable) -> void:
 		main.view.add_child(a)
 		a.setup(row[i][0], row[i][1])
 		a.scale = Vector3.ONE * 0.95
-		a.position = Vector3((i - (row.size() - 1) / 2.0) * 1.2, 0, 0.6)
+		a.position = Vector3((i - (row.size() - 1) / 2.0) * (1.2 if row.size() > 6 else 1.7) + (0.0 if row.size() > 6 else 2.0), 0, 0.6)
 		a.rotation.y = 0.35 if i < row.size() / 2 else -0.35
 		pose.call(a)
 		made.append(a)
