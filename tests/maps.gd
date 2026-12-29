@@ -10,6 +10,7 @@ func _initialize() -> void:
 	main = load("res://main.tscn").instantiate()
 	main.autoplay = false
 	root.add_child(main)
+	main.view.wild.at_once = true
 	_run()
 
 func _snap(shot: String) -> void:

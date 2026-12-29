@@ -11,6 +11,7 @@ func _initialize() -> void:
 	main.autoplay = false
 	main.saving = false
 	root.add_child(main)
+	main.view.wild.at_once = true
 	_run()
 
 func _snap(shot: String) -> void:
@@ -56,7 +57,6 @@ func _run() -> void:
 				Bot.play(sim, 1.0 / 60.0)
 				main.view.advance(1.0 / 60.0)
 				n += 1
-			var wild = main.view.wild
-			print("GRASS %s %.2f: focus %s, %d pieces, %d with grass, %d shown" % [id, k, main.view.focus, wild.pieces.size(), wild.pieces.values().filter(func(p): return p != null).size(), wild.pieces.values().filter(func(p): return p != null and p.visible).size()])
 			await _snap("31-%s-%d" % [id, int(k * 100)])
+			print("LOAD %-12s %.2f: %d triangles, %d draw calls, %d enemies" % [id, k, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), sim.enemies.size()])
 	quit()

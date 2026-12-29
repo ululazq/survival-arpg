@@ -21,6 +21,7 @@ var land         # null on the title screen
 var cell := 2.5
 var dirt_from := 0.55
 var level := 0
+var at_once := false # tests draw few frames, so everything has to stand in the first one
 
 func setup(paint: ShaderMaterial, fog: ShaderMaterial, bits: ShaderMaterial) -> void:
 	breeze = bits
@@ -106,7 +107,7 @@ func step(focus: Vector3, hero: Vector3, wind: float, all := false) -> void:
 	for x in range(from.x, to.x + 1):
 		for y in range(from.y, to.y + 1):
 			var key := Vector2i(x, y)
-			if not pieces.has(key) and (all or grown < 1):
+			if not pieces.has(key) and (all or at_once or grown < 1):
 				pieces[key] = _grow(key, base)
 				grown += 1
 

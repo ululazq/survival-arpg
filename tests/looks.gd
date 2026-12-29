@@ -17,6 +17,7 @@ func _initialize() -> void:
 	main.autoplay = false
 	main.saving = false
 	root.add_child(main)
+	main.view.wild.at_once = true
 	_run()
 
 func _snap(shot: String) -> void:
