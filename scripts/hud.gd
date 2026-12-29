@@ -774,6 +774,8 @@ func _bring_into_view(scroll: ScrollContainer, b: Control) -> void:
 	await get_tree().process_frame
 	if is_instance_valid(scroll) and is_instance_valid(b):
 		scroll.ensure_control_visible(b)
+		if b.get_global_rect().end.y > scroll.get_global_rect().end.y - 6.0:
+			scroll.scroll_vertical += 8 # the focus ring below it
 
 func _home_of(id: String) -> String:
 	for k in Data.MAPS:

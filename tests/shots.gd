@@ -517,7 +517,7 @@ func _run() -> void:
 		main.builds[combo[0]] = main._checked(combo[0], combo[1])
 		main.start(1, 5)
 		var other = main.sim
-		_until(func(): return other.boss != null or other.time > 45.0 and other.state == "run" and other.enemies.size() > 14 and other.attack_age < 0.1 and (other.chains.is_empty() or other.chains.any(func(c): return c.wait > 0.0)))
+		_until(func(): return other.boss != null or other.time > 45.0 and other.state == "run" and other.enemies.size() > 14 and other.attack_age < 0.1 and (other.chains.is_empty() or other.chains.any(func(c): return c.wait > 0.0)) and (not "shade" in other.lead.supports or other.shades.any(func(g): return g.t > 1.0 and g.since < 0.3 and g.pos.distance_to(other.pos) > 60.0 and g.pos.distance_to(other.pos) < 220.0)))
 		for i in 5:
 			main.view.advance(1.0 / 60.0)
 			other.step(1.0 / 60.0, Vector2.ZERO)
