@@ -698,7 +698,8 @@ func _fight(sim, seconds: float) -> String:
 		life += e.hp
 	return "%d %d %.3f %.3f %.3f" % [sim.kills, sim.enemies.size(), life, sim.hp, sim.pos.x]
 
-## Every form of every main skill has a text and changes the fight.
+## Every form of every main skill has a text and changes the fight. Enemies are strong here: on low levels they fall to
+## one hit, and more damage would change nothing.
 func _check_forms() -> void:
 	var same := []
 	for id in Data.mains():
@@ -706,17 +707,17 @@ func _check_forms() -> void:
 			printerr("SCRIPT ERROR: no forms for ", id)
 			continue
 		var b := {"weapon": "sword", "tree": [], "passives": [], "links": _links({"weapon": [id], "shoes": ["dash"]})}
-		var plain = Sim.new(3, 5, "reaver", b, [], "graveyard", {}, [], {id: 20})
+		var plain = Sim.new(20, 5, "reaver", b, [], "graveyard", {}, [], {id: 20})
 		plain.form = {}
-		var bare := _fight(plain, 14.0)
+		var bare := _fight(plain, 18.0)
 		for step in 2:
 			for i in 2:
 				var form: Array = Forms.ALL[id][step][i]
 				if form[0].contains("—") or not Forms.text(id, form[1]).ends_with("."):
 					printerr("SCRIPT ERROR: text of ", form)
-				var sim = Sim.new(3, 5, "reaver", b, [], "graveyard", {}, [], {id: 20})
+				var sim = Sim.new(20, 5, "reaver", b, [], "graveyard", {}, [], {id: 20})
 				sim.form = form[1]
-				if _fight(sim, 14.0) == bare:
+				if _fight(sim, 18.0) == bare:
 					same.append("%s/%s" % [id, form[0]])
 	if not same.is_empty():
 		printerr("SCRIPT ERROR: forms that change nothing: ", same)
