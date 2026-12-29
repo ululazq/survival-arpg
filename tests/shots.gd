@@ -62,6 +62,68 @@ func _in_list(c: Node) -> bool:
 		c = c.get_parent()
 	return false
 
+## Saving, naming, taking, replacing and deleting builds, with all places taken and the longest names.
+func _saved_builds() -> void:
+	var before := [main.hero, main.gear.duplicate(), main.builds.duplicate(true)]
+	main.hud.show_title()
+	await press("Saved builds")
+	check("saved builds start empty and say what they are for", shows("Nothing is saved yet"))
+	await fits("saved builds, none")
+	await press("Save this build")
+	check("the build is saved", main.presets.size() == 1 and shows("Saved.") and main.in_use(0))
+	await fits("saved builds, one")
+	var field: LineEdit = main.hud.panel.find_children("*", "LineEdit", true, false)[0]
+	field.text = "Boss killer"
+	field.text_changed.emit(field.text)
+	check("typing names it", main.presets[0].name == "Boss killer")
+	field.text_submitted.emit(field.text)
+	await process_frame
+	check("the list shows the name", shows("Boss killer"))
+	await press("Back")
+	main.hero = "witch"
+	main.gear = {}
+	main.hud.show_title()
+	await press("Saved builds")
+	await press("Save this build")
+	await press("Boss killer")
+	await fits("saved builds, another one")
+	await press("Take this build")
+	check("one tap brings hero, build and items back", main.hero == before[0] and main.gear == before[1] and main.builds[main.hero] == before[2][main.hero] and shows(main.Data.HEROES[main.hero].name))
+	main.equip("weapon", 1, "")
+	main.hud.show_builds(0)
+	check("it warns before a build is lost", shows("is not saved, and this one takes its place"))
+	await press("Replace with mine")
+	check("replacing asks first", not main.in_use(0) and shows("It keeps its name"))
+	await fits("saved builds, sure")
+	await press("Tap again to replace")
+	check("then replaces", main.in_use(0) and main.presets[0].name == "Boss killer")
+	# The longest case: every place taken, long names, every socket a skill, nine items and one of them gone.
+	var wide: Dictionary = main.presets[0].duplicate(true)
+	wide.name = "WWWWWWWWWWWWWWWWWWWWWW"
+	wide.gear.belt = "#99999"
+	var all: Array = main.Data.SKILLS.keys()
+	for place in wide.build.links:
+		for i in wide.build.links[place].size():
+			if wide.build.links[place][i] != wide.build.lead:
+				wide.build.links[place][i] = all.filter(func(k): return k != wide.build.lead)[i + 6 * wide.build.links.keys().find(place)]
+	while main.presets.size() < main.PRESETS:
+		main.presets.append(wide.duplicate(true))
+	main.hud.show_builds(2)
+	check("a gone item is named", shows("Broken since: belt"))
+	await fits("saved builds, all places taken")
+	await _snap("5l-builds-full")
+	main.presets = main.presets.slice(0, 2)
+	main.hud.show_builds(1)
+	await _snap("5l-builds")
+	await press("Delete")
+	check("deleting asks first", main.presets.size() == 2)
+	await press("Tap again")
+	check("then deletes", main.presets.size() == 1)
+	main.presets = []
+	main.hero = before[0]
+	main.gear = before[1]
+	main.builds = before[2]
+
 ## Letters in the text of a random item.
 func _wordy(item: Dictionary) -> int:
 	return main.hud.TreeView.Passives.describe(main.Loot.mods(item)).length() + main.Loot.POWERS[item.power].length()
@@ -417,6 +479,7 @@ func _run() -> void:
 	check("a unique weapon sets the basic attack", main.weapon_of(main.hero) == "bow" and shows("which you wear"))
 	await press("Fists")
 	check("a plain weapon puts the unique one away", not main.gear.has("weapon") and main.weapon_of(main.hero) == "fists")
+	await _saved_builds()
 	main.owned = ["glass", "lantern"]
 	main.gear = {"belt": "lantern"}
 	main.ranks = {}

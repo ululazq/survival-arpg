@@ -131,6 +131,7 @@ func _init() -> void:
 		_check_main_button()
 		_check_old_builds()
 		_check_saves()
+		_check_presets()
 		_check_chains()
 		_check_auras()
 		_check_loot()
@@ -584,6 +585,70 @@ func _check_saves() -> void:
 	m.free()
 	_check_code()
 
+## A saved build comes back exactly, whatever was done in between, and bad ones do no harm.
+func _check_presets() -> void:
+	var want := func(what: String, ok: bool) -> void:
+		if not ok:
+			printerr("SCRIPT ERROR: saved builds: ", what)
+	var luck := RandomNumberGenerator.new()
+	luck.seed = 9
+	var m = Main.new()
+	m.audio = Silent.new()
+	m.saving = false
+	m.xp = 60000
+	m.owned = ["glass", "longbow"]
+	m.bag = {"#1": Loot.roll(luck, 5, 0.0, 0, "belt"), "#2": Loot.roll(luck, 5, 0.0, 0, "belt")}
+	m._complete()
+	m.hero = "sage"
+	m.gear = {"helmet": "glass", "belt": "#1"}
+	m.toggle_node("4a")
+	m.take_form("fireball", 0, 1)
+	want.call("the starting tree takes a point", m.build().tree == ["4a"])
+	var was: Dictionary = m.build().duplicate(true)
+	want.call("the first is kept", m.save_preset() == 0 and m.in_use(0) and not m.would_lose(0))
+	want.call("its items are not broken in bulk", m.loose(0) == ["#2"] and m.presets_with("#1").size() == 1)
+	# Changing the build must not reach into the saved one.
+	m.equip("weapon", 0, "meteor")
+	m.toggle_node("4b")
+	m.gear = {"weapon": "longbow", "belt": "#2"}
+	want.call("it is told apart from a changed one", not m.in_use(0) and m.would_lose(0))
+	m.hero = "monk"
+	m.use_preset(0)
+	want.call("it comes back", m.hero == "sage" and m.build() == was and m.gear == {"helmet": "glass", "belt": "#1"} and m.in_use(0))
+	m.equip("weapon", 0, "meteor")
+	want.call("playing on does not change it", m.presets[0].build == was)
+	m.rename_preset(0, "  Fire  ")
+	m.rename_preset(0, "   ")
+	want.call("it has a name", m.presets[0].name == "Fire")
+	m.break_item("#1")
+	m.gear = {"belt": "#2", "weapon": "longbow"}
+	want.call("a broken item is named", m.missing(0) == ["belt"])
+	m.use_preset(0)
+	want.call("and what is worn there stays", m.gear == {"helmet": "glass", "belt": "#2"} and m.in_use(0))
+	while m.save_preset() >= 0:
+		pass
+	var names: Array = m.presets.map(func(p): return p.name)
+	want.call("there is an end, and each has a name of its own", m.presets.size() == Main.PRESETS and names.all(func(n): return names.count(n) == 1))
+	m.delete_preset(0)
+	want.call("one can be deleted", m.presets.size() == Main.PRESETS - 1 and not "Fire" in m.presets.map(func(p): return p.name))
+	var good: Dictionary = m.presets[0].duplicate(true)
+	for bad in [null, 5, {}, [5, null, {}], [{"name": 3, "hero": "sage", "build": {}, "gear": {}}], [{"name": "a", "hero": "nobody", "build": {}, "gear": {}}], [{"name": "a", "hero": "sage", "build": {}, "gear": []}]]:
+		want.call("a broken one is left out", m._sound_presets(bad).is_empty())
+	want.call("a good one stays", m._sound_presets([{}, good]) == [good])
+	# Every hero, with the build it starts with and with an empty one.
+	m.presets = []
+	for id in Data.HEROES:
+		m.hero = id
+		m.gear = {}
+		want.call("a hero can be saved: " + id, m.save_preset() >= 0 and m.in_use(m.presets.size() - 1))
+	# Progress from before there were saved builds.
+	var old: Dictionary = m.progress().duplicate(true)
+	old.erase("presets")
+	m.load_progress(old)
+	want.call("old progress has none", m.presets == [] and m.xp == 60000 and Main.Code.read(Main.Code.write(old))[1] == "")
+	m.audio.free()
+	m.free()
+
 ## A progress code gives back everything, survives a chat app, and says so when it is broken.
 func _check_code() -> void:
 	var want := func(what: String, ok: bool) -> void:
@@ -606,6 +671,7 @@ func _check_code() -> void:
 	a.gear = {"weapon": "longbow", "helmet": "glass"}
 	a.skill_xp = {"cleave": 5000}
 	a._complete()
+	a.save_preset()
 	var text: String = Main.Code.write(a.progress())
 	print("CODE with a full bag has %d letters" % text.length())
 	var broken := ""

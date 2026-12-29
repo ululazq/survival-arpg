@@ -11,6 +11,8 @@ const Code = preload("res://scripts/code.gd")
 const SAVE := "user://save.cfg"
 const Forms = preload("res://scripts/forms.gd")
 const MAX_POINTS := 60
+const PRESETS := 12
+const NAME_LETTERS := 22
 
 var sim
 var view
@@ -21,6 +23,7 @@ var map_id := "graveyard"
 var opened := "" # what the last win opened, as a sentence
 var hero := "monk"
 var builds := {} # hero id -> {weapon, main, supports, move, second, passives, tree}
+var presets: Array = [] # saved builds: {name, hero, build, gear}
 var xp := 0      # shared by all heroes, gives points for the tree
 var gained := 0
 var owned: Array = []
@@ -84,11 +87,11 @@ func _ready() -> void:
 	hud.show_title()
 
 ## Where the save file keeps each part of the progress. A progress code holds the same parts.
-const PLACES := {"progress": ["beaten", "map", "hero", "xp", "builds", "skill_xp"], "items": ["owned", "ranks", "gear", "bag", "extras", "dust", "next", "auto_break"]}
+const PLACES := {"progress": ["beaten", "map", "hero", "xp", "builds", "skill_xp", "presets"], "items": ["owned", "ranks", "gear", "bag", "extras", "dust", "next", "auto_break"]}
 
 ## Everything the player has reached, without the settings of this phone.
 func progress() -> Dictionary:
-	return {"beaten": beaten, "map": map_id, "hero": hero, "xp": xp, "builds": builds, "skill_xp": skill_xp,
+	return {"beaten": beaten, "map": map_id, "hero": hero, "xp": xp, "builds": builds, "skill_xp": skill_xp, "presets": presets,
 		"owned": owned, "ranks": ranks, "gear": gear, "bag": bag, "extras": extras, "dust": dust, "next": next_item, "auto_break": auto_break}
 
 ## Takes over saved progress. What this version does not know is left out.
@@ -120,6 +123,7 @@ func _take(p: Dictionary) -> void:
 	if breaks.size() == auto_break.size():
 		auto_break = breaks.duplicate()
 	gear = _checked_gear(p.get("gear", {}))
+	presets = _sound_presets(p.get("presets", []))
 
 ## Gives unique items their modifiers and repairs the build of every hero.
 func _complete() -> void:
@@ -127,6 +131,8 @@ func _complete() -> void:
 		_adorn(id)
 	for id in Data.HEROES:
 		builds[id] = _checked(id, builds.get(id, {}))
+	for p in presets:
+		p.build = _checked(p.hero, p.build)
 
 ## Replaces all progress with that of a code, see Code.read.
 func load_progress(p: Dictionary) -> void:
@@ -229,9 +235,9 @@ func break_item(id: String) -> void:
 	dust += Loot.KINDS[bag[id].kind].dust
 	bag.erase(id)
 
-## Items of one rarity that nobody wears.
+## Items of one rarity that nobody wears and no saved build needs.
 func loose(kind: int) -> Array:
-	return bag.keys().filter(func(id): return bag[id].kind == kind and not id in gear.values())
+	return bag.keys().filter(func(id): return bag[id].kind == kind and not id in gear.values() and presets_with(id).is_empty())
 
 func break_all(kind: int) -> void:
 	for id in loose(kind):
@@ -504,6 +510,92 @@ func lead_with(id: String) -> void:
 		build().lead = id
 	audio.play("equip")
 	save()
+
+# --- saved builds ---------------------------------------------------------------
+
+## Keeps what can be used of saved builds, whatever the save or code holds. Items that are gone stay named, see missing().
+func _sound_presets(saved) -> Array:
+	var out := []
+	if not saved is Array:
+		return out
+	for p in saved:
+		if out.size() < PRESETS and p is Dictionary and Data.HEROES.has(p.get("hero")) and p.get("name") is String and p.get("build") is Dictionary and p.get("gear") is Dictionary:
+			var wears := {}
+			for place in Data.GEAR:
+				if p.gear.get(place) is String:
+					wears[place] = p.gear[place]
+			out.append({"name": p.name.left(NAME_LETTERS), "hero": p.hero, "build": p.build.duplicate(true), "gear": wears})
+	return out
+
+## Saves the hero, his build and what is worn. In the place of another one it keeps the name. Gives its place, or -1 when all are taken.
+func save_preset(at := -1) -> int:
+	if at < 0 and presets.size() >= PRESETS:
+		return -1
+	var p := {"name": presets[at].name if at >= 0 else _free_name(), "hero": hero, "build": build().duplicate(true), "gear": gear.duplicate()}
+	if at < 0:
+		presets.append(p)
+		at = presets.size() - 1
+	else:
+		presets[at] = p
+	save()
+	return at
+
+## The main skill names a build until the player does. A number tells builds with the same one apart.
+func _free_name() -> String:
+	var first: String = Data.SKILLS[build().lead].name
+	var out := first
+	var n := 2
+	while presets.any(func(p): return p.name == out):
+		out = "%s %d" % [first, n]
+		n += 1
+	return out
+
+func rename_preset(at: int, text: String) -> void:
+	text = text.strip_edges().left(NAME_LETTERS)
+	if text != "":
+		presets[at].name = text
+		save()
+
+func delete_preset(at: int) -> void:
+	presets.remove_at(at)
+	save()
+
+## Places whose saved item is gone, because it was broken.
+func missing(at: int) -> Array:
+	return presets[at].gear.keys().filter(func(place): return not _has_item(presets[at].gear[place], place))
+
+func _has_item(id: String, place: String) -> bool:
+	return (id in owned or bag.has(id)) and slot_of(id) == place
+
+## Takes a saved build. Where its item is gone, the hero keeps what is worn there now.
+func use_preset(at: int) -> void:
+	var p: Dictionary = presets[at]
+	hero = p.hero
+	builds[hero] = _checked(hero, p.build)
+	var next := {}
+	for place in p.gear:
+		if _has_item(p.gear[place], place):
+			next[place] = p.gear[place]
+		elif gear.has(place):
+			next[place] = gear[place]
+	gear = next
+	save()
+
+## Whether the hero plays exactly this one now.
+func in_use(at: int) -> bool:
+	var p: Dictionary = presets[at]
+	if p.hero != hero or p.build != build() or gear.keys().any(func(place): return not p.gear.has(place)):
+		return false
+	return p.gear.keys().all(func(place): return gear.get(place, "") == p.gear[place] or not _has_item(p.gear[place], place))
+
+## Whether taking a saved build replaces one that is kept nowhere else.
+func would_lose(at: int) -> bool:
+	var id: String = presets[at].hero
+	return builds[id] != _checked(id, {}) and not presets.any(func(p): return p.hero == id and p.build == builds[id])
+
+## Names of the saved builds that need an item.
+func presets_with(id: String) -> Array:
+	return presets.filter(func(p): return id in p.gear.values()).map(func(p): return p.name)
 
 ## The build of the hero with only its open sockets.
 func fighting_build() -> Dictionary:

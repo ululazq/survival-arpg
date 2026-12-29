@@ -22,6 +22,7 @@ Hordes like Magic Survival, heroes and duels with bosses like The World RPG, bui
 - Heroes have a menu of their own, because more will come.
 - More levels to climb without a wall (12 before the king), larger maps, progress as a code.
 - A fuller passive tree. Equipment is to be seen on the hero.
+- Builds can be saved as presets.
 - The game has to be possible to continue with other, cheaper assistants without losing quality. That is why this skill exists.
 
 ## Decided, with the reason
@@ -34,6 +35,7 @@ Hordes like Magic Survival, heroes and duels with bosses like The World RPG, bui
 - Auras lock spirit. Blood Wick (one aura) or the keystone Blood Wax (all) lock HP instead, for builds that live on little HP.
 - Five rarities by iron nails and colour. Unique items are a way of their own and never rolled.
 - What was cast by a trigger never sets off another trigger. Without that rule builds would play themselves and phones would stop.
+- A saved build holds the hero and the items as well, because a build is all of it. If an item was broken, the hero keeps what is worn there. Items of saved builds are safe from breaking in bulk, not from breaking one by one.
 - A prompt to choose between two things beats a third small bonus.
 
 ## Versions
@@ -48,6 +50,7 @@ Hordes like Magic Survival, heroes and duels with bosses like The World RPG, bui
 | 0.16 | random items, skill levels, 12 heroes, 90 unique items |
 | 0.17 | levels 1 to 12 open, larger maps, new look on all maps, progress code |
 | 0.18 | two changes for each main skill, tree with 260 stones, equipment seen on the hero |
+| 0.19 | saved builds |
 
 ## Ideas for next, not yet agreed with the owner
 
@@ -55,7 +58,6 @@ Hordes like Magic Survival, heroes and duels with bosses like The World RPG, bui
 2. Balance at level 11 and above, starting with the weak ones in `testing.md`.
 3. More heroes, each with a trait that suggests a build nobody plays yet.
 4. A reason to return to a map: modifiers a player puts on a map for better finds, as maps have in Path of Exile.
-5. Saved builds, to switch between two or three of them.
-6. More kinds of monsters. 13 kinds share 8 bodies.
+5. More kinds of monsters. 13 kinds share 8 bodies.
 
 Ask the owner how the last version felt before you choose. Their answer is worth more than this list.

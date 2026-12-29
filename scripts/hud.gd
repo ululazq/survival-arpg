@@ -470,7 +470,9 @@ func show_title() -> void:
 	gap.size_flags_vertical = SIZE_EXPAND_FILL
 	gap.mouse_filter = MOUSE_FILTER_IGNORE
 	left.add_child(gap)
-	_button(left, "Change hero", show_heroes, Vector2(250, 88), false, false, "open").size_flags_horizontal = SIZE_SHRINK_BEGIN
+	var who := _row(left, 12)
+	_button(who, "Change hero", show_heroes, Vector2(220, 88), false, false, "open")
+	_button(who, "Saved builds", show_builds, Vector2(220, 88), false, false, "open")
 
 	var right := _col(sides, 9)
 	right.custom_minimum_size.x = 476
@@ -536,6 +538,117 @@ func show_heroes(id: String = main.hero) -> void:
 		main.hero = id
 		main.save()
 		show_title(), Vector2(0, 88), true, false, "bell").grab_focus()
+
+## Saved builds on the left, what the chosen one holds on the right. "sure" is the button that waits for a second tap.
+func show_builds(at := -1, sure := "", news := "") -> void:
+	var all: Array = main.presets
+	var mine: int = range(all.size()).filter(func(i): return main.in_use(i)).reduce(func(a, i): return i if a < 0 else a, -1)
+	if at < 0:
+		at = maxi(mine, 0)
+	at = mini(at, all.size() - 1)
+	var page := _col(_open(show_title), 14)
+	var top := _heading(page, "Saved builds", show_title)
+	_label(top, "%d of %d" % [all.size(), main.PRESETS], 25, Look.ASH).size_flags_vertical = SIZE_SHRINK_CENTER
+	var full: bool = all.size() >= main.PRESETS
+	var add := _button(top, "This build is saved" if mine >= 0 else ("All places are taken" if full else "Save this build"), func():
+		show_builds(main.save_preset(), "", "Saved. You can give it a name of your own."), Vector2(270, 88), all.is_empty(), false, "equip")
+	add.disabled = mine >= 0 or full
+	if all.is_empty():
+		_wrap(_label(page, "Nothing is saved yet. A saved build keeps the hero, all sockets, the tree, the passives, the changes of skills and what you wear. Save one here, then try something else and come back with one tap.", 25, Look.ASH), 900)
+		add.grab_focus()
+		return
+	var sides := _row(page, 24)
+	sides.size_flags_vertical = SIZE_EXPAND_FILL
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.custom_minimum_size.x = 440
+	scroll.scroll_deadzone = 14
+	sides.add_child(scroll)
+	var list := _col(scroll, 10)
+	list.size_flags_horizontal = SIZE_EXPAND_FILL
+	for i in all.size():
+		var b := _line(list, all[i].build.lead, all[i].name, Data.HEROES[all[i].hero].name + (", in use" if i == mine else ""), Vector2(0, 108), i == at, func(): show_builds(i))
+		b.mouse_filter = MOUSE_FILTER_PASS
+		if i == at:
+			_bring_into_view(scroll, b)
+
+	var p: Dictionary = all[at]
+	var right := _col(sides, 10)
+	right.size_flags_horizontal = SIZE_EXPAND_FILL
+	var title := _row(right, 14)
+	var named := LineEdit.new()
+	named.text = p.name
+	named.max_length = main.NAME_LETTERS
+	named.tooltip_text = "Name of this build"
+	named.custom_minimum_size = Vector2(400, TAP)
+	Look.dress_field(named)
+	# Every letter counts at once, so no way of leaving the page loses the name.
+	named.text_changed.connect(func(text: String): main.rename_preset(at, text))
+	named.text_submitted.connect(func(_text: String): show_builds(at))
+	title.add_child(named)
+	_label(title, "Tap the name to change it.", 21, Look.ASH).size_flags_vertical = SIZE_SHRINK_CENTER
+	var keys: Array = TreeView.Passives.keystones(p.build.tree).map(func(k): return _keystone_name(k))
+	_wrap(_label(right, "%s, %d points in the tree%s" % [Data.HEROES[p.hero].name, p.build.tree.size(), "" if keys.is_empty() else ": " + _some_names(keys, 3)], 23, Look.BONE, Look.strong), 700)
+	var skills: Array = p.build.links.values().reduce(func(a, r): return a + r, []).filter(func(k): return Data.SKILLS.has(k) and k != p.build.lead)
+	skills.push_front(p.build.lead)
+	_frames(right, skills.slice(0, 9).map(func(k): return ["main" if k == p.build.lead else ("aura" if Data.AURAS.has(k) else "skill"), k, -1]))
+	_wrap(_label(right, _some_names(skills.map(func(k): return Data.SKILLS[k].name), 5), 21, Look.ASH), 700)
+	var gone: Array = main.missing(at)
+	var wears: Array = p.gear.keys().filter(func(place): return not place in gone).map(func(place): return p.gear[place])
+	if wears.is_empty():
+		_label(right, "Wears nothing.", 21, Look.ASH)
+	else:
+		_frames(right, wears.map(func(id): return ["gear", _item_art(id), _grade(id)]))
+	var says := news
+	if not gone.is_empty():
+		says += (" " if says != "" else "") + "Broken since: %s. You keep what you wear there." % _some_names(gone.map(func(k): return Data.GEAR[k].to_lower()), 3)
+	if at != mine and main.would_lose(at):
+		says += (" " if says != "" else "") + "The build your %s has now is not saved, and this one takes its place." % Data.HEROES[p.hero].name
+	var note := _wrap(_label(right, says, 22, Look.CANDLE), 700)
+	note.size_flags_vertical = SIZE_EXPAND_FILL
+	var act := _row(right, 12)
+	var play := _button(act, "In use" if at == mine else "Take this build", func():
+		main.use_preset(at)
+		show_title(), Vector2(230, 88), true, false, "bell")
+	play.disabled = at == mine
+	var over := _button(act, "Tap again to replace" if sure == "over" else "Replace with mine", func():
+		if sure != "over":
+			show_builds(at, "over", "It keeps its name and takes over what your %s plays and wears now." % Data.HEROES[main.hero].name)
+			return
+		main.save_preset(at)
+		show_builds(at, "", "Replaced."), Vector2(270, 88), false, sure == "over")
+	over.disabled = at == mine
+	var drop := _button(act, "Tap again" if sure == "gone" else "Delete", func():
+		if sure != "gone":
+			show_builds(at, "gone", "This deletes the saved build. Your items stay.")
+			return
+		main.delete_preset(at)
+		show_builds(), Vector2(150, 88), false, sure == "gone")
+	(over if sure == "over" else (drop if sure == "gone" or play.disabled else play)).grab_focus()
+
+## A row of small frames: [[kind, icon, rarity], ...]
+func _frames(parent: Node, parts: Array) -> void:
+	var r := _row(parent, 8)
+	for part in parts:
+		var frame := SlotArt.new()
+		frame.kind = part[0]
+		frame.icon = _icon(part[1])
+		frame.custom_minimum_size = Vector2(68, 68)
+		if part[0] == "gear":
+			frame.rim = Look.CANDLE if part[2] < 0 else Look.GRADES[part[2]]
+			frame.nails = part[2] + 1
+		else:
+			frame.rim = Look.CANDLE if part[0] == "main" else Look.CHAIN
+		r.add_child(frame)
+
+func _some_names(names: Array, most: int) -> String:
+	return ", ".join(names.slice(0, most)) + (" and %d more" % (names.size() - most) if names.size() > most else "")
+
+func _keystone_name(key: String) -> String:
+	for n in TreeView.Passives.nodes.values():
+		if n.get("key", "") == key:
+			return n.name
+	return key
 
 func _bosses(id: String) -> String:
 	var all: Array = Data.MAPS[id].bosses
@@ -1010,6 +1123,9 @@ func show_item(id: String, sure := false) -> void:
 			show_item(id), Vector2(236, 88))
 		b.disabled = main.dust < cost
 	var hint := "A new roll uses the level the item was found on." if grade >= 0 else "A new roll uses the hardest level you have won. From rank 3 on a unique item has two random modifiers."
+	var needed: Array = main.presets_with(id)
+	if not needed.is_empty():
+		hint = "Part of your saved build %s. " % _some_names(needed, 2) + hint
 	_wrap(_label(right, ("Too little dust. Break items to get more. " if main.dust < cost else "") + hint, 21, Look.ASH), 700)
 
 ## Breaks all items of a rarity that nobody wears, now or always as soon as a run ends.
@@ -1017,7 +1133,7 @@ func show_breaking(sure := -1) -> void:
 	var page := _col(_open(show_items), 12)
 	var top := _heading(page, "Break items", show_items)
 	_label(top, "%d dust" % main.dust, 25, Look.BONE, Look.strong).size_flags_vertical = SIZE_SHRINK_CENTER
-	_wrap(_label(page, "Dust pays for new modifiers. What you wear is never broken, and unique items cannot be. The bag holds %d items, the rest turns to dust." % Loot.BAG, 23, Look.ASH), 1100)
+	_wrap(_label(page, "Dust pays for new modifiers. What you wear or keep in a saved build is never broken here, and unique items cannot be. The bag holds %d items, the rest turns to dust." % Loot.BAG, 23, Look.ASH), 1100)
 	for i in Loot.KINDS.size():
 		var line := _row(page, 14)
 		var frame := SlotArt.new()
@@ -1032,7 +1148,7 @@ func show_breaking(sure := -1) -> void:
 		t.alignment = BoxContainer.ALIGNMENT_CENTER
 		t.size_flags_horizontal = SIZE_EXPAND_FILL
 		_label(t, Loot.KINDS[i].name, 27, Look.GRADES[i], Look.strong)
-		_label(t, "%d in the bag and not worn, %d dust each" % [n, Loot.KINDS[i].dust], 21, Look.ASH)
+		_label(t, "%d in the bag and not in use, %d dust each" % [n, Loot.KINDS[i].dust], 21, Look.ASH)
 		var always: bool = main.auto_break[i]
 		_button(line, "New ones: %s" % ("break" if always else "keep"), func():
 			main.auto_break[i] = not always

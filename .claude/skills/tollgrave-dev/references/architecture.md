@@ -54,7 +54,7 @@ Helpers to ask: `sup("id")` whether the acting skill has that support, `has("id"
 
 ## How a build is stored
 
-`{"weapon", "lead", "passives": [2], "tree": [ids], "links": {"weapon": [6], "armor": [6], "helmet": [4], "gloves": [4], "shoes": [4]}, "forms"}`. An empty socket is `""`. Sockets belong to the place on the body and not to the item, so changing items never breaks a build. Tests may use the older short form with `main`, `supports`, `move`, `second`. `Data.linked` translates it.
+`{"weapon", "lead", "passives": [2], "tree": [ids], "links": {"weapon": [6], "armor": [6], "helmet": [4], "gloves": [4], "shoes": [4]}, "forms"}`. An empty socket is `""`. Sockets belong to the place on the body and not to the item, so changing items never breaks a build. A saved build in `main.presets` is `{"name", "hero", "build", "gear"}`, always a copy. Tests may use the older short form with `main`, `supports`, `move`, `second`. `Data.linked` translates it.
 
 ## Speed
 

@@ -82,6 +82,16 @@ static func bare(b: Button) -> void:
 	b.add_theme_stylebox_override("hover", slab(Color(1, 1, 1, 0.07), Color(0, 0, 0, 0), 0, 0))
 	b.add_theme_stylebox_override("pressed", slab(Color(0, 0, 0, 0.35), Color(0, 0, 0, 0), 0, 0))
 
+## A field to write in: sunk into the stone instead of raised like a button.
+static func dress_field(f: LineEdit) -> void:
+	f.add_theme_stylebox_override("normal", slab(Color("0d0e12"), CHAIN, 1))
+	f.add_theme_stylebox_override("focus", slab(Color("0d0e12"), BONE, 3, 3))
+	f.add_theme_font_override("font", strong)
+	f.add_theme_font_size_override("font_size", 30)
+	f.add_theme_color_override("font_color", BONE)
+	f.add_theme_color_override("caret_color", CANDLE)
+	f.add_theme_color_override("selection_color", Color("8a5a17"))
+
 static func dress(b: Button, main := false, chosen := false) -> void:
 	var face := CANDLE if main else (Color("3d3423") if chosen else STONE)
 	var seam := Color("8a5a17") if main else (CANDLE if chosen else EDGE)
