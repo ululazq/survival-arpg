@@ -1218,6 +1218,8 @@ func _check_map_mods() -> void:
 	want.call("worst-case 4-mod map steps without error", worst.state in ["run", "levelup", "dead", "won"])
 	# Reroll and find bonus helpers.
 	var m = Main.new()
+	m.audio = Silent.new()
+	m.saving = false
 	m.dust = 20
 	m.maps_bag["m1"] = {"map": "graveyard", "level": 2, "kind": 4, "mods": ["swarming", "parched", "cruel", "armored"]}
 	want.call("map_find sums modifier bonuses", is_equal_approx(Data.map_find(m.maps_bag.m1.mods), 1.15))
@@ -1238,6 +1240,8 @@ func _check_atlas_tree() -> void:
 	want.call("connected branch is valid", AtlasScript.valid(["root", "h1", "h2", "h4"]))
 	want.call("removing bridge invalidates branch", not AtlasScript.valid(["root", "h2"]))
 	var m = Main.new()
+	m.audio = Silent.new()
+	m.saving = false
 	m.beaten = {"graveyard": 2, "abbey": 1, "crypt": 1}
 	want.call("one point per beaten map", m.atlas_points() == 3)
 	want.call("cannot take h1 before root", not m.toggle_atlas("h1"))
