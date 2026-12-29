@@ -575,7 +575,7 @@ func _slowness(l: Link) -> float:
 
 ## How much faster than normal the main skill and the basic attack are.
 func _haste() -> float:
-	var speed := 1.0 + 0.12 * up("hands") + m("aspd") + 0.18 * lit.get("v_haste", 0.0)
+	var speed: float = 1.0 + 0.12 * up("hands") + m("aspd") + 0.18 * lit.get("v_haste", 0.0)
 	if hero_id == "reaver":
 		speed += 0.3 * (1.0 - hp / max_hp)
 	return speed * (1.7 if rage_t > 0.0 else 1.0) * (1.4 if has("tempo") else 1.0)
@@ -1239,7 +1239,7 @@ func _raise(kind: String, at: Vector2, life: float) -> void:
 func _minions(dt: float) -> void:
 	for g in minions:
 		cur = g.mine
-		var pace := (1.4 if sup("frenzy") else 1.0) * (1.0 + 0.15 * lit.get("v_bone", 0.0))
+		var pace: float = (1.4 if sup("frenzy") else 1.0) * (1.0 + 0.15 * lit.get("v_bone", 0.0))
 		g.t -= dt
 		g.age += dt
 		g.next -= dt
