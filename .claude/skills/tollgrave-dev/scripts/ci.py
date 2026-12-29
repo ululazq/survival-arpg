@@ -88,8 +88,9 @@ def log(job):
 
 
 def logs(rows):
+    # A job that was skipped has no log.
     with concurrent.futures.ThreadPoolExecutor(8) as pool:
-        return list(pool.map(log, rows))
+        return list(pool.map(lambda j: [] if j["conclusion"] == "skipped" else log(j), rows))
 
 
 def report(run):

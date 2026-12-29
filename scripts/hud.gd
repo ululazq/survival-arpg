@@ -240,6 +240,11 @@ func _line(parent: Node, art: String, head: String, sub: String, box: Vector2, c
 		_label(t, sub, 19, Look.ASH).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return b
 
+## Height a _line needs for its second text, when that text is this wide.
+func _line_height(sub: String, width: float) -> float:
+	var rows := roundi(Look.body.get_multiline_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, width, 19).y / Look.body.get_height(19))
+	return 20.0 + Look.strong.get_height(23) + rows * (Look.body.get_height(19) - 6.0) + 4.0
+
 ## Button with a framed icon above a short name. The frame shows what the piece is.
 func _tile(parent: Node, art: String, text: String, box: Vector2, chosen: bool, action: Callable, tint := Look.BONE, kind := "skill", caption := "") -> Button:
 	var b := _button(parent, "", action, box, false, chosen)
@@ -1233,7 +1238,7 @@ func show_end() -> void:
 	var won: bool = sim.state == "won"
 	var c := CenterContainer.new()
 	_open(show_title).add_child(c)
-	var box := _col(c, 14)
+	var box := _col(c, 5)
 	var place: Dictionary = Data.MAPS[sim.map_id]
 	var slain: String = Data.BOSSES[place.bosses[0]].name + " is dead" if place.bosses.size() == 1 else "All of them are dead"
 	_label(box, slain if won else "You fell", 60, Look.BONE, Look.title)
@@ -1253,9 +1258,9 @@ func show_end() -> void:
 		found.add_theme_constant_override("v_separation", 10)
 		box.add_child(found)
 		for id in best.slice(0, 4):
-			# About 50 letters fit in a row here. The longest mythic items need five rows, and two such lines still fit the screen.
+			# As high as its text, because four long mythic items must leave room for the buttons below.
 			var says := _item_text(id)
-			_line(found, _item_art(id), _item_name(id), says, Vector2(600, maxi(116, 46 + 24 * ceili(says.length() / 50.0))), false, func():
+			_line(found, _item_art(id), _item_name(id), says, Vector2(600, maxf(108, _line_height(says, 500))), false, func():
 				item_place = main.slot_of(id)
 				if main.gear.get(item_place, "") != id:
 					main.toggle(id)
