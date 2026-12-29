@@ -11,6 +11,7 @@ uniform vec2 plan_at;
 uniform vec2 plan_size = vec2(1.0);
 uniform float planned = 0.0;
 uniform int deep = 0; // what lies beyond: 0 dark earth, 1 water, 2 abyss, 3 lava, 4 stars
+uniform int rich = 0; // 1 adds relief, moss and drifting clouds, 2 adds puddles
 varying vec3 spot;
 varying vec3 lamp;
 
@@ -29,7 +30,36 @@ void fragment() {
 	vec3 base = mix(a * tone, b * vec3(0.86, 0.72, 0.66), dirt);
 	base *= mix(1.0, 0.55, smoothstep(0.05, 0.0, abs(big + (fine - 0.5) * 0.22 - dirt_from - 0.015))); // dark seam where earth meets stone
 	base *= 0.72 + 0.6 * texture(noise, at / 27.0 + 0.4).r;
-	vec3 c = base * (vec3(0.34, 0.36, 0.5) + lamp);
+	vec3 moonlight = vec3(0.34, 0.36, 0.5);
+	float wet = 0.0;
+	if (rich > 0) {
+		// The picture of the stones lit from one side, so joints and chips look carved.
+		float here = dot(a, vec3(0.333));
+		float beside = dot(texture(stone, (at + vec2(-0.05, 0.06)) / 4.7).rgb, vec3(0.333));
+		base *= mix(clamp(1.0 + (here - beside) * 5.0, 0.55, 1.6), 1.0, dirt);
+		float green = smoothstep(0.5, 0.7, texture(noise, at / 13.0 + 0.23).r + (fine - 0.5) * 0.5) * (1.0 - dirt * 0.6);
+		base = mix(base, dot(base, vec3(0.333)) * vec3(0.62, 0.98, 0.5), green * 0.62);
+		moonlight *= mix(0.6, 1.35, smoothstep(0.35, 0.68, texture(noise, at / 47.0 + vec2(TIME * 0.005, TIME * 0.002)).r));
+	}
+	vec3 c = base * (moonlight + lamp);
+	if (rich > 1) {
+		wet = smoothstep(0.585, 0.625, texture(noise, at / 21.0 + 0.61).r + (fine - 0.5) * 0.08);
+		if (wet > 0.0) {
+			vec2 ripple = vec2(texture(noise, at / 1.9 + TIME * 0.02).r, texture(noise, at / 1.7 - TIME * 0.023).r) - 0.5;
+			vec3 up = normalize(vec3(ripple.x * 0.16, 1.0, ripple.y * 0.16));
+			vec3 mirror = reflect(normalize(spot - CAMERA_POSITION_WORLD), up);
+			vec3 seen = vec3(0.022, 0.028, 0.055) + vec3(0.22, 0.27, 0.42) * pow(max(dot(mirror, normalize(vec3(-0.25, 0.8, -0.55))), 0.0), 26.0);
+			for (int i = 0; i < 8; i++) {
+				if (lamps[i].w > 0.0) {
+					vec3 to = lamps[i].xyz - spot;
+					float near = max(0.0, 1.0 - length(to) / (lamps[i].w * 1.3));
+					seen += lamp_tints[i].rgb * near * pow(max(dot(mirror, normalize(to)), 0.0), 30.0) * 0.9;
+				}
+			}
+			c = mix(c, c * 0.3 + seen, wet * 0.9);
+			c += vec3(0.02, 0.024, 0.035) * smoothstep(0.5, 0.0, abs(wet - 0.5)); // a wet edge
+		}
+	}
 	if (planned > 0.5) {
 		float inside = texture(plan, (at - plan_at) / plan_size).r + (fine - 0.5) * 0.12;
 		float off = smoothstep(0.5, 0.44, inside);

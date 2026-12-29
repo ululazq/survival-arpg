@@ -50,6 +50,8 @@ const FRAMES := 94
 const MONSTER_TRIS := 1900
 const SHADOW_TRIS := 500
 
+## Built by tools/make_props.py for the graveyard. The others above are the KayKit models.
+const GOTHIC := ["goth_stone_a", "goth_stone_b", "goth_cross", "goth_mourner", "goth_obelisk", "goth_tomb", "goth_fence", "goth_fence_plain", "goth_fence_broken", "goth_ruin", "goth_chapel", "goth_tree_a", "goth_tree_b"]
 const PROPS := ["gravestone", "gravemarker_A", "gravemarker_B", "grave_A", "grave_A_destroyed", "grave_B", "post_skull", "coffin", "bone_A", "skull",
 	"ribcage", "shrine_candles", "post_lantern", "lantern_standing", "candle_triple", "fence", "fence_broken", "fence_pillar",
 	"tree_dead_small", "tree_dead_medium", "tree_dead_large", "tree_pine_orange_medium", "tree_pine_orange_large", "crypt", "pillar", "plaque_candles",

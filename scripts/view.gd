@@ -7,6 +7,7 @@ const Models = preload("res://scripts/models.gd")
 const Actor = preload("res://scripts/actor.gd")
 const Batch = preload("res://scripts/batch.gd")
 const Trials = preload("res://scripts/trials.gd")
+const Wild = preload("res://scripts/wild.gd")
 const U := 32.0
 const FIRE := Color(1.0, 0.5, 0.14)
 const COLD := Color(0.5, 0.85, 1.0)
@@ -19,6 +20,13 @@ const TINTS := {"fire": FIRE, "cold": COLD, "light": SPARK, "poison": ROT}
 const TEAL := Color(0.35, 1.0, 0.78)
 enum { DISC, RING, LIGHT, SPLINTER, CRACKS, BEAM, SMOKE, RUNE, FLAME, SLAB, WEDGE, BAND }
 const MAX_MOTES := 360
+## Solid shapes of an effect: a tongue of flame, a puff of fire or smoke, a crystal.
+enum { TONGUE, PUFF, ICE }
+const MAX_FORMS := 130
+const GHOST := Color(0.62, 0.5, 1.0)
+## The graveyard's own models, used from medium graphics on: [model, size beside the one it replaces].
+const FINE := {"gravestone": ["goth_stone_a", 1.0], "gravemarker_A": ["goth_stone_b", 0.95], "gravemarker_B": ["goth_cross", 0.85], "coffin": ["goth_tomb", 1.05], "grave_A": ["goth_obelisk", 1.0],
+	"grave_B": ["goth_mourner", 1.0], "tree_dead_medium": ["goth_tree_b", 1.0], "tree_dead_large": ["goth_tree_a", 1.15], "fence": ["goth_fence", 1.0], "fence_broken": ["goth_fence_broken", 1.0], "crypt": ["goth_chapel", 0.95]}
 ## Walk speed of the baked cycle for each kind, in cycles per second.
 const PACE := [1.0, 1.7, 1.0, 0.85, 0.9, 1.0, 1.0, 1.5]
 const SIZE := [0.82, 0.8, 0.86, 1.2, 0.92, 0.8, 0.86, 0.86]
@@ -45,7 +53,7 @@ const BOSS_LOOK := {
 ## Look of each map. "edge" stands on the border of the floor, "low" on the side of the camera, "" leaves a gap. "beyond" grows
 ## outside, "near" where tall things would hide the hero. "deep" is what lies there: 0 dark earth, 1 water, 2 abyss, 3 lava, 4 stars.
 const STYLE := {
-	"graveyard": {"tone": Vector3(0.8, 0.86, 1.08), "dirt": 0.55, "deep": 0, "edge": ["fence", "fence", "fence", "fence_broken"], "low": ["fence", "fence_broken"],
+	"graveyard": {"fine": true, "tone": Vector3(0.8, 0.86, 1.08), "dirt": 0.55, "deep": 0, "edge": ["fence", "fence", "fence", "fence_broken"], "low": ["fence", "fence_broken"],
 		"beyond": ["tree_dead_large", "tree_pine_orange_large", "grave_A", "grave_B", "gravestone"], "near": ["gravestone", "gravemarker_A", "gravemarker_B"], "fill": 0.34,
 		"small": ["bone_A", "path_A", "path_B", "bone_C"], "lamp": ["post_lantern", 0.8, 2.3]},
 	"village": {"tone": Vector3(0.92, 0.96, 0.8), "dirt": 0.42, "deep": 0, "edge": ["fence", "fence_broken", "hall_barrier", ""], "low": ["hall_barrier", "fence_broken", ""],
@@ -110,6 +118,15 @@ var prop_batches := {}
 var see_through: Array = [] # materials that open where they would hide the hero
 var lanterns: Array = []
 var shade: Texture2D
+var wild := Wild.new() # grass and mist
+var fine := false      # this map has the new look, and the setting allows it
+var looks := 2         # copy of the setting, see main.gd
+var tongues: Batch
+var puffs: Batch
+var crystals: Batch
+var cuts: Batch
+var forms: Array = []  # solid shapes of effects
+var jag := RandomNumberGenerator.new() # for shapes that must stay the same over some frames
 
 var motes: Array = []  # sparks and smoke
 var bits: Array = []   # flying splinters of bone, stone and ice
@@ -186,17 +203,46 @@ func _ready() -> void:
 	stones = Batch.new(self, rock, _shader("solid", true), 80)
 	blades = Batch.new(self, load(Models.DIR + "weapon_sword.res"), _shader("solid", true), 90)
 	axes = Batch.new(self, load(Models.DIR + "weapon_hatchet.res"), _shader("solid", true), 60)
-	for id in Models.PROPS:
+	var blaze := _shader("blaze")
+	blaze.set_shader_parameter("noise", noise)
+	tongues = Batch.new(self, _tongue_mesh(), blaze, 150)
+	var lump := SphereMesh.new()
+	lump.radial_segments = 14
+	lump.rings = 8
+	lump.radius = 1.0
+	lump.height = 2.0
+	puffs = Batch.new(self, lump, blaze.duplicate(), 150)
+	var ice := _shader("ice", true)
+	ice.set_shader_parameter("noise", noise)
+	crystals = Batch.new(self, _shard_mesh(), ice, 260)
+	var cut := _shader("cut")
+	cut.set_shader_parameter("noise", noise)
+	cuts = Batch.new(self, _ring_mesh(), cut, 160, 6)
+	add_child(wild)
+	var fog := _shader("mist", true)
+	fog.set_shader_parameter("noise", noise)
+	wild.setup(_shader("grass", true), fog)
+	for id in Models.PROPS + Models.GOTHIC:
 		var paint := _shader("solid", true)
 		see_through.append(paint)
 		prop_batches[id] = Batch.new(self, load(Models.DIR + "prop_%s.res" % id), paint, 200)
 	get_viewport().size_changed.connect(_sharpness)
+	if main:
+		looks = main.looks
 	_sharpness()
 
-## 3D is drawn at 900 lines at most. On dense phone screens the difference is hard to see and the chip stays cool.
+## 3D is drawn at 720, 900 or 1080 lines at most. On dense phone screens the difference is hard to see and the chip stays cool.
 func _sharpness() -> void:
 	var lines := float(DisplayServer.window_get_size().y)
-	get_viewport().scaling_3d_scale = clampf(900.0 / maxf(lines, 1.0), 0.5, 1.0)
+	get_viewport().scaling_3d_scale = clampf([720.0, 900.0, 1080.0][looks] / maxf(lines, 1.0), 0.5, 1.0)
+
+## Takes over the "Graphics" setting. Only called between runs.
+func apply_looks() -> void:
+	looks = main.looks
+	_sharpness()
+	props.clear()
+	if sim == null and hero_node:
+		show_title(main.hero, main.weapon_of(main.hero))
 
 func _shader(id: String, lit := false) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
@@ -236,6 +282,57 @@ func _ring_mesh() -> ArrayMesh:
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
 	return m
 
+## A flame from 0 to 1 in height, round below and pointed above.
+func _tongue_mesh() -> ArrayMesh:
+	var a := []
+	a.resize(Mesh.ARRAY_MAX)
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var uv := PackedVector2Array()
+	var idx := PackedInt32Array()
+	var side := [[0.0, 0.12], [0.1, 0.34], [0.28, 0.42], [0.5, 0.33], [0.75, 0.16], [1.0, 0.0]]
+	for y in side.size():
+		for i in 10:
+			var d := Vector2.from_angle(TAU * i / 9.0)
+			v.append(Vector3(d.x * side[y][1], side[y][0], d.y * side[y][1]))
+			n.append(Vector3(d.x, 0.7 * side[y][0] - 0.35, d.y).normalized())
+			uv.append(Vector2(i / 9.0, side[y][0]))
+			if y > 0 and i < 9:
+				var at := y * 10 + i
+				for k in [at - 10, at, at - 9, at - 9, at, at + 1]:
+					idx.append(k)
+	a[Mesh.ARRAY_VERTEX] = v
+	a[Mesh.ARRAY_NORMAL] = n
+	a[Mesh.ARRAY_TEX_UV] = uv
+	a[Mesh.ARRAY_INDEX] = idx
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	return m
+
+## A six-sided crystal from 0 to 1 in height with flat faces.
+func _shard_mesh() -> ArrayMesh:
+	var a := []
+	a.resize(Mesh.ARRAY_MAX)
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var rows := [[0.0, 0.3], [0.55, 0.42], [1.0, 0.0]]
+	for y in 2:
+		for i in 6:
+			var p := []
+			for k in [[y, i], [y + 1, i], [y, i + 1], [y, i + 1], [y + 1, i], [y + 1, i + 1]]:
+				var turn: float = TAU * k[1] / 6.0
+				p.append(Vector3(cos(turn) * rows[k[0]][1], rows[k[0]][0], sin(turn) * rows[k[0]][1]))
+			var mid := TAU * (i + 0.5) / 6.0
+			var flat: Vector3 = Vector3(cos(mid), -0.2 if y == 0 else 0.8, sin(mid)).normalized()
+			for k in (6 if y == 0 else 3):
+				v.append(p[k])
+				n.append(flat)
+	a[Mesh.ARRAY_VERTEX] = v
+	a[Mesh.ARRAY_NORMAL] = n
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	return m
+
 ## Eight flat faces between -1 and 1.
 func _crystal_mesh() -> ArrayMesh:
 	var a := []
@@ -264,6 +361,9 @@ func _calm() -> bool:
 
 ## Puts one thing where only the chunks around the camera are looked through when drawing.
 func _put(id: String, p: Vector3, yaw: float, size: Vector3) -> void:
+	if fine and FINE.has(id):
+		size *= FINE[id][1]
+		id = FINE[id][0]
 	var key := Vector2i(floori(p.x / CHUNK), floori(p.z / CHUNK))
 	if not props.has(key):
 		props[key] = []
@@ -275,6 +375,8 @@ func _lay_out() -> void:
 	lanterns.clear()
 	var land = sim.land
 	var style: Dictionary = STYLE[sim.map_id]
+	fine = looks > 0 and style.get("fine", false)
+	wild.start(looks if fine else 0, land, style.dirt)
 	var dice := RandomNumberGenerator.new()
 	dice.seed = sim.seed_n
 	var cell: float = land.CELL / U
@@ -308,6 +410,9 @@ func _lay_out() -> void:
 						behind = behind or (dy < 0 and absi(dx) < 2)
 			if close:
 				var pool: Array = style.near if behind else style.beyond
+				if fine and not behind and dice.randf() < 0.09 and not _floor_beside(land, x, y):
+					_put("goth_ruin", here, dice.randf_range(-0.25, 0.25), Vector3.ONE * dice.randf_range(0.7, 0.85))
+					continue
 				_put(pool[dice.randi() % pool.size()], here + Vector3(dice.randf_range(-0.35, 0.35), -0.6 if style.deep == 1 else 0.0, dice.randf_range(-0.35, 0.35)), dice.randf_range(-0.6, 0.6), Vector3.ONE * dice.randf_range(0.7, 0.95))
 	for s in land.solids:
 		if s[2] == "lamp":
@@ -328,12 +433,22 @@ func _lay_out() -> void:
 	paint.set_shader_parameter("plan_at", land.base / U)
 	paint.set_shader_parameter("plan_size", Vector2(land.w, land.h) * cell)
 	paint.set_shader_parameter("planned", 1.0)
+	paint.set_shader_parameter("rich", looks if fine else 0)
 	paint.set_shader_parameter("deep", style.deep)
 	paint.set_shader_parameter("tone", style.tone)
 	paint.set_shader_parameter("dirt_from", style.dirt)
 
+func _floor_beside(land, x: int, y: int) -> bool:
+	for dx in [-1, 1]:
+		if x + dx >= 0 and x + dx < land.w and land.open[y * land.w + x + dx] == 1:
+			return true
+	return false
+
 ## The corner of the graveyard behind the title.
 func _lay_out_title() -> void:
+	fine = looks > 0
+	wild.start(looks, null, 0.55)
+	ground.material_override.set_shader_parameter("rich", looks)
 	props.clear()
 	lanterns.clear()
 	for p in [["gravestone", -1.9, -1.8, 0.3, 0.9], ["gravemarker_A", 2.2, -1.0, -0.4, 1.0], ["shrine_candles", 1.7, 0.5, -0.5, 0.9], ["tree_dead_large", -3.9, -4.6, 0.4, 1.2],
@@ -402,6 +517,7 @@ func _forget() -> void:
 	bits.clear()
 	stains.clear()
 	flares.clear()
+	forms.clear()
 	minion_yaw.clear()
 	shake = 0.0
 	end_age = 0.0
@@ -438,6 +554,8 @@ func advance(dt: float) -> void:
 		sim.fx = sim.fx.filter(func(f): return f.t < f.life)
 		if sim.state == "won" and end_age < 1.0 and randf() < dt * 14.0:
 			_blast(at(sim.boss.pos + Vector2(randf_range(-45, 45), randf_range(-45, 45)), randf_range(0.5, 3.0)), 1.6, FIRE)
+	if fine and not _calm():
+		_step_night(dt)
 	shake = maxf(shake - dt * 26.0, sim.jolt)
 	sim.jolt = 0.0
 	for f in sim.fx:
@@ -446,6 +564,9 @@ func advance(dt: float) -> void:
 			_started(f)
 	for b in sim.bolts:
 		if b.blast > 0.0 and randf() < dt * 60.0:
+			if looks > 0 and b.el == "fire":
+				form(PUFF, at(b.pos, 0.9) + _any() * 0.1, _any() * 0.5 + Vector3(0, 0.6, 0), 0.42, Vector3.ONE * 0.2 * b.size, FIRE, 0.1, 0.7)
+				continue
 			mote(at(b.pos, 0.9) + _any() * 0.15, _any() * 0.5 + Vector3(0, 0.5, 0), 0.4, 0.3 * b.size, _hue(b.el, FIRE), FLAME if b.el == "fire" else SMOKE)
 		elif b.look == "orb" and randf() < dt * 30.0:
 			mote(at(b.pos, 1.0) + _any() * 0.4, _any() * 0.4, 0.5, 0.35, COLD, SMOKE, 0.6)
@@ -494,6 +615,11 @@ func _step_bits(dt: float) -> void:
 			b.pos.y = 0.08
 			b.v = Vector3(b.v.x * 0.4, -b.v.y * 0.3, b.v.z * 0.4)
 	bits = bits.filter(func(b): return b.t < b.life)
+	for f in forms:
+		f.t += dt
+		f.pos += f.v * dt
+		f.v *= 1.0 - minf(1.0, 3.0 * dt)
+	forms = forms.filter(func(f): return f.t < f.life)
 
 ## Animations for each weapon and main skill: name, part of the clip, and the least time it takes.
 func _swing_now(what: String, seconds: float) -> void:
@@ -674,6 +800,30 @@ func chip(p: Vector3, n: int, c: Color, speed: float, size: float, life := 0.9, 
 		v.y = absf(v.y) * 1.2 + 1.5
 		bits.append({"pos": p + _any() * 0.15, "v": v, "t": 0.0, "life": life * randf_range(0.7, 1.1), "size": size * randf_range(0.5, 1.2), "c": c, "axis": _any().normalized(), "glow": glow})
 
+## A solid shape that moves, grows by the factor grow and burns away.
+func form(kind: int, p: Vector3, v: Vector3, life: float, size: Vector3, c: Color, heat := 0.2, grow := 1.4, turn := Basis.IDENTITY) -> void:
+	if forms.size() < (MAX_FORMS / 3 if _calm() else MAX_FORMS):
+		forms.append({"kind": kind, "pos": p, "v": v, "t": 0.0, "life": life, "size": size, "c": c, "heat": heat, "grow": grow, "turn": turn, "seed": randf()})
+
+## An explosion with a body: a core that turns to smoke, flames around it and a few that stay on the ground.
+func _boom(p: Vector3, r: float, c: Color, big: bool) -> void:
+	form(PUFF, p + Vector3(0, r * 0.25, 0), Vector3(0, 0.8, 0), 0.5 if big else 0.36, Vector3.ONE * r * 0.5, c, 0.45, 1.5)
+	var n := 6 if big else 2
+	var from := randf() * TAU
+	for i in n:
+		var d := Vector3.RIGHT.rotated(Vector3.UP, from + TAU * i / n + randf_range(-0.3, 0.3))
+		form(PUFF, p + d * r * 0.35 + Vector3(0, r * 0.2, 0), d * r * 1.1 + Vector3(0, randf_range(0.8, 2.2), 0), randf_range(0.5, 0.85) if big else 0.4, Vector3.ONE * r * randf_range(0.24, 0.36), c, 0.3, 1.5)
+	n = 9 if big else 4
+	for i in n:
+		var d := Vector3.RIGHT.rotated(Vector3.UP, from + TAU * (i + 0.5) / n)
+		var size := r * randf_range(0.5, 0.8)
+		form(TONGUE, p + d * r * 0.5 - Vector3(0, 0.1, 0), d * r * 0.8, randf_range(0.35, 0.55), Vector3(size * 0.65, size * 1.25, size * 0.65), c, 0.2, 1.25, Basis(Vector3.UP.cross(d), 0.55))
+	if big:
+		for i in 4:
+			var d := Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU) * r * randf_range(0.2, 0.75)
+			var size := randf_range(0.35, 0.6)
+			form(TONGUE, p + d - Vector3(0, 0.08, 0), Vector3.ZERO, randf_range(0.9, 1.4), Vector3(size * 0.7, size, size * 0.7), c, 0.15, 0.7)
+
 func flare(p: Vector3, reach: float, c: Color, life: float) -> void:
 	flares.append({"pos": p, "reach": reach, "c": c, "t": 0.0, "life": life})
 
@@ -697,7 +847,10 @@ func _started(f: Dictionary) -> void:
 	match f.kind:
 		"fire":
 			var big: bool = f.r >= 112.0
-			burst(p + Vector3(0, 0.4, 0), 14 if big else 5, FIRE, r * 2.2, 0.6, r * 0.42, FLAME)
+			if looks > 0:
+				_boom(p, r, FIRE, big)
+			else:
+				burst(p + Vector3(0, 0.4, 0), 14 if big else 5, FIRE, r * 2.2, 0.6, r * 0.42, FLAME)
 			burst(p, 8 if big else 3, Color(1.0, 0.75, 0.35), r * 3.4, 0.6, 0.07, SPLINTER, 1.0, 7.0)
 			flare(p + Vector3(0, 1.0, 0), r * 3.2, FIRE, 0.45 if big else 0.25)
 			if big:
@@ -755,9 +908,28 @@ func _started(f: Dictionary) -> void:
 			for i in 4:
 				flare(p + Vector3(0, 1.0, 0) + dir * r * (i + 0.5) / 4.0, 4.5, _hue(f.el, STEEL), 0.35)
 		"flick":
-			burst(at(f.from, 1.0), 5, Color(0.55, 0.5, 0.9, 0.55), 1.6, 0.4, 0.5, SMOKE, 0.4)
+			if looks > 0:
+				# The place left behind falls apart, the new one opens with a flash of cuts.
+				var hue := _hue(f.el, GHOST)
+				for i in 3:
+					form(PUFF, at(f.from, 0.35 + 0.5 * i) + _any() * 0.15, Vector3(0, 0.9, 0) + _any() * 0.4, 0.34, Vector3(0.3, 0.42, 0.3), hue, -0.1, 0.8)
+				form(PUFF, p + Vector3(0, 0.9, 0), Vector3.ZERO, 0.2, Vector3.ONE * 0.4, hue, 0.6, 1.9)
+				chip(p, 2, Color(0.42, 0.41, 0.48), 4.0, 0.1, 0.5)
+			else:
+				burst(at(f.from, 1.0), 5, Color(0.55, 0.5, 0.9, 0.55), 1.6, 0.4, 0.5, SMOKE, 0.4)
 			burst(p + Vector3(0, 0.9, 0), 6, _hue(f.el, STEEL), 6.0, 0.3, 0.1, SPLINTER, 1.0, 6.0)
 			flare(p + Vector3(0, 1.0, 0), 4.0, _hue(f.el, Color(0.6, 0.65, 1.0)), 0.16)
+		"slash", "spin":
+			var look: String = f.get("look", "phys")
+			if looks > 0 and look != "basic" and r > 2.4:
+				# A heavy blow tears the ground along its way.
+				var wide := 1.2 if f.kind == "slash" else PI
+				for i in 5:
+					var a: float = f.ang + lerpf(-wide, wide, (i + randf()) / 5.0)
+					var d := Vector3(cos(a), 0, sin(a))
+					form(PUFF, p + d * r * 0.8, d * 1.6 + Vector3(0, 0.9, 0), 0.5, Vector3.ONE * randf_range(0.2, 0.34), _hue(look, Color(0.44, 0.42, 0.48)), -0.35, 1.6)
+					chip(p + d * r * 0.8, 1, Color(0.42, 0.41, 0.48), 4.5, 0.15, 0.6)
+				flare(p + Vector3(0, 1.0, 0), r * 1.7, _hue(look, Color(1.0, 0.85, 0.6)), 0.16)
 		"guard":
 			burst(p + Vector3(0, 0.9, 0), 4, Color(1.0, 0.85, 0.5), 5.0, 0.25, 0.08, SPLINTER, 1.0, 6.0)
 		"heal":
@@ -790,6 +962,9 @@ func _line(a: Vector3, b: Vector3, width: float, c: Color, add := 1.0) -> void:
 
 ## A jagged bolt with a few branches.
 func _bolt(a: Vector3, b: Vector3, fade: float, width := 0.13, branch := true) -> void:
+	if looks > 0:
+		_fork(a, b, fade, width, branch)
+		return
 	var n := maxi(3, int(a.distance_to(b) / 0.9))
 	var last := a
 	for i in range(1, n + 1):
@@ -802,11 +977,54 @@ func _bolt(a: Vector3, b: Vector3, fade: float, width := 0.13, branch := true) -
 			_line(p, p + _any() * 1.3, width * 0.8, Color(0.6, 0.72, 1.0, 0.7 * fade))
 		last = p
 
+## The same bolt with a shape of its own: it holds for a moment, jumps to the next shape, and ends in a star.
+func _fork(a: Vector3, b: Vector3, fade: float, width: float, branch: bool) -> void:
+	jag.seed = hash([int(b.x * 3.0), int(b.z * 3.0), int(clock * 15.0)])
+	var long := a.distance_to(b)
+	var n := clampi(int(long / 0.75), 3, 18)
+	var points := [a]
+	var wander := Vector3.ZERO
+	for i in range(1, n):
+		wander = wander * 0.55 + Vector3(jag.randf_range(-1, 1), jag.randf_range(-1, 1), jag.randf_range(-1, 1)) * minf(0.5, long * 0.12)
+		points.append(a.lerp(b, float(i) / n) + wander)
+	points.append(b)
+	for i in n:
+		var k := width * (1.0 - 0.45 * i / n)
+		_line(points[i], points[i + 1], k * 4.2, Color(0.3, 0.38, 1.0, 0.4 * fade))
+		_line(points[i], points[i + 1], k * 1.7, Color(0.58, 0.68, 1.0, 0.95 * fade))
+		_line(points[i], points[i + 1], k * 0.7, Color(1.0, 1.0, 1.0, fade))
+		if branch and jag.randf() < 0.36:
+			var p: Vector3 = points[i + 1]
+			var way: Vector3 = (points[i + 1] - points[i]).normalized() * 0.55
+			for j in 3:
+				way = (way + Vector3(jag.randf_range(-1, 1), jag.randf_range(-0.8, 0.3), jag.randf_range(-1, 1)) * 0.5).normalized() * 0.6
+				_line(p, p + way, k * (1.6 - 0.4 * j), Color(0.45, 0.56, 1.0, 0.7 * fade))
+				_line(p, p + way, k * (0.6 - 0.15 * j), Color(0.92, 0.95, 1.0, fade))
+				p += way
+	if width > 0.1:
+		_bill(LIGHT, b, 1.5, Color(0.5, 0.62, 1.0, 0.9 * fade))
+		for i in 4:
+			var d := Vector3.RIGHT.rotated(Vector3.UP, jag.randf() * TAU) * jag.randf_range(0.6, 1.3)
+			_line(b + Vector3(0, 0.12, 0), b + d + Vector3(0, 0.12, 0), 0.09, Color(0.65, 0.76, 1.0, fade))
+
+## A crystal that points along way, long and thick metres.
+func _ice(p: Vector3, way: Vector3, long: float, thick: float, c: Color) -> void:
+	crystals.add(Basis(Quaternion(Vector3.UP, way.normalized())) * Basis.from_scale(Vector3(thick, long, thick)), p, c, Color(0, 0, 0, 0))
+
+## A flame that burns along way.
+func _tongue(p: Vector3, way: Vector3, long: float, thick: float, c: Color, seed: float, heat := 0.25, age := 0.0) -> void:
+	tongues.add(Basis(Quaternion(Vector3.UP, way.normalized())) * Basis.from_scale(Vector3(thick, long, thick)), p, Color(c, 1.0), Color(age, seed, 0.0, heat))
+
+## Fireflies over the graves.
+func _step_night(dt: float) -> void:
+	if randf() < dt * 5.0:
+		mote(focus + Vector3(randf_range(-15, 15), randf_range(0.3, 1.6), randf_range(-11, 7)), Vector3(randf_range(-0.4, 0.4), randf_range(0.05, 0.3), randf_range(-0.3, 0.3)), randf_range(2.0, 3.5), 0.07, Color(0.75, 0.95, 0.5, 0.8), LIGHT, 1.0)
+
 ## A blade trail. ang is where the blade is now, sweep how much of the ring glows, side which way it turned.
 func _arc(p: Vector3, r: float, ang: float, sweep: float, thick: float, c: Color, side := 1.0, tilt := Vector3.UP, seed := 0.0) -> void:
 	var b := Basis(Quaternion(Vector3.UP, tilt.normalized()))
 	b = b * Basis(Vector3(r, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, r * side))
-	arcs.add(b, p, c, Color(fposmod(ang * side / TAU, 1.0), sweep / TAU, thick, seed))
+	(cuts if looks > 0 else arcs).add(b, p, c, Color(fposmod(ang * side / TAU, 1.0), sweep / TAU, thick, seed))
 
 func _dome(p: Vector3, r: float, c: Color) -> void:
 	domes.add(Basis.from_scale(Vector3(r, r, r)), p, c, Color(0, 0, 0, 0))
@@ -842,8 +1060,10 @@ func _draw_all() -> void:
 	else:
 		_flat(LIGHT, Vector3.ZERO, 2.6, Color(1.0, 0.66, 0.3, 0.3), 1.0)
 	_draw_bits()
+	_draw_forms()
 	_light()
-	for b in crowd + [marks_below, glows, arcs, domes, solids, stones, blades, axes] + prop_batches.values():
+	wild.step(focus, hero_node.position, 0.3 if _calm() else 1.0, sim == null or clock < 0.1 or wild.pieces.is_empty())
+	for b in crowd + [tongues, puffs, crystals, cuts, marks_below, glows, arcs, domes, solids, stones, blades, axes] + prop_batches.values():
 		b.flush()
 
 func _aim_camera() -> void:
@@ -910,6 +1130,13 @@ func _light() -> void:
 		m.set_shader_parameter("eye_at", focus)
 	for m in see_through:
 		m.set_shader_parameter("keep_clear", Vector4(hero_node.position.x, 1.0, hero_node.position.z, 1.25 if sim else 0.0))
+
+func _draw_forms() -> void:
+	for f in forms:
+		var k: float = f.t / f.life
+		var size: Vector3 = f.size * lerpf(1.0, f.grow, 1.0 - (1.0 - k) * (1.0 - k)) * minf(1.0, 0.35 + f.t * 11.0)
+		var batch: Batch = tongues if f.kind == TONGUE else puffs
+		batch.add(f.turn * Basis.from_scale(size), f.pos, Color(f.c, 1.0), Color(k, f.seed, f.kind, f.heat))
 
 func _draw_bits() -> void:
 	for m in stains:
@@ -1501,6 +1728,15 @@ func _draw_bolt(b: Dictionary) -> void:
 		_bill(LIGHT, p, size * 4.2, Color(c, 0.85))
 		_line(p - Vector3(b.v.x, 0, b.v.y) * 0.07 / U * 2.0, p, size * 1.2, Color(c, 0.75))
 		_flat(LIGHT, at(b.pos), size * 6.0, Color(c, 0.35), 1.0)
+	elif b.blast > 0.0 and looks > 0:
+		var size: float = 0.34 * b.size
+		puffs.add(Basis(dir.cross(Vector3.UP), clock * 7.0).scaled(Vector3.ONE * size), p, FIRE, Color(0.0, fposmod(clock * 0.3 + b.pos.x * 0.01, 1.0), 1.0, 0.42))
+		var side := dir.cross(Vector3.UP)
+		for i in 5:
+			var out := side * cos(TAU * i / 5.0 + clock * 6.0) + Vector3.UP * sin(TAU * i / 5.0 + clock * 6.0)
+			_tongue(p + out * size * 0.45, -dir + out * 0.22, size * (3.6 if i % 2 == 0 else 2.7), size * 1.15, FIRE, i * 0.21, 0.2)
+		_bill(LIGHT, p, size * 4.0, Color(1.0, 0.42, 0.1, 0.75))
+		_flat(LIGHT, at(b.pos), size * 5.0, Color(1.0, 0.4, 0.1, 0.4), 1.0)
 	elif b.blast > 0.0:
 		var size: float = 0.24 * b.size
 		_solid(stones, p, Basis(Vector3(0.3, 1, 0.2).normalized(), clock * 9.0).scaled(Vector3.ONE * size), Color(1.0, 0.92, 0.72), 1.0)
@@ -1541,12 +1777,33 @@ func _draw_bolt(b: Dictionary) -> void:
 		var turn := clock * 19.0
 		_solid(axes, p, Basis(Vector3.UP, -turn) * Basis(Vector3.RIGHT, PI / 2) * Basis(Vector3.UP, PI / 2) * Basis.from_scale(Vector3.ONE * 1.25 * b.size), Color(1.2, 1.15, 1.1), 0.25)
 		_arc(p, 0.95 * b.size, turn, 3.6, 0.4, _hue(b.el, Color(1.0, 0.78, 0.45, 0.9)))
+	elif b.look == "orb" and looks > 0:
+		var size: float = 0.5 * b.size
+		var c: Color = _hue(b.el, COLD)
+		var turn := Basis(Vector3(0.2, 1, 0.1).normalized(), clock * 4.0)
+		for i in 14:
+			# Crystals on every side of a ball, long and short in turn.
+			var h := 1.0 - 2.0 * (i + 0.5) / 14.0
+			var a := i * 2.4
+			var way := turn * Vector3(cos(a) * sqrt(1.0 - h * h), h, sin(a) * sqrt(1.0 - h * h))
+			_ice(p + way * size * 0.1, way, size * (1.7 if i % 3 == 0 else 1.15), size * 0.75, c)
+		for i in 5:
+			var a := clock * -3.2 + TAU * i / 5.0
+			var spot := p + Vector3(cos(a), 0.25 * sin(clock * 3.0 + i * 2.0), sin(a)) * size * 2.5
+			_ice(spot, Vector3(-sin(a), 0.3, cos(a)), size * 0.7, size * 0.3, c.lightened(0.2))
+		_bill(LIGHT, p, size * 3.6, Color(c, 0.6))
+		_flat(LIGHT, at(b.pos), size * 5.5, Color(c, 0.45), 1.0)
+		_flat(RING, at(b.pos), size * (2.4 + 0.2 * sin(clock * 5.0)), Color(c, 0.4), 0.8, 0.05)
 	elif b.look == "orb":
 		var size: float = 0.42 * b.size
 		_solid(solids, p, Basis(Vector3(0.2, 1, 0.1).normalized(), clock * 5.0).scaled(Vector3.ONE * size), Color(0.6, 0.9, 1.15), 0.7)
 		_solid(solids, p, Basis(Vector3(1, 0.3, 0).normalized(), -clock * 6.0).scaled(Vector3.ONE * size * 0.95), Color(0.75, 0.95, 1.2), 0.7)
 		_bill(LIGHT, p, size * 4.0, _hue(b.el, Color(0.4, 0.75, 1.0, 0.85)))
 		_flat(LIGHT, at(b.pos), size * 6.0, Color(0.3, 0.65, 1.0, 0.45), 1.0)
+	elif b.look == "ice" and looks > 0:
+		var c: Color = _hue(b.el, COLD)
+		_ice(p - dir * 0.35, dir, 0.95, 0.3, c.lightened(0.15))
+		_line(p - dir * 1.3, p, 0.13, Color(c, 0.7))
 	elif b.look == "ice":
 		_solid(solids, p, Basis(dir * 0.42, Vector3(0, 0.09, 0), Vector3(-dir.z, 0, dir.x) * 0.09), Color(0.7, 0.95, 1.2), 0.8)
 		_line(p - dir * 1.1, p, 0.12, Color(0.45, 0.8, 1.0, 0.7))
@@ -1594,6 +1851,11 @@ func _draw_effect(f: Dictionary, here: Vector3, chest: Vector3) -> void:
 			_arc(p + Vector3(0, 0.7, 0), r * 0.75, head - 0.5, 3.4, 0.3, _hue(look, Color(1.0, 0.5, 0.3, fade * 0.8)), 1.0, Vector3(-0.08, 1, 0.1), 0.6)
 		"flick":
 			_line(at(f.from, 1.0), at(f.pos, 1.0), 0.34 * fade, _hue(f.el, Color(0.65, 0.6, 1.0, fade)))
+			if looks > 0:
+				var side := (at(f.pos) - at(f.from)).cross(Vector3.UP).normalized() * 0.3
+				for i in [-1.0, 1.0]:
+					_line(at(f.from, 0.7 + 0.3 * i).lerp(p, 0.15) + side * i, at(f.pos, 1.0 + 0.3 * i) + side * i, 0.1 * fade, _hue(f.el, Color(0.85, 0.8, 1.0, fade)))
+				_arc(chest, r * 1.05, f.ang + PI + lerpf(-1.6, 1.6, minf(1.0, k * 2.0)), 2.4, 0.42, _hue(f.el, Color(0.62, 0.5, 1.0, fade * 1.2)), -1.0, Vector3(sin(f.ang * 5.0) * 0.8, 1, cos(f.ang * 3.0) * 0.8), 0.7)
 			var head: float = f.ang + lerpf(-1.6, 1.6, minf(1.0, k * 2.0))
 			_arc(chest, r * 0.95, head, 2.8, 0.5, _hue(f.el, Color(0.75, 0.72, 1.0, fade * 1.3)), 1.0, Vector3(cos(f.ang * 3.0) * 0.5, 1, sin(f.ang * 2.0) * 0.4), 0.3)
 		"beam":
@@ -1613,7 +1875,7 @@ func _draw_effect(f: Dictionary, here: Vector3, chest: Vector3) -> void:
 			_flat(RING, p, grow, Color(1.0, 0.6, 0.25, fade), 0.9, 0.05)
 			if f.r >= 112.0:
 				_dome(p, grow, Color(1.0, 0.5, 0.18, 1.2 * fade))
-				for i in 6:
+				for i in (6 if looks == 0 else 0):
 					var a: float = TAU * i / 6.0 + f.pos.x
 					_bill(FLAME, p + Vector3(cos(a), 0.3 + out * 0.5, sin(a)) * grow * 0.55, r * 0.42, FIRE, 0.75, k, 0.0, fposmod(i * 0.31 + f.pos.y, 1.0))
 		"rot":
@@ -1634,6 +1896,9 @@ func _draw_effect(f: Dictionary, here: Vector3, chest: Vector3) -> void:
 					var a: float = TAU * (i + 0.5 * ring) / n + f.pos.x
 					var d := Vector3(cos(a), 0, sin(a))
 					var h := (0.75 + 0.35 * sin(i * 7.3)) * rise * minf(1.4, r * 0.35)
+					if looks > 0:
+						_ice(p + d * r * (0.45 + 0.38 * ring) - Vector3(0, 0.1, 0), Vector3.UP + d * (0.45 + 0.2 * ring), h * 2.1, 0.62, COLD)
+						continue
 					_solid(solids, p + d * r * (0.5 + 0.38 * ring), Basis(d.cross(Vector3.UP), 0.45) * Basis.from_scale(Vector3(0.24, h * 1.5, 0.24)), Color(0.62, 0.9, 1.1), 0.5)
 		"shock":
 			_flat(LIGHT, p, grow * 1.4, Color(0.4, 0.55, 1.0, fade), 1.0)

@@ -25,6 +25,7 @@ var gear := {}  # place -> unique worn there
 var ranks := {} # unique id -> rank, 1 when missing
 var dropped: Array = [] # won in the last run: [unique id, rank]
 var calm := false # "Less motion" setting
+var looks := 2 # "Graphics" setting: 0 low, 1 medium, 2 high
 var hold_main := false # the main skill works only while its button is held
 var leaving := false
 var saving := true # tests of the menus turn this off
@@ -57,6 +58,7 @@ func _ready() -> void:
 		audio.music_level = cfg.get_value("settings", "music", 0.6)
 		calm = cfg.get_value("settings", "calm", false)
 		hold_main = cfg.get_value("settings", "hold_main", false)
+		looks = clampi(cfg.get_value("settings", "looks", looks), 0, 2)
 	for id in Data.HEROES:
 		builds[id] = _checked(id, builds.get(id, {}))
 	view = View.new()
@@ -327,6 +329,7 @@ func save() -> void:
 	cfg.set_value("settings", "music", audio.music_level)
 	cfg.set_value("settings", "calm", calm)
 	cfg.set_value("settings", "hold_main", hold_main)
+	cfg.set_value("settings", "looks", looks)
 	cfg.save(SAVE)
 
 ## The quit button. Android keeps a game in memory, so it has to end itself.

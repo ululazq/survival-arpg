@@ -38,6 +38,8 @@ func _run() -> void:
 		var node := _model(file)
 		_store(_flatten(node), "prop_" + id)
 		node.free()
+	for id in Models.GOTHIC:
+		_store(_built(id), "prop_" + id)
 	_noise()
 	await _pictures()
 	quit(1 if failed else 0)
@@ -139,6 +141,21 @@ func _flatten(node: Node3D) -> ArrayMesh:
 			var a: Array = part.mesh.surface_get_arrays(s)
 			_append(all, a, _colors(a, part.mesh.surface_get_material(s)), _to_root(part, node))
 	return _mesh(all)
+
+## A prop written by tools/make_props.py.
+func _built(id: String) -> ArrayMesh:
+	var d = JSON.parse_string(FileAccess.get_file_as_string(dir.path_join("gothic/%s.json" % id)))
+	if not d is Dictionary:
+		_fail("cannot read " + id)
+		return ArrayMesh.new()
+	var a := _new_arrays()
+	for i in range(0, d.v.size(), 3):
+		a[Mesh.ARRAY_VERTEX].append(Vector3(d.v[i], d.v[i + 1], d.v[i + 2]))
+		a[Mesh.ARRAY_NORMAL].append(Vector3(d.n[i], d.n[i + 1], d.n[i + 2]))
+		a[Mesh.ARRAY_COLOR].append(Color(d.c[i], d.c[i + 1], d.c[i + 2]))
+	for i in d.i:
+		a[Mesh.ARRAY_INDEX].append(int(i))
+	return _mesh(a)
 
 func _weapon(w: String) -> ArrayMesh:
 	var node := _model(Models.WEAPONS[w][0] + ".glb")

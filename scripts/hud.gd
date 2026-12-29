@@ -745,7 +745,9 @@ func show_items() -> void:
 
 func show_settings() -> void:
 	var page := _col(_open(show_title), 12)
-	_heading(page, "Settings", show_title)
+	var top := _heading(page, "Settings", show_title)
+	_label(top, "Progress is saved.", 23, Look.ASH).size_flags_vertical = SIZE_SHRINK_CENTER
+	_button(top, "Quit game", main.leave, Vector2(190, 88))
 	for part in [["Sound", "sound_level"], ["Music", "music_level"]]:
 		var r := _row(page, 24)
 		_label(r, part[0], 28).custom_minimum_size.x = 160
@@ -783,9 +785,16 @@ func show_settings() -> void:
 		main.save()
 		show_settings(), Vector2(130, 66), false, main.hold_main)
 	_label(way, "It works only while you hold its button." if main.hold_main else "It works by itself. Tap its button to stop or start it.", 23, Look.ASH)
-	var leave := _row(page, 24)
-	_button(leave, "Quit game", main.leave, Vector2(190, 88))
-	_label(leave, "Progress is saved.", 23, Look.ASH).size_flags_vertical = SIZE_SHRINK_CENTER
+	var art := _row(page, 24)
+	_label(art, "Graphics", 28).custom_minimum_size.x = 160
+	var steps := _row(art, 8)
+	for i in 3:
+		_button(steps, ["Low", "Medium", "High"][i], func():
+			main.looks = i
+			main.save()
+			main.view.apply_looks()
+			show_settings(), Vector2(130, 66), false, main.looks == i)
+	_label(art, ["Simple effects. Choose it if the game stutters.", "New effects, grass and mist.", "More grass, puddles and a sharper picture."][main.looks], 23, Look.ASH)
 	_wrap(_label(page, "Models: KayKit by Kay Lousberg (CC0). Impact and RPG sounds: Kenney (CC0). Icons from game-icons.net by Lorc, Delapouite, Carl Olsen, Willdabeast, Sbed and Skoll (CC BY 3.0). Fonts: Grenze and Grenze Gotisch (OFL). Made with Godot Engine.", 19, Look.ASH), 900)
 
 func show_tree() -> void:

@@ -149,6 +149,13 @@ func _run() -> void:
 	check("Quit game leaves the game", main.leaving)
 	await press("On")
 	check("less motion turns off", not main.calm)
+	await press("Low")
+	check("low graphics leave out grass and mist", main.looks == 0 and not main.view.wild.visible)
+	await press("Medium")
+	check("medium graphics grow grass", main.looks == 1 and main.view.wild.visible)
+	await press("High")
+	await fits("settings, high graphics")
+	check("high graphics can be chosen", main.looks == 2 and main.view.looks == 2)
 	main.hud.go_back()
 	check("back button leaves settings", shows("Gravebinder"))
 	main.xp = 15000
