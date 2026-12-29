@@ -458,6 +458,7 @@ func _pool() -> Dictionary:
 
 func show_title() -> void:
 	main.sim = null
+	map_read = ""
 	main.view.show_title(main.hero, _held(main.hero))
 	main.audio.music("music_night")
 	if map_level == 0:
@@ -665,7 +666,7 @@ func _closed(id: String) -> String:
 		return "Closed. %d bosses before it still stand." % left.size()
 	return "Closed. First defeat %s." % " and ".join(left.map(func(k): return Data.BOSSES[Data.MAPS[k].bosses[0]].name))
 
-const ATLAS_STEP := Vector2(120, 114)
+const ATLAS_STEP := Vector2(125, 114)
 
 ## All maps as places on a road, from the graveyard on the left to the Long Night on the right. The chosen one is read on the
 ## right. Closed maps can be read as well, but not entered.
@@ -712,8 +713,8 @@ func show_maps() -> void:
 		frame.size_flags_vertical = SIZE_EXPAND_FILL
 		t.add_child(frame)
 		var won: int = main.beaten.get(id, 0)
-		for says in [[Data.MAPS[id].name.trim_prefix("The "), 18, Look.BONE if top > 0 else Look.ASH], ["Level %d won" % won if won > 0 else ("Not won yet" if top > 0 else "Closed"), 16, Look.ASH]]:
-			var l := _label(t, says[0], says[1], says[2], Look.strong if says[1] == 18 else Look.body)
+		for says in [[Data.MAPS[id].name.trim_prefix("The "), 17, Look.BONE if top > 0 else Look.ASH], ["Level %d won" % won if won > 0 else ("Not won yet" if top > 0 else "Closed"), 16, Look.ASH]]:
+			var l := _label(t, says[0], says[1], says[2], Look.strong if says[1] == 17 else Look.body)
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			l.add_theme_color_override("font_outline_color", Look.NIGHT)
 			l.add_theme_constant_override("outline_size", 8)
@@ -725,14 +726,14 @@ func show_maps() -> void:
 	stone.size_flags_horizontal = SIZE_EXPAND_FILL
 	row.add_child(stone)
 	var c := _col(stone, 6)
-	var wide := 520.0
+	var wide := 500.0
 	_label(c, place.name, 42, Look.BONE, Look.title)
 	_label(c, _bosses(here), 25, Look.BONE, Look.strong)
 	_wrap(_label(c, place.text, 21, Look.ASH), wide)
-	if place.bosses.size() == 1:
-		_wrap(_label(c, Data.Elements.about(Data.BOSSES[place.bosses[0]]), 21), wide)
 	var found: int = place.drops.filter(func(k): return k in main.owned).size()
-	_label(c, "Unique items found here: %d of %d" % [found, place.drops.size()], 21)
+	# One line for both, because the throne has the longest rules of all maps below it.
+	var weak: String = Data.Elements.about(Data.BOSSES[place.bosses[0]]) + ". " if place.bosses.size() == 1 else ""
+	_wrap(_label(c, "%sUnique items: %d of %d." % [weak, found, place.drops.size()], 21), wide)
 	var rules := _wrap(_label(c, "", 21), wide)
 	rules.size_flags_vertical = SIZE_EXPAND_FILL
 	rules.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM

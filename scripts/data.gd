@@ -43,7 +43,7 @@ const HEROES := {
 		"build": {"weapon": "fire", "lead": "weapon", "passives": ["grave", "wisp"], "links": {
 			"weapon": ["skeletons", "swarm", "frenzy", "rite_poison", "spread", "toxin"], "armor": ["cloud", "onkill", "wider", "spread", "quickvenom", "toxin"],
 			"helmet": ["golem", "frenzy", "heavy", "wider"], "gloves": ["totem", "swarm", "frenzy", "wider"], "shoes": ["blink", "swift", "", ""]}},
-		"text": "Minions deal 25% more damage, and you keep one more skeleton. Every 8th kill raises one for 12 seconds, whatever your build."},
+		"text": "Minions deal 25% more damage, and you keep one more skeleton. Every 6th kill raises one for 12 seconds. Every 3 seconds one of them takes a hit for you and falls."},
 	"witch": {"name": "Thornwitch", "sector": 3, "hp": 108.0, "speed": 206.0, "mods": {"thrift": 0.25, "hex": 0.15},
 		"build": {"weapon": "fire", "lead": "weapon", "passives": ["chill", "omens"], "links": {
 			"weapon": ["souls", "multi", "wither", "deepcold", "frost", "heavy"], "armor": ["h_frail", "lamplight", "h_lead", "wider", "thrift", ""],
@@ -679,7 +679,7 @@ const MAPS := {
 		"text": "Trees in the way of every shot. The Matron never stands alone for long.",
 		"drops": ["veil", "cradle", "thimble", "witchlamp", "puppet", "wax"]},
 	"causeway": {"name": "The Broken Causeway", "bosses": ["duelist"], "enter": "Cross the causeway", "after": ["village"],
-		"plan": {"shape": "winding", "parts": 9, "wide": 2.9, "open": true, "density": 0.1, "solids": [["hall_column", 14.0, false], ["fence_pillar_broken", 9.0, false], ["hall_barrel_large", 24.0, false, 0.8]]},
+		"plan": {"shape": "winding", "parts": 9, "wide": 3.3, "open": true, "density": 0.1, "solids": [["hall_column", 14.0, false], ["fence_pillar_broken", 9.0, false], ["hall_barrel_large", 24.0, false, 0.8]]},
 		"text": "A narrow road above nothing, and the fast ones love it. The Duelist is always closer than you think.",
 		"drops": ["rapier", "sash", "spurs", "barefoot", "crowfeather", "moon"]},
 	"ossuary": {"name": "The Ossuary", "bosses": ["colossus"], "enter": "Enter the ossuary", "after": ["crypt"],

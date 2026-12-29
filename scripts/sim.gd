@@ -337,6 +337,7 @@ var lent := {}             # powers of slain elites -> seconds left, for the Bel
 var lent_mods := {}        # what they add together
 var warders: Array = []    # elites that shield or drive those near them, found again each step
 var drivers: Array = []
+var bone_next := 0.0       # Gravebinder: seconds until a skeleton can take a hit again
 var champions := 0         # elites, minibosses and bosses slain
 var news := ""             # shown in the middle of the screen for a moment
 var news_t := 0.0
@@ -792,6 +793,7 @@ func step(dt: float, move: Vector2) -> void:
 	land.follow(pos)
 	might_t = maxf(0.0, might_t - dt)
 	haste_t = maxf(0.0, haste_t - dt)
+	bone_next = maxf(0.0, bone_next - dt)
 	if not lent.is_empty():
 		_borrow(dt)
 	if boss == null:
@@ -2815,7 +2817,7 @@ func _hurt(e: Enemy, dmg: float, push: Vector2, plain := false) -> void:
 					break
 		if hero_id == "reaver" and low():
 			heal(max_hp * 0.01)
-		if hero_id == "binder" and kills % 8 == 0 and minions.size() < 10:
+		if hero_id == "binder" and kills % 6 == 0 and minions.size() < 10:
 			var with := cur
 			cur = null
 			_raise("skeleton", e.pos, 12.0)
@@ -2826,7 +2828,7 @@ func _hurt(e: Enemy, dmg: float, push: Vector2, plain := false) -> void:
 		if has("noose") and kills % 25 == 0:
 			_snare(_crowd(e.pos), 170.0, 0.4, 1.6)
 		if e.kind == DROWNED and pools.size() < 40:
-			_pool_at(e.pos, 46.0, 3.0)
+			_pool_at(e.pos, 40.0, 2.4)
 		elif e.kind == SPLITTER:
 			for i in 3:
 				later.append([RUNNER, e.pos + Vector2.from_angle(TAU * i / 3.0) * 26.0])
@@ -2952,6 +2954,19 @@ func hurt_player(dmg: float) -> void:
 			strikes.append(_strike(pos, 0.01, 160.0, 3.0, 120.0))
 		fx.append({"kind": "num", "pos": pos + Vector2(0, -50), "r": 0.0, "t": 0.0, "life": 0.6, "ang": 0.0, "text": "Dodged", "big": false})
 		return
+	if hero_id == "binder" and bone_next <= 0.0:
+		var guard = null
+		for g in minions:
+			if g.kind == "skeleton" and (guard == null or g.t < guard.t):
+				guard = g
+		if guard != null:
+			# The one with the least time left falls in his place.
+			bone_next = 3.0
+			invuln = 0.4
+			guard.t = 0.0
+			_fx("block", guard.pos, 36.0, 0.35)
+			sfx("block")
+			return
 	if has("stone") and stone_next <= 0.0:
 		stone_next = 8.0
 		invuln = 0.5

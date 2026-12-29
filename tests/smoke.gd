@@ -989,7 +989,7 @@ func _check_loot() -> void:
 	m.free()
 	# A legendary item is worth more than its lines, and whole levels stay whole.
 	var good := {"base": "band", "kind": 3, "level": 12, "lines": [["dmg", 3, 0.06], ["lvl_weapon", 3, 1.0]]}
-	want.call("legendary lines are stronger", is_equal_approx(Loot.mods(good).dmg, 0.075) and Loot.mods(good).lvl_weapon == 1.0 and Loot.line_text(good.lines[0], 3) != Loot.line_text(good.lines[0]))
+	want.call("legendary lines are stronger", is_equal_approx(Loot.mods(good).dmg, 0.096) and Loot.mods(good).lvl_weapon == 1.0 and Loot.line_text(good.lines[0], 3) != Loot.line_text(good.lines[0]))
 	# How often unique items come: about one in two won runs, not two in each.
 	var sum := {}
 	for level in [1, 11, 20]:
@@ -1044,6 +1044,17 @@ func _check_elites() -> void:
 	var two = late._enemy(late.HUSK, late.pos + Vector2(300, 0))
 	late._make_elite(two)
 	want.call("later elites have two different powers", two.elite != "" and two.also != "" and two.elite != two.also)
+	# A skeleton of the Gravebinder takes a hit, then he has to wait.
+	var grave = Sim.new(1, 3, "binder", {}, [], "graveyard")
+	grave.minions.clear()
+	grave._raise("skeleton", grave.pos, 9.0)
+	grave._raise("skeleton", grave.pos, 5.0)
+	var life: float = grave.hp
+	grave.hurt_player(10.0)
+	want.call("a skeleton takes the hit", grave.hp == life and grave.minions[1].t == 0.0 and grave.minions[0].t > 0.0)
+	grave.invuln = 0.0
+	grave.hurt_player(10.0)
+	want.call("but not the next one", grave.hp < life)
 	print("ELITES checked")
 
 ## Levels of skills and supports, and the supports that change numbers of a whole build.

@@ -635,7 +635,7 @@ func _run() -> void:
 	await press("Change map")
 	await fits("maps")
 	await _snap("5b-maps")
-	await press("The Drowned Crypt")
+	await press("The Cinder Forge")
 	check("closed maps say what opens them", shows("Closed. First defeat") and main.map_id == "graveyard")
 	await fits("a closed map")
 	await press("Go to The Graveyard")
@@ -650,6 +650,7 @@ func _run() -> void:
 	await _snap("5d-maps-late")
 	main.beaten = {"graveyard": 2, "abbey": 1}
 	main.map_id = "graveyard"
+	main.hud.map_read = ""
 	main.hud.map_level = 3
 	main.hud.show_maps()
 	await press("-")

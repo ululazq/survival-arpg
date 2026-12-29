@@ -9,8 +9,8 @@ const KINDS := [
 	{"name": "Common", "force": 1.0, "lines": 1, "weight": 60.0, "dust": 1, "again": 2},
 	{"name": "Rare", "force": 1.0, "lines": 2, "weight": 27.0, "dust": 3, "again": 5},
 	{"name": "Super Rare", "force": 1.0, "lines": 3, "weight": 9.5, "dust": 8, "again": 10},
-	{"name": "Legendary", "force": 1.25, "lines": 4, "weight": 3.0, "dust": 20, "again": 20},
-	{"name": "Mythic", "force": 1.5, "lines": 4, "weight": 0.5, "dust": 60, "again": 40},
+	{"name": "Legendary", "force": 1.6, "lines": 4, "weight": 3.0, "dust": 20, "again": 20},
+	{"name": "Mythic", "force": 2.1, "lines": 4, "weight": 0.5, "dust": 60, "again": 40},
 ]
 const UNIQUE_AGAIN := 15 # dust for another random line on a unique item
 const BAG := 120

@@ -41,7 +41,7 @@ Hordes like Magic Survival, heroes and duels with bosses like The World RPG, bui
 - What was cast by a trigger never sets off another trigger. Without that rule builds would play themselves and phones would stop.
 - A saved build holds the hero and the items as well, because a build is all of it. If an item was broken, the hero keeps what is worn there. Items of saved builds are safe from breaking in bulk, not from breaking one by one.
 - Unique items: the first win on a map gives one for sure, later about every second win does (`Data.FINDS`). Before v0.20 it was two in each win, more than legendary items. A new game must still get its first ones quickly, that is why the first win counts.
-- Unique items change a rule, legendary (x1.25) and mythic (x1.5) items have the higher numbers. So both have a place in one build.
+- Unique items change a rule, legendary (x1.6) and mythic (x2.1) items have the higher numbers. So both have a place in one build.
 - Elite powers are rows in `Data.ELITES`: what they lend is a number where possible, and what they do is in `_elite_acts`.
 - A prompt to choose between two things beats a third small bonus.
 
