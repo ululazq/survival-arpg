@@ -44,6 +44,8 @@ Hordes like Magic Survival, heroes and duels with bosses like The World RPG, bui
 - Unique items change a rule, legendary (x1.6) and mythic (x2.1) items have the higher numbers. So both have a place in one build.
 - Elite powers are rows in `Data.ELITES`: what they lend is a number where possible, and what they do is in `_elite_acts`.
 - A prompt to choose between two things beats a third small bonus.
+- On v0.20 (owner feedback): FPS steady, unique drop rate feels good, new Items page is comfortable. Early level 1-2 boss damage is intentionally gentle for learning patterns.
+- For v0.21: map items carry 1 to 4 mechanical modifiers (`Data.MAP_MODS`) and are spent when a run ends, while plain maps remain free. 6 new maps extend the Atlas to 20 maps using 2 new shapes (`cross` and `rings`) and share themed unique pools with the 14 original core maps. A 17-stone Map tree (`atlas.gd`) gives 1 point per beaten map, free to reset.
 
 ## Versions
 
@@ -59,6 +61,7 @@ Hordes like Magic Survival, heroes and duels with bosses like The World RPG, bui
 | 0.18 | two changes for each main skill, tree with 260 stones, equipment seen on the hero |
 | 0.19 | saved builds |
 | 0.20 | storage, road of maps, 12 elite powers, rarer unique items, stronger legendary items |
+| 0.21 | 6 new maps (20 total), `cross` and `rings` shapes, map items with 10 modifiers, 17-stone Atlas Map tree |
 
 ## Ideas for next, not yet agreed with the owner
 
