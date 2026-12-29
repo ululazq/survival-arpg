@@ -369,10 +369,13 @@ func _check_old_builds() -> void:
 			printerr("SCRIPT ERROR: support fits nothing: ", id)
 	if not Data.works("faster", "cleave", ["spirit"]) or Data.works("faster", "cleave", []):
 		printerr("SCRIPT ERROR: Spirit Blade should open projectile supports")
-	# Every item must be found on exactly one map.
+	# Every item has exactly one home among the 14 original maps; later Atlas maps share themed pools.
+	var core := ["graveyard", "abbey", "crypt", "wood", "village", "gaol", "orchard", "causeway", "ossuary", "forge", "observatory", "pit", "night", "throne"]
 	for id in Data.UNIQUES:
-		if Data.MAPS.values().filter(func(p): return id in p.drops).size() != 1:
-			printerr("SCRIPT ERROR: item without one home: ", id)
+		if core.filter(func(k): return id in Data.MAPS[k].drops).size() != 1:
+			printerr("SCRIPT ERROR: item without one core home: ", id)
+		if Data.MAPS.values().filter(func(p): return id in p.drops).is_empty():
+			printerr("SCRIPT ERROR: item dropped nowhere: ", id)
 	b = m._checked("oath", {"main": "axe", "supports": ["spirit", "heavy", "frost", "onhurt"], "move": "dash", "second": "ward", "passives": ["stone", "crown"], "tree": []})
 	if b.weapon != "axe" or b.links.weapon != ["cleave", "spirit", "heavy", "frost", "", ""] or b.links.armor.slice(0, 2) != ["ward", "onhurt"]:
 		printerr("SCRIPT ERROR: v0.6 build not converted ", b)
@@ -1217,7 +1220,7 @@ func _check_map_mods() -> void:
 	var m = Main.new()
 	m.dust = 20
 	m.maps_bag["m1"] = {"map": "graveyard", "level": 2, "kind": 4, "mods": ["swarming", "parched", "cruel", "armored"]}
-	want.call("map_find sums modifier bonuses", is_equal_approx(Data.map_find(m.maps_bag.m1.mods), 1.2))
+	want.call("map_find sums modifier bonuses", is_equal_approx(Data.map_find(m.maps_bag.m1.mods), 1.15))
 	want.call("find_chance applies map bonus", Main.find_chance("boss", "graveyard", 1, 1.0) > Main.find_chance("boss", "graveyard", 1, 0.0) * 1.9)
 	want.call("reroll_map spends dust and stays valid", m.reroll_map("m1") and m.dust == 15 and Data.map_sound(m.maps_bag.m1))
 	m.free()

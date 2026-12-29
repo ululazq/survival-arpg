@@ -264,7 +264,8 @@ func toggle_atlas(id: String) -> bool:
 		var without := atlas_tree.filter(func(k): return k != id)
 		if Atlas.valid(without):
 			atlas_tree = without
-			audio.play("equip")
+			if audio != null:
+				audio.play("equip")
 			save()
 			return true
 		return false
@@ -273,14 +274,16 @@ func toggle_atlas(id: String) -> bool:
 	var next := atlas_tree + [id]
 	if Atlas.valid(next):
 		atlas_tree = next
-		audio.play("equip")
+		if audio != null:
+			audio.play("equip")
 		save()
 		return true
 	return false
 
 func clear_atlas() -> void:
 	atlas_tree = []
-	audio.play("equip")
+	if audio != null:
+		audio.play("equip")
 	save()
 
 func maps_for(place: String) -> Array:
@@ -301,7 +304,8 @@ func reroll_map(id: String) -> bool:
 	dust -= Data.MAP_REROLL
 	var old: Dictionary = maps_bag[id]
 	maps_bag[id] = Data.roll_map(dice, old.map, old.level, old.kind)
-	audio.play("equip")
+	if audio != null:
+		audio.play("equip")
 	save()
 	return true
 
@@ -312,7 +316,8 @@ func break_map(id: String) -> void:
 		active_map = ""
 	dust += roundi(Loot.KINDS[maps_bag[id].kind].dust * (1.0 + float(atlas_mods().get("dust", 0.0))))
 	maps_bag.erase(id)
-	audio.play("equip")
+	if audio != null:
+		audio.play("equip")
 	save()
 
 func _keep_map(from_place: String, level: int) -> String:

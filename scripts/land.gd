@@ -291,9 +291,9 @@ func _cross(plan: Dictionary) -> Vector2:
 
 ## Concentric stone rings joined by bridges, leading from the outer rim to the boss beyond.
 func _rings(plan: Dictionary) -> Vector2:
-	var mid := Vector2(38, 0)
-	var outer := 22.0
-	var inner := 12.0
+	var mid := Vector2(38, dice.randf_range(-3.0, 3.0))
+	var outer := dice.randf_range(20.0, 24.0)
+	var inner := dice.randf_range(10.5, 13.5)
 	_disc(Vector2.ZERO, 4.8)
 	for r in [outer, inner]:
 		var steps := 16 if r > 15.0 else 12
@@ -301,14 +301,14 @@ func _rings(plan: Dictionary) -> Vector2:
 			var a := TAU * i / steps
 			var b := TAU * (i + 1) / steps
 			_line(mid + Vector2.from_angle(a) * r, mid + Vector2.from_angle(b) * r, 2.5 if r > 15.0 else 2.2)
-	for a in [0.0, PI * 0.5, PI, PI * 1.5]:
+	var turn := dice.randf_range(-0.25, 0.25)
+	for a in [0.0, PI * 0.5 + turn, PI, PI * 1.5 - turn]:
 		_line(mid + Vector2.from_angle(a) * outer, mid + Vector2.from_angle(a) * inner, 2.0)
 	for side in [-1.0, 1.0]:
-		var alcove := mid + Vector2(0, side * (outer + 11.0))
+		var alcove := mid + Vector2(dice.randf_range(-5.0, 5.0), side * (outer + dice.randf_range(9.5, 12.5)))
 		_line(mid + Vector2(0, side * outer), alcove, 1.9)
 		_disc(alcove, 4.4)
 		ends.append(alcove)
-	_disc(mid, 4.4)
 	_line(Vector2.ZERO, mid + Vector2(-outer, 0), 2.5)
 	goal = mid + Vector2(outer + BOSS_CELLS + 10.0, 0)
 	_line(mid + Vector2(outer, 0), goal, 2.5)
