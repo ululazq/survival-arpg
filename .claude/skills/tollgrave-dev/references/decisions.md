@@ -1,0 +1,61 @@
+# What the owner wants, what was decided, what comes next
+
+Add to this file after each version. Newest at the bottom of each list.
+
+## What the game is
+
+Hordes like Magic Survival, heroes and duels with bosses like The World RPG, building like Path of Exile. Its motto is **freedom**: with any hero, any build. The owner wants a large project with as much content as possible, but each piece finished.
+
+## Said by the owner, and still valid
+
+- Controls are comfortable with both thumbs, and the game runs at a steady 120 frames per second even with Flicker Strike. Keep both.
+- The weapon is only for the basic attack. The main skill is something else and has its linked supports.
+- Each kind of slot must look different.
+- Skill, support and trigger as in Path of Exile: what has "Cast on ..." comes only by its trigger, never by a button. A critical Cyclone in one piece casts skills in another.
+- Sockets are free: any socket holds a skill or a support.
+- The main skill must be possible to stop, because Flicker Strike runs into the mechanics of a boss.
+- Do not only raise the HP of bosses. Vary their mechanics.
+- Obstacles have to be real, not decoration one can walk through. Maps have a start and a boss at the far end, and a new shape each time.
+- Characters are fierce, not cute. This replaced an earlier cute style.
+- The look of the new graphics on all maps. Loud skill effects.
+- Sounds and music need more action.
+- Heroes have a menu of their own, because more will come.
+- More levels to climb without a wall (12 before the king), larger maps, progress as a code.
+- A fuller passive tree. Equipment is to be seen on the hero.
+- The game has to be possible to continue with other, cheaper assistants without losing quality. That is why this skill exists.
+
+## Decided, with the reason
+
+- Godot, not Rust and Bevy: it already runs at 120 frames, and models from Blender scripts give the same look.
+- Models are made by scripts instead of downloaded, so they fit together and have no licence problems.
+- Sockets belong to the place on the body, so a new item never breaks a build.
+- Skill levels belong to the skill and count for all heroes, so trying another hero costs nothing.
+- Changes at skill level 10 and 20 can be swapped for free. Experiments are the motto.
+- Auras lock spirit. Blood Wick (one aura) or the keystone Blood Wax (all) lock HP instead, for builds that live on little HP.
+- Five rarities by iron nails and colour. Unique items are a way of their own and never rolled.
+- What was cast by a trigger never sets off another trigger. Without that rule builds would play themselves and phones would stop.
+- A prompt to choose between two things beats a third small bonus.
+
+## Versions
+
+| | |
+|---|---|
+| 0.4 to 0.7 | passives, minions, sound, sockets for one skill, 3D |
+| 0.8 to 0.9 | nine places for items, 14 maps from seeds, 12 bosses, trials |
+| 0.10 to 0.12 | five elements, sockets in all equipment, triggers, auras, shouts, soul shield |
+| 0.13 to 0.14 | new graphics, fierce bodies, heroes page |
+| 0.15 | free sockets, chains of triggers, new run display |
+| 0.16 | random items, skill levels, 12 heroes, 90 unique items |
+| 0.17 | levels 1 to 12 open, larger maps, new look on all maps, progress code |
+| 0.18 | two changes for each main skill, tree with 260 stones, equipment seen on the hero |
+
+## Ideas for next, not yet agreed with the owner
+
+1. Changes at level 10 and 20 for skills with a button and for supports. Only main skills have them so far.
+2. Balance at level 11 and above, starting with the weak ones in `testing.md`.
+3. More heroes, each with a trait that suggests a build nobody plays yet.
+4. A reason to return to a map: modifiers a player puts on a map for better finds, as maps have in Path of Exile.
+5. Saved builds, to switch between two or three of them.
+6. More kinds of monsters. 13 kinds share 8 bodies.
+
+Ask the owner how the last version felt before you choose. Their answer is worth more than this list.
