@@ -807,6 +807,10 @@ func form(kind: int, p: Vector3, v: Vector3, life: float, size: Vector3, c: Colo
 
 ## An explosion with a body: a core that turns to smoke, flames around it and a few that stay on the ground.
 func _boom(p: Vector3, r: float, c: Color, big: bool) -> void:
+	# Fire must never hide a red mark on the ground, so it stays small and short beside one.
+	if sim and sim.telegraphs.any(func(g): return at(g.pos).distance_to(p) < g.r / U + r + 0.5):
+		r *= 0.6
+		big = false
 	form(PUFF, p + Vector3(0, r * 0.25, 0), Vector3(0, 0.8, 0), 0.5 if big else 0.36, Vector3.ONE * r * 0.36, c, 0.3, 1.45)
 	var n := 6 if big else 2
 	var from := randf() * TAU

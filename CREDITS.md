@@ -1,6 +1,7 @@
 # Credits
 
 - 3D models: KayKit Adventurers, Skeletons, Dungeon Remastered and Halloween Bits by Kay Lousberg (kaylousberg.com), CC0. Prepared for the game by `tools/bake_models.gd`.
+- Gothic props (`goth_*`): made for this game by `tools/make_props.py` with Blender as a Python module (blender.org, GPL, used only as a tool).
 - Icons: game-icons.net by Lorc, Delapouite, Carl Olsen, Willdabeast, Sbed and Skoll, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Background removed.
 - Engine: Godot Engine (godotengine.org), MIT.
 - Impact, footstep and metal sounds: Kenney (kenney.nl), CC0, layered by `tools/make_sounds.mjs`. Spell sounds and music are synthesised by the same script.

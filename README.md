@@ -27,4 +27,6 @@ Every push to `main` is tested by a bot and built into an APK by GitHub Actions.
 
 `scripts/data.gd` lists heroes, upgrades and items, `scripts/sim.gd` holds the rules, `scripts/elements.gd` what each element does, `scripts/land.gd` lays out the maps, `scripts/view.gd` draws them in 3D, `scripts/hud.gd` is input and menus, `scripts/audio.gd` plays sound. The visual direction is in [DESIGN.md](DESIGN.md).
 
-3D models are prepared during the build (`tools/`). See [CREDITS.md](CREDITS.md).
+3D models are prepared during the build (`tools/`). The gothic props are built there by a Blender script, so Blender is not needed on your computer. See [CREDITS.md](CREDITS.md).
+
+Quick look at the graphics without bots or an APK: `gh workflow run build.yml --ref <branch> -f only=looks`, then open the `screenshots` artifact.

@@ -34,7 +34,7 @@ void fragment() {
 	float v = facing * 0.95 + (n - 0.5) * 0.42 + mark.w - age * (tongue ? 0.5 : 1.15) - (tongue ? UV.y * 0.35 : 0.0);
 	vec3 c = COLOR.rgb;
 	vec3 hot = min(mix(c, vec3(1.0), 0.35) + c * 0.36, vec3(1.0));
-	vec3 low = c * vec3(0.9, 0.62, 0.62);
+	vec3 low = c * vec3(0.95, 0.76, 0.62);
 	if (!tongue && mark.w >= 0.0) { // fire turns to smoke, dust stays dust
 		low = mix(low, vec3(0.36, 0.31, 0.36) * (0.75 + 0.45 * facing), smoothstep(0.2, 0.55, age));
 	} else if (!tongue) {
