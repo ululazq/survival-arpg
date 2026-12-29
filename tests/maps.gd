@@ -95,10 +95,20 @@ func _run() -> void:
 			sim.boss.hp = sim.boss.max_hp
 			_until(func(): return sim.state == "run" and sim.trial.is_empty() and sim.boss.mode == "idle")
 			sim.trial = Trials.make(kind)
+			# A strong hero can break the stake before the picture is taken, so it is tougher until then.
+			var stakes := []
+			if kind == "tether":
+				_until(func(): return sim.trial.is_empty() or sim.trial.t > 0.0)
+				stakes = sim.enemies.filter(func(e): return e.prop != "")
+				for e in stakes:
+					e.hp *= 20.0
 			# Just before the first blast, or in the middle of what has no blast.
 			_until(func(): return sim.trial.is_empty() or sim.state == "run" and (sim.trial.t > 1.2 and sim.trial.show <= 0.0 and sim.trial.wait < 0.5 if kind in Trials.ROUNDS else sim.trial.t > (0.9 if kind in ["stars", "tether", "anchors"] else 3.6)))
 			check("%s: trial %s runs" % [id, kind], sim.trial.get("kind", "") == kind)
 			await _snap("trial-%s-%s" % [sim.boss.id, kind])
+			for e in stakes:
+				print("TETHER %s: %.1f stakes of damage in %.1f s" % [id, 20.0 - e.hp / e.max_hp, sim.trial.get("t", 0.0)])
+				e.hp = minf(e.hp, e.max_hp)
 			_until(func(): return sim.trial.is_empty())
 			check("%s: trial %s ends" % [id, kind], sim.trial.is_empty())
 		await _snap("trial-%s-over" % sim.boss.id)

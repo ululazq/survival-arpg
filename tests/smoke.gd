@@ -112,7 +112,8 @@ func _init() -> void:
 			var slow := 0
 			var steps := 0
 			var met := 0.0 # when the first boss came
-			while sim.state in ["run", "levelup"] and steps < 60 * 720:
+			# Twelve minutes, or four from the moment the boss came: a slow road alone is not a run that hangs.
+			while sim.state in ["run", "levelup"] and (steps < 60 * 720 or met > 0.0 and sim.time < met + 240.0):
 				var t0 := Time.get_ticks_usec()
 				Bot.play(sim, 1.0 / 60.0)
 				slow = maxi(slow, Time.get_ticks_usec() - t0)

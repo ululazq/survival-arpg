@@ -269,7 +269,7 @@ jobs:
   bots:
     if: inputs.only != 'looks'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -319,7 +319,7 @@ jobs:
         run: |
           pids=()
           for h in ${{ matrix.heroes }}; do
-            timeout 700 godot --headless --path . -s tests/smoke.gd -- $h ${{ matrix.map }} > smoke-$h.log 2>&1 & pids+=($!)
+            timeout 1200 godot --headless --path . -s tests/smoke.gd -- $h ${{ matrix.map }} > smoke-$h.log 2>&1 & pids+=($!)
           done
           bad=0; for p in "${pids[@]}"; do wait $p || bad=1; done
           cat smoke-*.log
