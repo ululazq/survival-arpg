@@ -927,7 +927,7 @@ func _started(f: Dictionary) -> void:
 				for i in 5:
 					var a: float = f.ang + lerpf(-wide, wide, (i + randf()) / 5.0)
 					var d := Vector3(cos(a), 0, sin(a))
-					form(PUFF, p + d * r * 0.8, d * 1.6 + Vector3(0, 0.9, 0), 0.5, Vector3.ONE * randf_range(0.2, 0.34), _hue(look, Color(0.5, 0.47, 0.52)), -0.2, 1.6)
+					form(PUFF, p + d * r * 0.8, d * 1.6 + Vector3(0, 0.9, 0), 0.5, Vector3.ONE * randf_range(0.2, 0.34), _hue(look, Color(0.6, 0.57, 0.62)), -0.1, 1.6)
 					chip(p + d * r * 0.8, 1, Color(0.42, 0.41, 0.48), 4.5, 0.15, 0.6)
 				flare(p + Vector3(0, 1.0, 0), r * 1.7, _hue(look, Color(1.0, 0.85, 0.6)), 0.16)
 		"guard":

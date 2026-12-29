@@ -29,7 +29,7 @@ void fragment() {
 	vec3 b = texture(earth, at / 4.7).rgb;
 	vec3 base = mix(a * tone, b * vec3(0.86, 0.72, 0.66), dirt);
 	base *= mix(1.0, 0.55, smoothstep(0.05, 0.0, abs(big + (fine - 0.5) * 0.22 - dirt_from - 0.015))); // dark seam where earth meets stone
-	base *= 0.72 + 0.6 * texture(noise, at / 27.0 + 0.4).r;
+	base *= rich > 0 ? 1.02 : 0.72 + 0.6 * texture(noise, at / 27.0 + 0.4).r;
 	vec3 moonlight = vec3(0.34, 0.36, 0.5);
 	float wet = 0.0;
 	if (rich > 0) {
@@ -37,13 +37,13 @@ void fragment() {
 		float here = dot(a, vec3(0.333));
 		float beside = dot(texture(stone, (at + vec2(-0.05, 0.06)) / 4.7).rgb, vec3(0.333));
 		base *= mix(clamp(1.0 + (here - beside) * 5.0, 0.55, 1.6), 1.0, dirt);
-		float green = smoothstep(0.5, 0.7, texture(noise, at / 13.0 + 0.23).r + (fine - 0.5) * 0.5) * (1.0 - dirt * 0.6);
+		float green = smoothstep(0.5, 0.85, texture(noise, at / 17.0 + 0.23).r + (fine - 0.5) * 0.4) * (1.0 - dirt * 0.6);
 		base = mix(base, dot(base, vec3(0.333)) * vec3(0.62, 0.98, 0.5), green * 0.62);
-		moonlight *= mix(0.85, 1.6, smoothstep(0.35, 0.68, texture(noise, at / 47.0 + vec2(TIME * 0.005, TIME * 0.002)).r));
+		moonlight *= mix(1.05, 1.5, smoothstep(0.35, 0.68, texture(noise, at / 47.0 + vec2(TIME * 0.005, TIME * 0.002)).r));
 	}
 	vec3 c = base * (moonlight + lamp);
 	if (rich > 1) {
-		wet = smoothstep(0.615, 0.635, texture(noise, at / 21.0 + 0.61).r + (fine - 0.5) * 0.08);
+		wet = smoothstep(0.665, 0.685, textureLod(noise, at / 27.0 + 0.61, 1.5).r + (fine - 0.5) * 0.05);
 		if (wet > 0.0) {
 			vec2 ripple = vec2(textureLod(noise, at / 7.0 + TIME * 0.012, 2.5).r, textureLod(noise, at / 6.0 - TIME * 0.014, 2.5).r) - 0.5;
 			vec3 up = normalize(vec3(ripple.x * 0.16, 1.0, ripple.y * 0.16));
@@ -51,7 +51,7 @@ void fragment() {
 			vec3 seen = vec3(0.012, 0.016, 0.035);
 			// Moonlit clouds far above, seen upside down.
 			float cloud = textureLod(noise, at / 26.0 + mirror.xz / mirror.y * 0.35 + TIME * 0.004, 1.5).r;
-			seen += vec3(0.07, 0.09, 0.16) * smoothstep(0.5, 0.56, cloud) + vec3(0.1, 0.12, 0.17) * smoothstep(0.62, 0.66, cloud);
+			seen += vec3(0.07, 0.09, 0.16) * smoothstep(0.42, 0.66, cloud) + vec3(0.1, 0.12, 0.17) * smoothstep(0.6, 0.72, cloud);
 			for (int i = 0; i < 8; i++) {
 				if (lamps[i].w > 0.0) {
 					vec3 to = lamps[i].xyz - spot;
