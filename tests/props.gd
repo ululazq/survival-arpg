@@ -56,5 +56,7 @@ func _run() -> void:
 				Bot.play(sim, 1.0 / 60.0)
 				main.view.advance(1.0 / 60.0)
 				n += 1
+			var wild = main.view.wild
+			print("GRASS %s %.2f: focus %s, %d pieces, %d with grass, %d shown" % [id, k, main.view.focus, wild.pieces.size(), wild.pieces.values().filter(func(p): return p != null).size(), wild.pieces.values().filter(func(p): return p != null and p.visible).size()])
 			await _snap("31-%s-%d" % [id, int(k * 100)])
 	quit()

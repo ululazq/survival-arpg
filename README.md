@@ -6,7 +6,8 @@ Eleven maps lead from a start to a boss at the far end, along a road with side w
 
 Every boss holds trials: at certain points of his life he cannot be hurt until the player has solved something. Break the gravestones, reach the light before the arena burns, remember the order of the safe quarters, stand still while the Red Duelist watches. Later difficulties hold more of them. Whoever passes one finds the boss exposed for a moment.
 
-- Each map has 20 levels in four difficulties: Dusk, Midnight, Witching Hour and Last Night. The king opens the next difficulty.
+- Each map has 20 levels in four difficulties: Dusk, Midnight, Witching Hour and Last Night. Levels 1 to 12 open one after another, 13 to 20 when the king falls on level 10.
+- A progress code in the settings holds everything a player has reached, to keep it or to load it on another phone.
 - The throne opens after the graveyard, abbey, crypt and wood are won, and its level follows the lowest of them.
 - Left thumb: move. Attacks are automatic.
 - Right thumb: up to three skills with a button. They aim themselves.

@@ -155,6 +155,8 @@ func _grow(key: Vector2i, base: Vector2) -> MultiMeshInstance3D:
 	mm.mesh = tuft
 	mm.instance_count = n
 	mm.buffer = buf
+	var side := cell * PIECE
+	mm.custom_aabb = AABB(Vector3(base.x + key.x * side - 1.0, -0.2, base.y + key.y * side - 1.0), Vector3(side + 2.0, 2.0, side + 2.0))
 	var at := MultiMeshInstance3D.new()
 	at.multimesh = mm
 	at.material_override = blades

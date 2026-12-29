@@ -22,7 +22,7 @@ MOSS = (0.38, 0.5, 0.3)
 IRON = (0.27, 0.28, 0.36)
 WOOD = (0.44, 0.36, 0.36)
 GLASS = (0.95, 0.62, 0.25)
-TIMBER = (0.47, 0.37, 0.3)
+TIMBER = (0.6, 0.48, 0.38)
 BONE = (0.85, 0.8, 0.69)
 WAX = (0.93, 0.87, 0.74)
 FLAME = (1.0, 0.78, 0.36)
@@ -435,10 +435,18 @@ def turned(bm, angle, axis, at):
 
 
 def rock(size, at, turn, flat=0.75):
+    """A broken block: a ball cut flat from many sides."""
     bm = bmesh.new()
-    bmesh.ops.create_icosphere(bm, subdivisions=2, radius=size)
+    bmesh.ops.create_icosphere(bm, subdivisions=1, radius=size)
+    dice = random.Random("%.3f %.3f %.3f" % tuple(at))
+    for _ in range(9):
+        way = Vector((dice.uniform(-1, 1), dice.uniform(-1, 1), dice.uniform(-0.5, 1))).normalized()
+        cut_ = bmesh.ops.bisect_plane(bm, geom=list(bm.verts) + list(bm.edges) + list(bm.faces), plane_co=way * size * dice.uniform(0.5, 0.78), plane_no=way, clear_outer=True)
+        rim = [e for e in cut_["geom_cut"] if isinstance(e, bmesh.types.BMEdge)]
+        if len(rim) > 2:
+            bmesh.ops.contextual_create(bm, geom=rim)
     for v in bm.verts:
-        v.co *= 1.0 + 0.35 * noise.noise(v.co * (1.3 / size) + Vector(at))
+        v.co.x *= 1.25
         v.co.z *= flat
     place(bm, at, turn)
     return bm
@@ -577,14 +585,14 @@ def rubble(name):
     """A bank of rock, eight units wide, with bones that stick out."""
     begin()
     dice = random.Random(name)
-    earth = (0.5, 0.43, 0.4)
+    for i in range(8):
+        x = -3.6 + 7.2 * i / 7
+        s = dice.uniform(1.2, 2.3)
+        tone = dice.uniform(0.85, 1.1)
+        add(rock(s, (x, dice.uniform(-0.35, 0.35), s * dice.uniform(0.2, 0.6)), dice.uniform(-0.5, 0.5), dice.uniform(0.9, 1.7)), tuple(c * tone for c in (0.55, 0.53, 0.54)), 0.4, 0.03)
     for i in range(9):
-        x = -3.5 + 7.0 * i / 8
-        s = dice.uniform(0.9, 1.45)
-        add(rock(s, (x, dice.uniform(-0.4, 0.4), s * dice.uniform(0.3, 0.75)), dice.uniform(0, 3), dice.uniform(0.8, 1.25)), earth, 0.35, 0.09)
-    for i in range(7):
-        s = dice.uniform(0.3, 0.55)
-        add(rock(s, (dice.uniform(-3.7, 3.7), dice.choice((-1, 1)) * dice.uniform(1.0, 1.5), s * 0.4), dice.uniform(0, 3)), earth, 0.35, 0.05)
+        s = dice.uniform(0.3, 0.7)
+        add(rock(s, (dice.uniform(-3.7, 3.7), dice.choice((-1, 1)) * dice.uniform(1.1, 1.7), s * 0.35), dice.uniform(0, 3)), (0.55, 0.53, 0.54), 0.4, 0.02)
     for i in range(5):
         a = Vector((dice.uniform(-3, 3), dice.choice((-1, 1)) * dice.uniform(0.7, 1.0), dice.uniform(0.5, 1.3)))
         b = a + Vector((dice.uniform(-0.6, 0.6), 0.45 * (1 if a.y > 0 else -1), dice.uniform(-0.1, 0.5)))
@@ -628,7 +636,7 @@ def barrel(name, kind):
 def crate(size, at, turn):
     bm = box((size * 0.94, size * 0.94, size * 0.94), (0, 0, size / 2), 0.0)
     place(bm, at, turn)
-    add(bm, (0.36, 0.28, 0.24), 0.2, 0.0)
+    add(bm, (0.5, 0.39, 0.31), 0.2, 0.0)
     t = size * 0.13
     e = size / 2 - t / 2
     bars = [((size, t, t), (0, y, z)) for y in (-e, e) for z in (t / 2, size - t / 2)]
@@ -802,7 +810,8 @@ def skull_at(at, k, turn=0.0):
     parts_here.append((box((0.38, 0.34, 0.16), (0, -0.22, -0.4), 0.05), BONE))
     for i in range(5):
         parts_here.append((box((0.055, 0.03, 0.09), (-0.13 + 0.065 * i, -0.4, -0.35), 0.0), (0.95, 0.92, 0.82)))
-    m = Matrix.Translation(at) @ Matrix.Rotation(turn, 4, "Z") @ Matrix.Scale(k, 4)
+    # It looks up a little, because the camera stands above it.
+    m = Matrix.Translation(at) @ Matrix.Rotation(turn, 4, "Z") @ Matrix.Rotation(-0.6, 4, "X") @ Matrix.Scale(k, 4)
     for bm, colour in parts_here:
         bmesh.ops.transform(bm, matrix=m, verts=bm.verts)
         add(bm, colour, 0.0, 0.0)
@@ -864,7 +873,7 @@ def ribs(name, big):
 def pumpkin(name, face):
     begin()
     k = 1.45 if face else 1.0
-    skin = (0.78, 0.42, 0.2)
+    skin = (0.62, 0.38, 0.2)
     body = lathe([(0.0, 0.2), (0.05, 0.36), (0.2, 0.48), (0.36, 0.48), (0.52, 0.36), (0.57, 0.2), (0.53, 0.06)], 28, (0, 0, 0), 0.075, 7)
     if face:
         # Dug out, with a light inside that shows through the cuts.
