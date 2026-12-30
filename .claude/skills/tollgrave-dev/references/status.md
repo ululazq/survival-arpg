@@ -1,43 +1,39 @@
 # Where the work stands
 
-Written after v0.20. **Rewrite this file at the end of each session**, also when you stop in the middle. It is the first thing the next assistant reads after `SKILL.md`. Check it against `git log` and `gh release list`, because those are never out of date.
+Written after v0.21. **Rewrite this file at the end of each session**, also when you stop in the middle. It is the first thing the next assistant reads after `SKILL.md`. Check it against `git log` and `gh release list`, because those are never out of date.
 
 ## Now
 
-- Newest release: **v0.20, build-92**, on `main`. The full test passed with no errors.
-- Nothing is half finished. All branches are merged, so start a new one from `main`.
-- The owner has **not said yet** how v0.20 plays on the phone.
+- Newest release: **v0.21.0, build-96**, on `main`. The full test passed with no errors (`390` UI/map checks, all 20 maps, all 12 heroes).
+- Nothing is half finished. Branch `atlas` is merged, so start a new branch from `main`.
+- Owner confirmed for v0.20: FPS steady, unique drop rate feels good, new Items page is comfortable. Early level 1-2 boss damage felt gentle, confirmed normal under current scaling (`x1.00` at level 1, `x1.22` at level 2).
+- The owner has **not said yet** how v0.21 plays on the phone.
 
 ## Ask the owner first
 
-1. Is it still a steady frame rate, above all with many elites on a map? The owner last confirmed it for v0.17.
-2. Do unique items come too rarely now? They went from two or three in each win to about one in two wins.
-3. Is the new Items page comfortable to use with a thumb?
+1. How comfortable is scrolling the 6x5 Atlas web and tapping stones in the new Map tree on the phone?
+2. Are the map item modifier bonuses and drop rates (1 per win, 35% on loss with a trophy) rewarding enough without feeling mandatory?
+3. Do the 6 new maps feel distinct to play (`cross` and `rings` layouts)?
+4. Should early level 1-2 boss damage stay gentle or hit harder?
 
-## Suggested next: v0.21, maps as items
+## Suggested next ideas (not yet agreed with the owner)
 
-This was **proposed to the owner and not answered yet**. Ask before you build it. If the owner simply says "lanjutkan" right after reading the proposal, that is a yes.
-
-The wish behind it: a reason to go back to a map that is already won, and a choice of how much danger to take. As in Path of Exile, but with names and numbers of our own.
-
-A plan that fits the code. Change it if you find something better:
-
-1. **Data.** A table `MAP_MODS` beside `ELITES` in `data.gd`. Each row has a name, a text with a real number, what it does and how much better the finds become. Aim for mechanics, not only more HP: elites have one more power, the ground burns where monsters die, bosses hold one more trial, healing is halved.
-2. **The item.** A map item is a small dictionary: map id, level, list of modifiers. Rarity can follow the five kinds of `Loot.KINDS`. Keep it apart from `bag`, which holds 120 things to wear, and give it a limit of its own.
-3. **Rules.** `Sim._init` gets the list as a last argument with an empty default, so no existing call or test changes. Look at how `lent_mods` feeds `m()` for a pattern of modifiers that come from outside the build.
-4. **Finds.** `find_chance` in `main.gd` is the one place for unique items. Give it the bonus there.
-5. **Page.** `show_maps` in `hud.gd` has the road and a panel on the right. The modifiers belong in that panel, above the button to enter. The panel is already full for The Hollow Throne, so take the longest case first.
-6. **Saves.** Add the new part to `PLACES` in `main.gd`, so the progress code carries it, and let an old save load without it. Extend `_check_saves`.
-7. **Tests.** Each modifier must change a fight (see `_check_elites` for the pattern). A run with the worst modifiers has to be possible to win, and one without any must stay exactly as it is now.
+1. Changes at skill level 10 and 20 for button skills and supports (only main skills have them so far).
+2. Balance at level 11 and above, starting with the weak ones below.
+3. More kinds of monsters (13 kinds share 8 bodies).
+4. Atlas Map tree expansion: deeper outer ring or more notable choices tied to specific map types/bosses.
 
 ## Known weak points
 
+From v0.21 bot run `52634363691` (20 maps, 960 fights at lv 1/5, 480 at lv 11):
+
 | What | How bad |
 |---|---|
-| Random builds of the Gravebinder at level 11 | bots win 3% |
-| Nine rolled legendary and mythic items against nine unique ones | bots win 55% against 72%, but they do not choose items that suit the build |
-| Reaver, Witch and Monk with rolled items only | 14%, 17%, 25% |
-| Anchorite needs very long to reach the boss | 275 seconds in the middle, once 679 |
+| Overall base / free / loot | lv 1: 98% / 94%, lv 5: 94% / 90%, lv 11: 69% / 51% / 54% |
+| Random builds of Gravebinder at lv 11 | 5% |
+| Reaver, Witch and Monk with rolled items only | 17%, 17%, 27% |
+| Hardest maps at lv 11 | belfry 34%, bastion 40%, crypt 43%, causeway 43%, forge 45%, village 45% |
+| Anchorite reaches the boss slowly | 275 s median in v0.20 |
 
 More numbers are in `testing.md`, more ideas in `decisions.md`.
 
