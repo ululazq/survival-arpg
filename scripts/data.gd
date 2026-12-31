@@ -730,6 +730,30 @@ const MAPS := {
 		"plan": {"shape": "arena"},
 		"text": "No horde. The Abbot, the Matron and the Astrologer wait together, one after another. You arrive with 20 upgrades.",
 		"drops": ["candelabra", "epitaph", "rod", "names", "veil", "choir"]},
+	"fen": {"name": "The Frozen Fen", "bosses": ["ringer"], "enter": "Enter the fen", "after": ["graveyard"],
+		"plan": {"shape": "isles", "parts": 8, "open": true, "density": 0.15, "solids": [["tree_dead_small", 13.0, true], ["tree_dead_medium", 13.0, true], ["pumpkin_orange", 15.0, false], ["hall_barrel_large", 25.0, false, 0.85]]},
+		"text": "Frozen pools hide drowned corpses beneath the ice mist, and sirens drift across the bog. The Ringer tolls from beneath the frozen water.",
+		"drops": ["robe", "embalm", "eye", "winter", "longbow", "fang", "shroud", "frostbite"]},
+	"barrow": {"name": "The Barrow Downs", "bosses": ["keeper"], "enter": "Enter the barrow", "after": ["graveyard"],
+		"plan": {"shape": "fork", "density": 0.18, "solids": [["hall_barrel_large", 25.0, false, 0.85], ["hall_crates_stacked", 31.0, false, 0.85], ["hall_keg", 25.0, false, 0.8], ["hall_bed_frame", 32.0, false, 0.75], ["pumpkin_orange_jackolantern", 22.0, false, 0.9]]},
+		"text": "Brutes break from the burial mounds, and bombers stumble through the grass. The Keeper charges across the open downs.",
+		"drops": ["tempo", "glass", "lantern", "debt", "coil", "breath", "oath", "bonecrown", "still", "ballast"]},
+	"thicket": {"name": "The Bramble Thicket", "bosses": ["huntress"], "enter": "Enter the thicket", "after": ["abbey"],
+		"plan": {"shape": "winding", "parts": 8, "density": 0.2, "solids": [["tree_dead_small", 13.0, true], ["tree_dead_medium", 13.0, true], ["tree_dead_large", 17.0, true, 0.85], ["post_skull", 11.0, false, 0.8]]},
+		"text": "Thorn hedges twist into a maze with no straight path, and stalkers aim from the dark. The Huntress moves through the brambles faster than you.",
+		"drops": ["harvest", "grip", "noose", "runaway", "moth", "tear", "claws", "antlers", "quill"]},
+	"cinder": {"name": "The Cinder Wastes", "bosses": ["smith"], "enter": "Enter the cinder", "after": ["village"],
+		"plan": {"shape": "cross", "open": true, "density": 0.14, "solids": [["hall_pillar", 26.0, true, 0.8], ["hall_box_stacked", 34.0, true, 0.6], ["hall_barrel_small_stack", 24.0, false, 0.85], ["hall_column", 14.0, false]]},
+		"text": "Burnt ruins glow with embers and falling ash, and zealots walk through the cinders. The Smith drags his chain across the wastes.",
+		"drops": ["maul", "apron", "ember", "lastblood", "mirror"]},
+	"maw": {"name": "The Maw", "bosses": ["colossus"], "enter": "Enter the maw", "after": ["bastion"],
+		"plan": {"shape": "cave", "parts": 9, "density": 0.16, "solids": [["ribcage", 27.0, false, 1.9], ["skull", 24.0, false, 1.5], ["pillar", 18.0, true, 0.8], ["post_skull", 11.0, false, 0.8]]},
+		"text": "Deep bone caverns slope down into the dark, and splitters break from the walls. The Colossus waits where the bones are thickest.",
+		"drops": ["femur", "molar", "spine", "pall", "twodeaths", "patchwork"]},
+	"eclipse": {"name": "The Eclipse", "bosses": ["seer"], "enter": "Enter the eclipse", "after": ["spire"],
+		"plan": {"shape": "rings", "open": true, "density": 0.12, "solids": [["hall_pillar_decorated", 26.0, true, 0.8], ["shrine", 17.0, true], ["hall_column", 14.0, false]]},
+		"text": "A dark eclipse turns the sky to stars and silence, and sirens hurl orbs through the dark. The Seer reads your fate from the void above.",
+		"drops": ["orrery", "monocle", "comet", "reliquary", "compass", "scholar"]},
 }
 
 const MAX_LEVEL := 20
@@ -749,11 +773,12 @@ static func tier(map_level: int) -> int:
 
 ## Where each map stands on the way through all of them: column and row. The roads between come from "after".
 const ATLAS := {
+	"fen": Vector2(0, 1), "barrow": Vector2(0, 3), "thicket": Vector2(1, 0), "cinder": Vector2(1, 4),
 	"graveyard": Vector2(0, 2), "abbey": Vector2(1, 1), "village": Vector2(1, 3),
 	"gaol": Vector2(2, 0), "crypt": Vector2(2, 1), "pit": Vector2(2, 2), "wood": Vector2(2, 3), "causeway": Vector2(2, 4),
 	"forge": Vector2(3, 0), "ossuary": Vector2(3, 1), "throne": Vector2(3, 2), "orchard": Vector2(3, 3), "observatory": Vector2(3, 4),
 	"bastion": Vector2(4, 0), "belfry": Vector2(4, 1), "night": Vector2(4, 2), "moor": Vector2(4, 3), "spire": Vector2(4, 4),
-	"catacombs": Vector2(5, 1), "sanctum": Vector2(5, 3),
+	"maw": Vector2(5, 0), "catacombs": Vector2(5, 1), "sanctum": Vector2(5, 3), "eclipse": Vector2(5, 4),
 }
 
 ## Whether one map comes somewhere before another.
@@ -783,6 +808,12 @@ const CHIEFS := {
 	"moor": [[9, "Bogwalker Geth", ["pool", "rush"]], [12, "The Reed Mother", ["call", "pool", "scatter"]]],
 	"spire": [[2, "Starwatcher Orin", ["scatter", "seek"]], [10, "The Void Herald", ["ring", "seek", "call"]]],
 	"catacombs": [[12, "Vaultkeeper Dain", ["slam", "call"]], [3, "The Ossified", ["slam", "ring", "scatter"]]],
+	"fen": [[9, "Hoarfrost Gunnar", ["pool", "rush"]], [12, "Mother Hail", ["call", "pool", "scatter"]]],
+	"barrow": [[4, "Moundwarden Bryce", ["scatter", "rush"]], [9, "The Barrow Wight", ["pool", "ring", "call"]]],
+	"thicket": [[12, "Briarjaw", ["slam", "rush"]], [11, "The Thornbound", ["ring", "scatter", "seek"]]],
+	"cinder": [[5, "Ashwarden Cole", ["slam", "rush"]], [8, "Cinderback", ["rush", "ring", "slam"]]],
+	"maw": [[12, "Bonecarver Drek", ["slam", "scatter"]], [3, "The Marrowless", ["call", "slam", "ring"]]],
+	"eclipse": [[2, "Eclipsewarden Nyx", ["scatter", "seek"]], [10, "The Starless", ["ring", "seek", "call"]]],
 }
 
 const MAX_MAPS_BAG := 30

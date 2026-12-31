@@ -743,7 +743,7 @@ func start(map_level: int, rng_seed := 0) -> void:
 	save()
 	view.show_sim(sim)
 	hud.begin()
-	audio.music("music_hunt" if map_id in ["abbey", "crypt", "pit", "gaol", "causeway", "forge", "night", "bastion", "belfry", "sanctum"] else "music_fight")
+	audio.music("music_hunt" if map_id in ["abbey", "crypt", "pit", "gaol", "causeway", "forge", "night", "bastion", "belfry", "sanctum", "fen", "cinder", "maw", "eclipse"] else "music_fight")
 
 func _process(dt: float) -> void:
 	if sim == null:

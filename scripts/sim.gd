@@ -56,6 +56,12 @@ const HORDE := {
 	"moor": [[DROWNED, 10.0, 0.26], [SPLITTER, 35.0, 0.37], [SPITTER, 45.0, 0.46], [BOMBER, 65.0, 0.53], [RUNNER, 20.0, 0.62]],
 	"spire": [[SPITTER, 15.0, 0.20], [SIREN, 35.0, 0.30], [ZEALOT, 50.0, 0.40], [CALLER, 65.0, 0.45], [STALKER, 75.0, 0.52]],
 	"catacombs": [[SPLITTER, 20.0, 0.16], [DROWNED, 15.0, 0.28], [CALLER, 60.0, 0.33], [BRUTE, 55.0, 0.43], [STALKER, 70.0, 0.49]],
+	"fen": [[DROWNED, 10.0, 0.26], [SPLITTER, 35.0, 0.37], [SPITTER, 45.0, 0.46], [BOMBER, 65.0, 0.53], [RUNNER, 20.0, 0.62]],
+	"barrow": [[RUNNER, 10.0, 0.18], [BOMBER, 30.0, 0.32], [DROWNED, 45.0, 0.40], [ACOLYTE, 60.0, 0.45], [BRUTE, 90.0, 0.49]],
+	"thicket": [[STALKER, 35.0, 0.11], [RUNNER, 15.0, 0.36], [SPLITTER, 50.0, 0.45], [CALLER, 90.0, 0.475], [ZEALOT, 70.0, 0.55]],
+	"cinder": [[WARDEN, 15.0, 0.18], [ZEALOT, 35.0, 0.30], [BRUTE, 60.0, 0.40], [STALKER, 70.0, 0.46], [BOMBER, 85.0, 0.52]],
+	"maw": [[SPLITTER, 25.0, 0.14], [BRUTE, 60.0, 0.24], [CALLER, 70.0, 0.29], [SPITTER, 40.0, 0.39], [BOMBER, 90.0, 0.44]],
+	"eclipse": [[SPITTER, 15.0, 0.20], [SIREN, 35.0, 0.30], [ZEALOT, 50.0, 0.40], [CALLER, 65.0, 0.45], [STALKER, 75.0, 0.52]],
 	"pit": [], "night": [], "throne": [], "sanctum": [],
 }
 const HEAL_R := 170.0
