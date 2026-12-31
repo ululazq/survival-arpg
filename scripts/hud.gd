@@ -137,6 +137,8 @@ func go_back() -> void:
 	elif back.is_valid():
 		main.audio.play("tap")
 		back.call()
+	else:
+		show_quit()
 
 func _drop_stick() -> void:
 	stick_id = -1
@@ -502,6 +504,18 @@ func show_title() -> void:
 	var place: Dictionary = Data.MAPS[main.map_id]
 	_button(right, "%s, level %d. Change map" % [place.name, map_level], show_maps, Vector2(0, 88), false, false, "open")
 	_button(right, place.enter, func(): main.start(map_level), Vector2(0, 88), true, false, "bell").grab_focus()
+
+## The Android back key or Escape at the title asks before it ends the game.
+func show_quit() -> void:
+	var c := CenterContainer.new()
+	_open(show_title).add_child(c)
+	var box := _col(c, 20)
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	_label(box, "Leave the game?", 50, Look.BONE, Look.title).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var buttons := _row(box, 16)
+	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	_button(buttons, "Stay", show_title, Vector2(200, 88), true).grab_focus()
+	_button(buttons, "Quit", main.leave, Vector2(200, 88))
 
 ## Every hero as a card. The one looked at stands on the left like on the title, and is only taken with the button below.
 func show_heroes(id: String = main.hero) -> void:

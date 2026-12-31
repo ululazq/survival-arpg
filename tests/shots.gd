@@ -310,6 +310,11 @@ func _run() -> void:
 	check("high graphics can be chosen", main.looks == 2 and main.view.looks == 2)
 	main.hud.go_back()
 	check("back button leaves settings", shows("Gravebinder"))
+	main.hud.go_back()
+	check("back at the title asks before quitting", shows("Leave the game?"))
+	await _snap("2-quit")
+	await press("Stay")
+	check("stay keeps the title", shows("Gravebinder"))
 	main.xp = 15000
 	main.beaten = {"graveyard": 2, "abbey": 1}
 	main.owned = data.UNIQUES.keys()
