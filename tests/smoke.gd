@@ -572,6 +572,25 @@ func _check_saves() -> void:
 			printerr("SCRIPT ERROR: %s: %s opens at %d, not %d" % [what, id, m.open_level(id), level])
 	want.call("new game", "graveyard", 1)
 	want.call("new game", "abbey", 0)
+	# The six maps added to the Atlas do not all hang off the first win. Fen and the Barrow
+	# wait for the Abbey and the Village, so a new player still sees two roads open at once.
+	want.call("new game", "fen", 0)
+	want.call("new game", "barrow", 0)
+	want.call("new game", "thicket", 0)
+	want.call("new game", "cinder", 0)
+	want.call("new game", "maw", 0)
+	want.call("new game", "eclipse", 0)
+	m.beaten = {"graveyard": 1}
+	want.call("after the graveyard only", "abbey", 1)
+	want.call("after the graveyard only", "village", 1)
+	want.call("after the graveyard only", "fen", 0)
+	want.call("after the graveyard only", "barrow", 0)
+	m.beaten = {"graveyard": 1, "abbey": 1}
+	want.call("after the abbey", "fen", 1)
+	want.call("after the abbey", "thicket", 1)
+	m.beaten = {"graveyard": 1, "village": 1}
+	want.call("after the village", "barrow", 1)
+	want.call("after the village", "cinder", 1)
 	m.beaten = {"graveyard": 5, "abbey": 5, "crypt": 5, "wood": 4}
 	want.call("before the king", "graveyard", 6)
 	want.call("before the king", "pit", 1)
