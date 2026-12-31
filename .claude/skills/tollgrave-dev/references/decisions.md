@@ -27,6 +27,8 @@ Hordes like Magic Survival, heroes and duels with bosses like The World RPG, bui
 - Unique items came too often, and they should not simply be the best items.
 - Elites need modifiers of their own that can be taken over, like a famous belt in Path of Exile does.
 - Maps are chosen on a road like an atlas.
+- Pressing Back at the title asks before it quits, instead of doing nothing or leaving at once.
+- The Atlas road has more maps so it looks fuller and branches more, like a skill tree.
 - The game has to be possible to continue with other, cheaper assistants without losing quality. That is why this skill exists.
 
 ## Decided, with the reason
@@ -46,6 +48,7 @@ Hordes like Magic Survival, heroes and duels with bosses like The World RPG, bui
 - A prompt to choose between two things beats a third small bonus.
 - On v0.20 (owner feedback): FPS steady, unique drop rate feels good, new Items page is comfortable. Early level 1-2 boss damage is intentionally gentle for learning patterns.
 - For v0.21: map items carry 1 to 4 mechanical modifiers (`Data.MAP_MODS`) and are spent when a run ends, while plain maps remain free. 6 new maps extend the Atlas to 20 maps using 2 new shapes (`cross` and `rings`) and share themed unique pools with the 14 original core maps. A 17-stone Map tree (`atlas.gd`) gives 1 point per beaten map, free to reset.
+- For v0.22: the Android Back key (and Escape) at the title opens a "Leave the game?" dialog instead of doing nothing, since the owner expected a quit prompt. Six new horde maps (fen, barrow, thicket, cinder, maw, eclipse) reuse the twelve bosses and thirteen monster kinds and fill the empty Atlas grid columns, so the road branches more and looks like a tree. Fen and barrow are gated behind the abbey and the village, not the graveyard, so the first win still opens exactly two maps.
 
 ## Versions
 
@@ -62,6 +65,7 @@ Hordes like Magic Survival, heroes and duels with bosses like The World RPG, bui
 | 0.19 | saved builds |
 | 0.20 | storage, road of maps, 12 elite powers, rarer unique items, stronger legendary items |
 | 0.21 | 6 new maps (20 total), `cross` and `rings` shapes, map items with 10 modifiers, 17-stone Atlas Map tree |
+| 0.22 | Back key asks before quitting; 6 more maps fill the Atlas road to 26 places |
 
 ## Ideas for next, not yet agreed with the owner
 
