@@ -28,7 +28,7 @@ Every boss holds trials: at certain points of his life he cannot be hurt until t
 - A storage for everything found: worn items on the left, all others as framed icons, the chosen one compared with what is worn.
 - The maps stand on an Atlas of 26 places, from the graveyard to the Catacombs and Ashen Sanctum.
 - Map items carry one to four modifiers (common to mythic) for harder runs and better finds. They can be rerolled or broken for dust, and plain maps stay free.
-- A Map tree of 17 connected stones across four branches grants Atlas bonuses; each map won for the first time gives one point, and resetting is free.
+- A Map tree of 25 connected stones across eight branches grants Atlas bonuses; each map won for the first time gives one point, and resetting is free.
 - Equipment shows on the hero: 37 shapes to wear and 14 for unique weapons, dyed for each unique item, with trim in the colour of the rarity. It can be hidden in the settings.
 - Settings: sound, music, less motion, and quit.
 - The main skill works by itself. Its button stops and starts it, or the settings make it work only while held.

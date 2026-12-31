@@ -924,7 +924,7 @@ func show_map_items(place_id: String) -> void:
 
 const ATLAS_TREE_STEP := Vector2(120, 108)
 
-## PoE-style Atlas map tree: 17 connected stones across 4 branches, unlocked with 1 point per beaten map.
+## PoE-style Atlas map tree: 25 connected stones across 8 branches, unlocked with 1 point per beaten map.
 func show_atlas_tree() -> void:
 	var page := _col(_open(show_maps), 12)
 	var head := _row(page, 12)

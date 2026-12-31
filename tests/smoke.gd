@@ -1258,6 +1258,8 @@ func _check_atlas_tree() -> void:
 	want.call("disconnected node is rejected", not AtlasScript.valid(["h1"]))
 	want.call("connected branch is valid", AtlasScript.valid(["root", "h1", "h2", "h4"]))
 	want.call("removing bridge invalidates branch", not AtlasScript.valid(["root", "h2"]))
+	want.call("cardinal branch connects to root", AtlasScript.valid(["root", "c1", "c2"]))
+	want.call("cardinal notable needs its small stone", not AtlasScript.valid(["root", "c2"]))
 	var m = Main.new()
 	m.audio = Silent.new()
 	m.saving = false

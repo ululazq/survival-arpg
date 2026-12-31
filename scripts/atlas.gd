@@ -43,6 +43,23 @@ const STONES := {
 		"mods": {"boss_find": 0.20}, "text": "+20% unique find chance from bosses."},
 	"b4": {"name": "Double Crown", "at": Vector2(4, 4), "icon": "crown", "notable": true,
 		"mods": {"xp": 0.20, "boss_shift": 0.30, "boss_hurt": 0.15}, "text": "+20% XP and rarer boss drops, but bosses deal 15% more damage."},
+	# Cardinal branches fill the cross between the four corners. Each pairs a small stone with a notable.
+	"c1": {"name": "Keen Eye", "at": Vector2(2, 1), "icon": "blink", "notable": false,
+		"mods": {"find": 0.10}, "text": "+10% unique find chance on every map."},
+	"c2": {"name": "The Collector", "at": Vector2(2, 0), "icon": "chalice", "notable": true,
+		"mods": {"find": 0.10, "dust": 0.20}, "text": "+10% unique find chance and 20% more dust from breaking."},
+	"c3": {"name": "Restless Dead", "at": Vector2(2, 3), "icon": "breath", "notable": false,
+		"mods": {"spawn": 0.10}, "text": "10% more monsters appear on maps."},
+	"c4": {"name": "The Horde", "at": Vector2(2, 4), "icon": "banner", "notable": true,
+		"mods": {"spawn": 0.15, "elite": 0.15}, "text": "15% more monsters appear and elites appear 15% more often."},
+	"c5": {"name": "Quick Study", "at": Vector2(1, 2), "icon": "cantor", "notable": false,
+		"mods": {"skill_xp": 0.12}, "text": "+12% skill XP gained after runs."},
+	"c6": {"name": "The Scholar", "at": Vector2(0, 2), "icon": "brand", "notable": true,
+		"mods": {"xp": 0.15, "skill_xp": 0.15}, "text": "+15% XP and 15% more skill XP."},
+	"c7": {"name": "Sure Strike", "at": Vector2(3, 2), "icon": "axe", "notable": false,
+		"mods": {"bossdmg": 0.05}, "text": "+5% damage to bosses."},
+	"c8": {"name": "The King's Bane", "at": Vector2(4, 2), "icon": "bough", "notable": true,
+		"mods": {"bossdmg": 0.08, "stun_dmg": 0.15}, "text": "+8% damage to bosses, and bosses take 15% more damage while stunned."},
 }
 
 const EDGES := [
@@ -50,6 +67,10 @@ const EDGES := [
 	["root", "l1"], ["l1", "l2"], ["l1", "l3"], ["l2", "l4"], ["l3", "l4"],
 	["root", "s1"], ["s1", "s2"], ["s1", "s3"], ["s2", "s4"], ["s3", "s4"],
 	["root", "b1"], ["b1", "b2"], ["b1", "b3"], ["b2", "b4"], ["b3", "b4"],
+	["root", "c1"], ["c1", "c2"],
+	["root", "c3"], ["c3", "c4"],
+	["root", "c5"], ["c5", "c6"],
+	["root", "c7"], ["c7", "c8"],
 ]
 
 static func neighbors(id: String) -> Array:

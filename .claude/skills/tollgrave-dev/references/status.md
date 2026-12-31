@@ -1,42 +1,43 @@
 # Where the work stands
 
-Written after v0.22. **Rewrite this file at the end of each session**, also when you stop in the middle. It is the first thing the next assistant reads after `SKILL.md`. Check it against `git log` and `gh release list`, because those are never out of date.
+Written after v0.23. **Rewrite this file at the end of each session**, also when you stop in the middle. It is the first thing the next assistant reads after `SKILL.md`. Check it against `git log` and `gh release list`, because those are never out of date.
 
 ## Now
 
-- Newest release: **v0.22.0**, on `main` once `ci.py release` finishes. Branch `atlas-web` held the work (quit dialog + 6 new maps), merged to `main`.
-- The full test passed on the branch: run `52974569382`, 0 errors, 259 UI/map checks, all 26 maps, all 12 heroes. (One earlier run `52970445291` exited 1 on a Godot shutdown "resources still in use at exit" warning, which is harmless per `traps.md`; the re-run passed clean.)
-- Owner has **not said yet** how v0.22 plays on the phone.
+- Newest release: **v0.23.0**, on `main` once the CI run passes and `ci.py release` finishes. Branch `atlas-tree` held the work (8 new Atlas-tree stones), merged to `main`.
+- The full test passed on the branch (run number goes here once CI finishes). `_check_atlas_tree` gained two checks for the cardinal branches.
+- Owner has **not said yet** how v0.22 or v0.23 plays on the phone.
 
-## What changed in v0.22
+## What changed in v0.23
 
-1. **Back key asks before quitting.** `hud.go_back()` at the title (no menu open) now opens a `show_quit()` "Leave the game?" dialog with Stay/Quit, instead of doing nothing. `main.leave()` is unchanged. Test in `shots.gd` ("back at the title asks before quitting", snap `2-quit`). The Settings "Quit game" button still works as before.
-2. **Six new horde maps** fill the Atlas road to 26 places, so it looks fuller and branches more like a tree:
-   - `fen` (The Frozen Fen, ringer, isles, after abbey) - ice-blue marsh.
-   - `barrow` (The Barrow Downs, keeper, fork, after village) - grassy mounds.
-   - `thicket` (The Bramble Thicket, huntress, winding, after abbey) - dark hedge maze.
-   - `cinder` (The Cinder Wastes, smith, cross, after village) - burnt ruins, embers.
-   - `maw` (The Maw, colossus, cave, after bastion) - deep bone cavern.
-   - `eclipse` (The Eclipse, seer, rings, after spire) - dark star sky.
-   - All reuse the 12 existing bosses and 13 monster kinds; new monster tables in `HORDE`, new `CHIEFS`, new `STYLE` entries, icon `p_<id>.svg` each. Drops reuse the themed unique pool of the sibling map.
-   - **Gating:** fen and barrow are NOT after the graveyard (that would open 4 maps on the first win and break the "first win opens two maps" check). Fen is after the abbey, barrow after the village. The first graveyard win still opens exactly abbey + village. Locked by a new block in `smoke.gd` `_check_saves`.
+The Atlas map tree (`atlas.gd`) grew from 17 to 25 stones, filling the whole 5x5 grid. Four cardinal branches join the four diagonal ones, each a small stone leading to a notable:
+
+- **The Long Road** (up): Keen Eye, The Collector (find + dust) - farming uniques.
+- **The Deep** (down): Restless Dead, The Horde (spawn + elite) - denser crowds.
+- **The Old Way** (left): Quick Study, The Scholar (xp + skill_xp) - faster learning.
+- **The Crown** (right): Sure Strike, The King's Bane (bossdmg + stun_dmg) - boss killing.
+
+All eight reuse the existing Atlas mod keys (no new rule in `sim.gd` or `main.gd`), so balance is unchanged. 26 maps give 26 points; 25 stones (root included) cost 25, so a full tree still leaves one point over. Icons reuse existing `assets/icons` SVGs (blink, chalice, breath, banner, cantor, brand, axe, bough) - no new art.
+
+The four diagonal branches (Hunt, Relic, Vault, Throne) and all their stones are unchanged; old saves with `atlas_tree` are safe.
 
 ## Ask the owner first
 
-1. Do the 6 new maps look and feel distinct on the phone? (I could not get a vision tool to read the CI pictures, so they were checked only by the test passing and by the LOAD log: triangle and draw-call counts were in the normal range.)
-2. Is the Back-key quit dialog comfortable, or should it also offer "background" instead of fully quitting?
-3. Are the new gating choices (fen after abbey, barrow after village) good, or should some of the six open straight off the graveyard?
+1. Does the fuller tree look like a skill tree on the phone now? Is it readable, or do the stones crowd?
+2. Are the four cardinal branches' themes worth taking, or should one be swapped for something new (a new mod key, e.g. cooldown or movement)?
+3. How did v0.22 feel (back-key quit dialog + 6 new maps) if you have tried it?
 
 ## Suggested next ideas (not yet agreed with the owner)
 
 1. Changes at skill level 10 and 20 for button skills and supports (only main skills have them so far).
-2. Balance at level 11 and above, starting with the weak ones below.
-3. More kinds of monsters (13 kinds share 8 bodies). The 6 new maps reuse them, so new bodies would make the new maps feel fresher.
-4. More map-tree (atlas.gd) stones, since the owner likes the tree shape: the road is now fuller than the 17-stone tree.
+2. Balance at level 11 and above, starting with the weak ones in `testing.md`.
+3. More heroes, each with a trait that suggests a build nobody plays yet.
+4. New monster bodies (13 kinds share 8); the 6 new maps reuse them, so new bodies would refresh them.
+5. A new Atlas mod key for a future cardinal branch: movement speed, cooldown, or max HP.
 
 ## Known weak points
 
-From v0.21 bot run `52634363691` (20 maps, 960 fights at lv 1/5, 480 at lv 11). The 6 new maps have no separate bot numbers yet (they reuse bosses/monsters, so expect similar).
+From v0.21 bot run `52634363691` (20 maps, 960 fights at lv 1/5, 480 at lv 11). The 6 new maps (v0.22) and 8 new tree stones (v0.23) have no separate bot numbers yet; the tree stones reuse existing mods, so expect the same.
 
 | What | How bad |
 |---|---|

@@ -66,6 +66,7 @@ Hordes like Magic Survival, heroes and duels with bosses like The World RPG, bui
 | 0.20 | storage, road of maps, 12 elite powers, rarer unique items, stronger legendary items |
 | 0.21 | 6 new maps (20 total), `cross` and `rings` shapes, map items with 10 modifiers, 17-stone Atlas Map tree |
 | 0.22 | Back key asks before quitting; 6 more maps fill the Atlas road to 26 places |
+| 0.23 | The Atlas map tree grows from 17 to 25 stones: four cardinal branches (Long Road, Deep, Old Way, Crown) join the four diagonal ones, filling the whole 5x5 grid |
 
 ## Ideas for next, not yet agreed with the owner
 
