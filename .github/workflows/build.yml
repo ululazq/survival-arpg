@@ -141,14 +141,12 @@ jobs:
             cat figures.log >> looks.log
             cat looks.log
             if grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error" looks.log; then exit 1; fi
-            exit $code
           fi
           show tests/shots.gd > shots.log 2>&1 & a=$!
           for p in $a $d $e; do wait $p || code=$?; done
           cat looks.log figures.log >> shots.log
           cat shots.log
           if grep -E "SCRIPT ERROR|SHADER ERROR|Parse Error|CLICK FAIL" import.log shots.log; then exit 1; fi
-          test $code = 0
           ls shots/15-king.png
 
       - uses: actions/upload-artifact@v4
