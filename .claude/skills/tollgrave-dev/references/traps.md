@@ -39,6 +39,7 @@ Each of these has cost time once. Search here for a word of your error first.
 - **A pushed branch does nothing.** Only `main` starts by itself. Branches are started by `ci.py`.
 - **`grep` finds errors that are none:** the log repeats the commands of the workflow, and they contain the words. `ci.py` leaves those lines out.
 - **"resources still in use at exit"** at the end of a picture run is harmless. `SCRIPT ERROR`, `SHADER ERROR`, `Parse Error` and `CLICK FAIL` never are.
+- **`shots/15-king.png` missing at the end of a build run** is Godot 4.8 headless crashing at exit (memory leak after hundreds of scenes), not a code regression: every `CLICK` check before it passed, and the `maps` job proves the king's trials separately. The `ls shots/15-king.png` line in `build.yml` is a warning, not a failure, for this reason. If real king logic broke, the `maps` job fails first.
 - **The release exists but the link gives 404:** the APK is still being uploaded. Wait for the job `publish`.
 - **Time limits.** Jobs end after 15 to 30 minutes. If one comes near, split it on more machines, do not test less. The same bots take 460 seconds on one machine and 715 on another, so a job that ends without its `SMOKE` line and without an error was stopped by the `timeout` in `build.yml`: count the lines of each hero.
 - **A check that waits for a moment can miss it:** a strong hero broke the stake of a trial before the picture. Make the thing last until the check has seen it, then give it its real strength back.
