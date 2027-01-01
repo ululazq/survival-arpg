@@ -706,28 +706,28 @@ func show_maps() -> void:
 		map_read = main.map_id
 	var here := map_read
 	var radial := MapField.new()
-		radial.main = main
-		radial.hud = self
-		radial.selected = map_read
-		radial.size_flags_vertical = SIZE_EXPAND_FILL
-		row.add_child(radial)
-		radial.selected_map.connect(func(id: String) -> void:
+	radial.main = main
+	radial.hud = self
+	radial.selected = map_read
+	radial.size_flags_vertical = SIZE_EXPAND_FILL
+	row.add_child(radial)
+	radial.selected_map.connect(func(id: String) -> void:
+		_map_pick(id))
+	# Transparent 88px targets on the drawn maps for the UI test (find/press by name) and
+	# the size check. MOUSE_FILTER_IGNORE so real taps go through the field's pick-nearest;
+	# the test emits their pressed signal directly. Overlapping targets can't mis-route a
+	# real tap because they see none.
+	for id in Data.MAPS:
+		var b := Button.new()
+		b.flat = true
+		b.focus_mode = Control.FOCUS_NONE
+		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.tooltip_text = Data.MAPS[id].name
+		b.position = radial.spot(id) - Vector2(88, 88) * 0.5
+		b.size = Vector2(88, 88)
+		b.pressed.connect(func() -> void:
 			_map_pick(id))
-		# Transparent 88px targets on the drawn maps for the UI test (find/press by name) and
-		# the size check. MOUSE_FILTER_IGNORE so real taps go through the field's pick-nearest;
-		# the test emits their pressed signal directly. Overlapping targets can't mis-route a
-		# real tap because they see none.
-		for id in Data.MAPS:
-			var b := Button.new()
-			b.flat = true
-			b.focus_mode = Control.FOCUS_NONE
-			b.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			b.tooltip_text = Data.MAPS[id].name
-			b.position = radial.spot(id) - Vector2(88, 88) * 0.5
-			b.size = Vector2(88, 88)
-			b.pressed.connect(func() -> void:
-				_map_pick(id))
-			radial.add_child(b)
+		radial.add_child(b)
 	var place: Dictionary = Data.MAPS[here]
 	var top_level: int = main.open_level(here)
 	var stone := PanelContainer.new()
