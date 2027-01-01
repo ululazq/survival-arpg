@@ -50,6 +50,10 @@ Hordes like Magic Survival, heroes and duels with bosses like The World RPG, bui
 - For v0.21: map items carry 1 to 4 mechanical modifiers (`Data.MAP_MODS`) and are spent when a run ends, while plain maps remain free. 6 new maps extend the Atlas to 20 maps using 2 new shapes (`cross` and `rings`) and share themed unique pools with the 14 original core maps. A 17-stone Map tree (`atlas.gd`) gives 1 point per beaten map, free to reset.
 - For v0.22: the Android Back key (and Escape) at the title opens a "Leave the game?" dialog instead of doing nothing, since the owner expected a quit prompt. Six new horde maps (fen, barrow, thicket, cinder, maw, eclipse) reuse the twelve bosses and thirteen monster kinds and fill the empty Atlas grid columns, so the road branches more and looks like a tree. Fen and barrow are gated behind the abbey and the village, not the graveyard, so the first win still opens exactly two maps.
 
+- For the Atlas radial tree: the 25-stone tree is drawn by a new `scripts/atlas_view.gd` as a single radial field (eight branches from the Atlas Gate, stones radius 22 small / 26 start / 34 notable, one tap picks the nearest within 48 units) instead of 92px grid buttons, so no lines cross and no stones overlap. Positions are polar (ring, angle) in `atlas.gd`; EDGES/valid/neighbors are unchanged, so saves and reset are unaffected.
+
+- For map prerequisites: fen, thicket, cinder and maw now open after the map that features the same boss (Crypt, Wood, Forge, Catacombs) instead of a different line's map. The Barrow stays after the Village, because moving it to the graveyard would make the first win open three maps instead of two. Eclipse was already after the Spire. A map won before a re-gate still stays open (`main.gd` open_level:183).
+
 ## Versions
 
 | | |
