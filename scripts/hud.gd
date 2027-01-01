@@ -18,6 +18,7 @@ const MAIN_SLOT := {"key": KEY_K, "at": Vector2(-99, -270), "r": 48.0}
 ## Pieces of equipment that carry skills, and "body" for the weapon type and the passive skills.
 const PIECES := {"weapon": "Weapon", "armor": "Armor", "helmet": "Helmet", "gloves": "Gloves", "shoes": "Shoes", "body": "Attack, passives"}
 const SlotArt = preload("res://scripts/slot_art.gd")
+const AtlasView = preload("res://scripts/atlas_view.gd")
 const ChainArt = preload("res://scripts/chain_art.gd")
 const NEEDS := {"": "a skill that deals damage", "proj": "a projectile skill", "area": "an area skill", "melee": "a melee skill", "minion": "a minion skill", "use": "a skill that is used in single casts", "lead": "the main skill", "shade": "a skill that is used in single casts, other than Flicker Strike", "aura": "an aura", "cry": "a shout",
 	"button": "a skill with a button", "other": "a skill that is neither the main skill nor an aura", "long": "a skill that lasts for a while", "iron": "a physical skill that no rite has changed",
@@ -922,9 +923,8 @@ func show_map_items(place_id: String) -> void:
 	else:
 		_wrap(_label(c, "This map item belongs to %s." % Data.MAPS[mi.map].name, 20, Look.ASH), wide)
 
-const ATLAS_TREE_STEP := Vector2(120, 108)
-
-## PoE-style Atlas map tree: 25 connected stones across 8 branches, unlocked with 1 point per beaten map.
+## PoE-style Atlas map tree: 25 connected stones across 8 radial branches, unlocked with 1 point per beaten map.
+## The stones are drawn by atlas_view.gd; this builds the page and the detail panel.
 func show_atlas_tree() -> void:
 	var page := _col(_open(show_maps), 12)
 	var head := _row(page, 12)
@@ -942,38 +942,16 @@ func show_atlas_tree() -> void:
 	clear_b.disabled = spent == 0
 	var row := _row(page, 16)
 	row.size_flags_vertical = SIZE_EXPAND_FILL
-	var field := Control.new()
-	field.custom_minimum_size = Vector2(ATLAS_TREE_STEP.x * 5, ATLAS_TREE_STEP.y * 5)
-	field.mouse_filter = MOUSE_FILTER_IGNORE
-	row.add_child(field)
-	var spot := func(id: String) -> Vector2: return (Atlas.STONES[id].at + Vector2(0.5, 0.5)) * ATLAS_TREE_STEP
-	field.draw.connect(func():
-		for e in Atlas.EDGES:
-			var a: bool = e[0] in main.atlas_tree
-			var b: bool = e[1] in main.atlas_tree
-			var col := Look.CANDLE if a and b else (Look.BONE if a or b else Look.SEAM)
-			field.draw_line(spot.call(e[0]), spot.call(e[1]), Look.EDGE, 12.0)
-			field.draw_line(spot.call(e[0]), spot.call(e[1]), col, 5.0 if a and b else 3.0))
-	for id in Atlas.STONES:
-		var st: Dictionary = Atlas.STONES[id]
-		var taken: bool = id in main.atlas_tree
-		var reach: bool = (id == Atlas.START) if main.atlas_tree.is_empty() else Atlas.neighbors(id).any(func(k): return k in main.atlas_tree)
-		var b := _button(field, "", func():
-			atlas_seen = id
-			show_atlas_tree(), Vector2(92, 92), false, false, "open")
-		Look.bare(b)
-		b.position = spot.call(id) - Vector2(46, 46)
-		b.size = Vector2(92, 92)
-		b.tooltip_text = st.name
-		var frame := SlotArt.new()
-		frame.kind = "skill" if st.notable else "passive"
-		frame.icon = _icon(st.icon)
-		frame.tint = Look.CANDLE if taken else (Look.BONE if reach else Look.SEAM)
-		frame.rim = Look.CANDLE if id == atlas_seen else (Look.CANDLE if taken else (Look.BONE if reach else Look.SEAM))
-		frame.set_anchors_and_offsets_preset(PRESET_FULL_RECT, PRESET_MODE_MINSIZE, 4)
-		b.add_child(frame)
 	if not Atlas.STONES.has(atlas_seen):
 		atlas_seen = Atlas.START
+	var field := AtlasView.new()
+	field.main = main
+	field.hud = self
+	field.picked = atlas_seen
+	field.chosen.connect(func(id: String) -> void:
+		atlas_seen = id
+		show_atlas_tree())
+	row.add_child(field)
 	var sel: Dictionary = Atlas.STONES[atlas_seen]
 	var taken: bool = atlas_seen in main.atlas_tree
 	var can_add: bool = not taken and left_pts > 0 and Atlas.valid(main.atlas_tree + [atlas_seen])
