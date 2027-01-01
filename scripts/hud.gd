@@ -953,16 +953,15 @@ func show_atlas_tree() -> void:
 	# never overlap. They carry the taps and the UI test's targets (button tooltip = name).
 	for id in Atlas.STONES:
 		var st: Dictionary = Atlas.STONES[id]
-		var sz := 80.0 if st.notable else (66.0 if id == Atlas.START else 60.0)
-		var captured := id
+		var sz: float = 80.0 if st.notable else (66.0 if id == Atlas.START else 60.0)
 		var b := Button.new()
 		b.flat = true
 		b.focus_mode = Control.FOCUS_NONE
 		b.tooltip_text = st.name
-		b.position = field.spot(captured) - Vector2(sz, sz) * 0.5
+		b.position = field.spot(id) - Vector2(sz, sz) * 0.5
 		b.size = Vector2(sz, sz)
 		b.pressed.connect(func() -> void:
-			atlas_seen = captured
+			atlas_seen = id
 			show_atlas_tree())
 		field.add_child(b)
 	var sel: Dictionary = Atlas.STONES[atlas_seen]
