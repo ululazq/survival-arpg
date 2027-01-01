@@ -40,9 +40,9 @@ func _d(id: String) -> int:
 
 func spot(id: String) -> Vector2:
 	var d := _d(id)
-	var ring := _rings[d]
+	var ring: Array = _rings[d]
 	var idx: int = _ring_idx[id]
-	var a := TAU * (float(idx) / float(maxi(1, ring.size()))) + d * 0.7
+	var a: float = TAU * (float(idx) / float(maxi(1, ring.size()))) + d * 0.7
 	return MID + Vector2(sin(a), -cos(a)) * (d * (MAX_RADIUS / float(maxi(1, _max_depth()))))
 
 func _max_depth() -> int:
@@ -81,7 +81,7 @@ func _draw() -> void:
 		var p := spot(id)
 		var top: int = main.open_level(id)
 		var here: bool = id == selected
-		var tint := Look.CANDLE if here else (Look.BONE if top > 0 else Look.SEAM)
+		var tint: Color = Look.CANDLE if here else (Look.BONE if top > 0 else Look.SEAM)
 		draw_arc(p, ICON + 7.0, 0, TAU, 32, Look.EDGE, 5.0)
 		draw_texture_rect(hud._icon("p_" + id), Rect2(p - Vector2(ICON, ICON), Vector2(ICON, ICON) * 2.0), false, tint)
 		if here:
