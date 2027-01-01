@@ -54,6 +54,7 @@ Hordes like Magic Survival, heroes and duels with bosses like The World RPG, bui
 
 - For map prerequisites: fen, thicket, cinder and maw now open after the map that features the same boss (Crypt, Wood, Forge, Catacombs) instead of a different line's map. The Barrow stays after the Village, because moving it to the graveyard would make the first win open three maps instead of two. Eclipse was already after the Spire. A map won before a re-gate still stays open (`main.gd` open_level:183). Shipped as build 110.
 - For the map choice radial + 6 new maps (build 116): the grid becomes a radial field by depth from the Graveyard (`scripts/map_field.gd`) with roads drawn and pick-nearest taps, and 6 maps (Drowned Chapel, Bramble Crown, Cinder Deep, Marrow Deep, Starfall Terrace, Last Gauntlet) chain onto existing branches, so the unlock graph and core gates are unchanged (still 32 maps). 88px IGNORE targets for the fits/shots, real taps go through the field's pick-nearest.
+- For the zoomable map field (build 120): the 88px button targets overlapped badly at 32 maps, so the field was rewritten to mirror `tree_view.gd` (zoom/pan canvas, pinch/drag/wheel). A zoomable/pannable field must NOT have buttons on it, because a zoomed button leaves the screen and fails the fits check; the UI test drives `_pick(id)` directly. Maps spread STEP=118px apart so icons never overlap. Also completes the 6 maps from build 116 (they were in Data.MAPS but missing icons, CHIEFS, sim.gd monsters, view.gd STYLE, ATLAS, and absent from CI matrices, so they were never load- or bot-tested before).
 
 ## Versions
 
@@ -74,7 +75,8 @@ Hordes like Magic Survival, heroes and duels with bosses like The World RPG, bui
 | 0.23 | The Atlas map tree grows from 17 to 25 stones: four cardinal branches (Long Road, Deep, Old Way, Crown) join the four diagonal ones, filling the whole 5x5 grid |
 
 | 0.24 | Radial Atlas tree (`atlas_view.gd`, one drawn field, pick-nearest taps, 88px IGNORE test targets) + fen/thicket/cinder/maw re-gated behind their boss's line; shipped as build 110.
-| 0.25 | Radial map choice (`scripts/map_field.gd`, depth layout, roads, pick-nearest taps) + 6 new maps (32 total) chained onto existing branches, unlock graph/core gates unchanged; shipped as build 116. |
+| 0.25 | Radial map choice (`scripts/map_field.gd`, depth layout, roads, pick-nearest taps) + 6 new maps (32 total) chained onto existing branches, unlock graph/core gates unchanged; shipped as build 116.
+| 0.26 | Map field zoomable/pannable (mirrors `tree_view.gd`, no buttons on field, test drives `_pick` directly) + completes the 6 new maps (icons, CHIEFS, sim.gd, view.gd STYLE, ATLAS, CI matrices); shipped as build 120. |
 
 ## Ideas for next, not yet agreed with the owner
 
