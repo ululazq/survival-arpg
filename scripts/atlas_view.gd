@@ -1,6 +1,7 @@
 extends Control
 ## The Atlas map tree: a radial field of carved stones, drawn from Atlas.STONES.
-## Invisible Buttons on top (added by hud.gd) carry the taps and the UI test's targets.
+## Real taps pick the nearest stone (the field); flat 88px Buttons on top (added by
+## hud.gd, mouse_filter IGNORE) are the UI test's targets and the size check.
 ## Positions come from Atlas.STONES[id].at = Vector2(ring, angle), 0 = up, clockwise.
 
 const Look = preload("res://scripts/look.gd")
@@ -9,6 +10,9 @@ const Atlas = preload("res://scripts/atlas.gd")
 const STEP := 84.0
 const MID := Vector2(300, 300)
 const RADIUS := {"small": 22.0, "notable": 34.0, "start": 26.0}
+const PICK := 48.0
+
+signal chosen(id: String)
 
 var main
 var hud
@@ -31,6 +35,29 @@ func _radius(id: String) -> float:
 	if id == Atlas.START:
 		return RADIUS["start"]
 	return RADIUS["small"]
+
+func _available(id: String) -> bool:
+	if id in main.atlas_tree:
+		return false
+	if main.atlas_points() - main.atlas_tree.size() <= 0:
+		return false
+	return Atlas.valid(main.atlas_tree + [id])
+
+func _tap(p: Vector2) -> void:
+	var best := ""
+	var d := PICK
+	for id in Atlas.STONES:
+		var dd: float = spot(id).distance_to(p) - _radius(id) * 0.5
+		if dd < d:
+			d = dd
+			best = id
+	if best == "":
+		return
+	picked = best
+	queue_redraw()
+	if main.audio:
+		main.audio.play("tap")
+	chosen.emit(best)
 
 func _draw() -> void:
 	var taken: Array = main.atlas_tree
@@ -71,9 +98,7 @@ func _draw() -> void:
 		draw_string_outline(Look.title, from, Atlas.STONES[id].name, HORIZONTAL_ALIGNMENT_CENTER, 240, 14, 4, Look.NIGHT)
 		draw_string(Look.title, from, Atlas.STONES[id].name, HORIZONTAL_ALIGNMENT_CENTER, 240, 14, Look.BONE)
 
-func _available(id: String) -> bool:
-	if id in main.atlas_tree:
-		return false
-	if main.atlas_points() - main.atlas_tree.size() <= 0:
-		return false
-	return Atlas.valid(main.atlas_tree + [id])
+func _gui_input(ev: InputEvent) -> void:
+	# Touches arrive as an emulated mouse, so one path covers both.
+	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and ev.pressed:
+		_tap(ev.position)

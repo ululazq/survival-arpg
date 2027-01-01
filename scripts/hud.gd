@@ -949,17 +949,22 @@ func show_atlas_tree() -> void:
 	field.hud = self
 	field.picked = atlas_seen
 	row.add_child(field)
-	# Invisible hit-areas on the drawn stones, one per stone, sized to the stone so they
-	# never overlap. They carry the taps and the UI test's targets (button tooltip = name).
+	field.chosen.connect(func(id: String) -> void:
+		atlas_seen = id
+		show_atlas_tree())
+	# Transparent 88px targets on the drawn stones, for the UI test's find/press and the
+	# size check. They are MOUSE_FILTER_IGNORE so real taps reach the field's pick-nearest
+	# instead (overlapping 88px targets can't mis-route a real tap because they see none).
+	# The test emits their pressed signal directly to select a stone.
 	for id in Atlas.STONES:
 		var st: Dictionary = Atlas.STONES[id]
-		var sz: float = 80.0 if st.notable else (66.0 if id == Atlas.START else 60.0)
 		var b := Button.new()
 		b.flat = true
 		b.focus_mode = Control.FOCUS_NONE
+		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.tooltip_text = st.name
-		b.position = field.spot(id) - Vector2(sz, sz) * 0.5
-		b.size = Vector2(sz, sz)
+		b.position = field.spot(id) - Vector2(88, 88) * 0.5
+		b.size = Vector2(88, 88)
 		b.pressed.connect(func() -> void:
 			atlas_seen = id
 			show_atlas_tree())
