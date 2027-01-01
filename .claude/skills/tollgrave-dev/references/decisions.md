@@ -53,6 +53,7 @@ Hordes like Magic Survival, heroes and duels with bosses like The World RPG, bui
 - For the Atlas radial tree: the 25-stone tree is drawn by a new `scripts/atlas_view.gd` as a single radial field (eight branches from the Atlas Gate, stones radius 22 small / 26 start / 34 notable, real taps pick the nearest within 48 units) instead of 92px grid buttons, so no lines cross and no stones overlap. Positions are polar (ring, angle) in `atlas.gd`; EDGES/valid/neighbors are unchanged, so saves and reset are unaffected. Flat 88px Buttons with `MOUSE_FILTER_IGNORE` sit on top only for the fits check (>=87.9px) and the shots.gd find/press; they never intercept a real tap, so overlapping targets cannot mis-route one, and the test emits their pressed signal directly. The test is not loosened.
 
 - For map prerequisites: fen, thicket, cinder and maw now open after the map that features the same boss (Crypt, Wood, Forge, Catacombs) instead of a different line's map. The Barrow stays after the Village, because moving it to the graveyard would make the first win open three maps instead of two. Eclipse was already after the Spire. A map won before a re-gate still stays open (`main.gd` open_level:183). Shipped as build 110.
+- For the map choice radial + 6 new maps (build 116): the grid becomes a radial field by depth from the Graveyard (`scripts/map_field.gd`) with roads drawn and pick-nearest taps, and 6 maps (Drowned Chapel, Bramble Crown, Cinder Deep, Marrow Deep, Starfall Terrace, Last Gauntlet) chain onto existing branches, so the unlock graph and core gates are unchanged (still 32 maps). 88px IGNORE targets for the fits/shots, real taps go through the field's pick-nearest.
 
 ## Versions
 
@@ -72,7 +73,8 @@ Hordes like Magic Survival, heroes and duels with bosses like The World RPG, bui
 | 0.22 | Back key asks before quitting; 6 more maps fill the Atlas road to 26 places |
 | 0.23 | The Atlas map tree grows from 17 to 25 stones: four cardinal branches (Long Road, Deep, Old Way, Crown) join the four diagonal ones, filling the whole 5x5 grid |
 
-| 0.24 | Radial Atlas tree (`atlas_view.gd`, one drawn field, pick-nearest taps, 88px IGNORE test targets) + fen/thicket/cinder/maw re-gated behind their boss's line; shipped as build 110. |
+| 0.24 | Radial Atlas tree (`atlas_view.gd`, one drawn field, pick-nearest taps, 88px IGNORE test targets) + fen/thicket/cinder/maw re-gated behind their boss's line; shipped as build 110.
+| 0.25 | Radial map choice (`scripts/map_field.gd`, depth layout, roads, pick-nearest taps) + 6 new maps (32 total) chained onto existing branches, unlock graph/core gates unchanged; shipped as build 116. |
 
 ## Ideas for next, not yet agreed with the owner
 

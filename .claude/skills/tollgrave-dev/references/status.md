@@ -4,14 +4,19 @@ Written after build 110 (merged to `main`). **Rewrite this file at the end of ea
 
 ## Now
 
-- Newest release: **build 110** (merged to `main` at `f0dc4a5`, CI green 0 errors, `tollgrave.apk` attached at the release page). It has the radial Atlas tree (`atlas_view.gd`: one drawn radial field, real taps pick the nearest stone within 48 units, flat 88px `MOUSE_FILTER_IGNORE` button targets for the UI test/size check that never intercept a real tap) and fen/thicket/cinder/maw gated behind their own boss's line (Crypt/Wood/Forge/Catacombs); the Barrow stays after the Village so the first win still opens exactly abbey+village. Eclipse was already after the Spire. A map won before a re-gate still stays open (`main.gd` open_level:183).
-- Nothing in progress; `atlas-radial` is merged and released. `main` is clean and in sync with `origin/main`.
-- Owner has **not said yet** how v0.22/v0.23 or build 110 plays on the phone, especially the radial tree's look. I cannot see the render; the maths says no overlaps and no crossings (min gap 4.3px between the 88px targets), but only the owner's eyes confirm it reads well on a phone.
+- Newest release: **build 116** (merged to `main` at `6ba4833`, CI green 0 errors, `tollgrave.apk` attached at https://github.com/ululazq/survival-arpg/releases/tag/build-116). It has the **radial map choice** (`scripts/map_field.gd`: like the Atlas tree but a 604px field laid out by depth from the Graveyard, roads drawn from `Data.roads`, icons on rings; real taps pick the nearest map within 48 units; flat 88px `MOUSE_FILTER_IGNORE` button targets for the UI test/size check that never intercept a real tap) and **6 new maps** — The Drowned Chapel (after Barrow), The Bramble Crown (after Thicket), The Cinder Deep (after Cinder), The Marrow Deep (after Maw), The Starfall Terrace (after Eclipse), The Last Gauntlet (after Sanctum, a two-boss duel) — all chained onto existing branches, so the existing unlock graph and the core gates (abbey+village after first win; throne after the four) are unchanged. The 88px target overlap can't mis-route a real tap because they ignore the mouse.
+- Nothing in progress; `map-radial` is merged to `main` and released. `main` is clean and in sync with `origin/main`.
+- Owner has **not said yet** how build 116 plays on the phone — especially the radial map choice's look (32 maps now, denser rings) and whether the 6 new maps feel right. I cannot see the render; the maths says all 32 targets are on-screen (fits green) but only the owner's eyes confirm it reads well on a phone.
 
 ## Shipped in build 110 (was branch `atlas-radial`)
 
 - Atlas tree now radial (`atlas_view.gd`): replaces the 5x5 grid of 92px buttons with a drawn 600x600 field. Stones radius 22 small / 26 start / 34 notable; branch angles spread so no two stones overlap and no two edges cross (checked in Python). Real taps pick the nearest stone within 48 units and show its details; the page re-renders around the pick. The detail panel and Take/Remove action are unchanged. Flat 88px transparent Buttons on top (tooltip = stone name, `MOUSE_FILTER_IGNORE`) carry the UI test's find/press and the >=87.9px size check; they never intercept a real tap, so overlapping targets can't mis-route one.
 - Prerequisite regates (`data.gd`): fen after crypt, thicket after wood, cinder after forge, maw after catacombs. `tests/smoke.gd` updated: asserts the new gates, asserts the old Abbey/Village gate no longer opens fen/thicket/cinder, and keeps barrow after village and eclipse after spire.
+
+## Shipped in build 116 (branch `map-radial`)
+
+- **Radial map choice** (`scripts/map_field.gd`, new file): replaces the grid in `show_maps` with a 604px radial field laid out by depth from the Graveyard (roads from `Data.roads`, icons on rings), real taps pick the nearest map within 48 units, and the detail panel/_map_pick logic is unchanged. Flat 88px `MOUSE_FILTER_IGNORE` targets (tooltip = map name) carry the UI test/size check and never intercept a real tap.
+- **6 new maps** (`data.gd`): Drowned Chapel (after Barrow), Bramble Crown (after Thicket), Cinder Deep (after Cinder), Marrow Deep (after Maw), Starfall Terrace (after Eclipse), Last Gauntlet (after Sanctum, two-boss duel). All chain onto existing branches, so the existing unlock graph and the core gates are unchanged; total 32 maps.
 
 ## Ask the owner first
 
