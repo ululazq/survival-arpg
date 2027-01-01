@@ -50,7 +50,7 @@ func pick_map(id: String) -> void:
 	field._pick(id)
 	await process_frame
 
-	func key(code: Key) -> void:
+func key(code: Key) -> void:
 	for down in [true, false]:
 		var ev := InputEventKey.new()
 		ev.keycode = code
