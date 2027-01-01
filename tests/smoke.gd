@@ -572,8 +572,11 @@ func _check_saves() -> void:
 			printerr("SCRIPT ERROR: %s: %s opens at %d, not %d" % [what, id, m.open_level(id), level])
 	want.call("new game", "graveyard", 1)
 	want.call("new game", "abbey", 0)
-	# The six maps added to the Atlas do not all hang off the first win. Fen and the Barrow
-	# wait for the Abbey and the Village, so a new player still sees two roads open at once.
+	# The six maps added to the Atlas do not all hang off the first win. The Barrow waits for
+	# the Village only (it is the Keeper's downs, but the graveyard must open two roads on the
+	# first win), so a new player still sees two roads open at once. The others wait for their
+	# own boss's line: fen after the Crypt, thicket after the Wood, cinder after the Forge,
+	# maw after the Catacombs, and eclipse after the Spire.
 	want.call("new game", "fen", 0)
 	want.call("new game", "barrow", 0)
 	want.call("new game", "thicket", 0)
@@ -585,12 +588,25 @@ func _check_saves() -> void:
 	want.call("after the graveyard only", "village", 1)
 	want.call("after the graveyard only", "fen", 0)
 	want.call("after the graveyard only", "barrow", 0)
+	want.call("after the graveyard only", "thicket", 0)
+	want.call("after the graveyard only", "cinder", 0)
+	want.call("after the graveyard only", "maw", 0)
+	# the old Abbey/Village gate no longer opens them
 	m.beaten = {"graveyard": 1, "abbey": 1}
-	want.call("after the abbey", "fen", 1)
-	want.call("after the abbey", "thicket", 1)
+	want.call("after the abbey", "fen", 0)
+	want.call("after the abbey", "thicket", 0)
 	m.beaten = {"graveyard": 1, "village": 1}
 	want.call("after the village", "barrow", 1)
-	want.call("after the village", "cinder", 1)
+	want.call("after the village", "cinder", 0)
+	# each opens behind its own boss's line
+	m.beaten = {"graveyard": 1, "abbey": 1, "crypt": 1}
+	want.call("after the crypt", "fen", 1)
+	m.beaten = {"graveyard": 1, "village": 1, "wood": 1}
+	want.call("after the wood", "thicket", 1)
+	m.beaten = {"graveyard": 1, "abbey": 1, "gaol": 1, "forge": 1}
+	want.call("after the forge", "cinder", 1)
+	m.beaten = {"graveyard": 1, "abbey": 1, "crypt": 1, "ossuary": 1, "belfry": 1, "catacombs": 1}
+	want.call("after the catacombs", "maw", 1)
 	m.beaten = {"graveyard": 5, "abbey": 5, "crypt": 5, "wood": 4}
 	want.call("before the king", "graveyard", 6)
 	want.call("before the king", "pit", 1)
