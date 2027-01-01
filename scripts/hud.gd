@@ -948,10 +948,23 @@ func show_atlas_tree() -> void:
 	field.main = main
 	field.hud = self
 	field.picked = atlas_seen
-	field.chosen.connect(func(id: String) -> void:
-		atlas_seen = id
-		show_atlas_tree())
 	row.add_child(field)
+	# Invisible hit-areas on the drawn stones, one per stone, sized to the stone so they
+	# never overlap. They carry the taps and the UI test's targets (button tooltip = name).
+	for id in Atlas.STONES:
+		var st: Dictionary = Atlas.STONES[id]
+		var sz := 80.0 if st.notable else (66.0 if id == Atlas.START else 60.0)
+		var captured := id
+		var b := Button.new()
+		b.flat = true
+		b.focus_mode = Control.FOCUS_NONE
+		b.tooltip_text = st.name
+		b.position = field.spot(captured) - Vector2(sz, sz) * 0.5
+		b.size = Vector2(sz, sz)
+		b.pressed.connect(func() -> void:
+			atlas_seen = captured
+			show_atlas_tree())
+		field.add_child(b)
 	var sel: Dictionary = Atlas.STONES[atlas_seen]
 	var taken: bool = atlas_seen in main.atlas_tree
 	var can_add: bool = not taken and left_pts > 0 and Atlas.valid(main.atlas_tree + [atlas_seen])
