@@ -41,10 +41,10 @@ func press(text: String) -> void:
 			return
 	check("find button '%s'" % text, false)
 
-	## Picks a map on the zoomable map field directly. The field has no buttons (they would
-	## leave the screen when zoomed/panned and fail fits), so this drives _pick like the
-	## passive-tree test does. _map_pick rebuilds the panel, so the field is fetched fresh.
-	func pick_map(id: String) -> void:
+## Picks a map on the zoomable map field directly. The field has no buttons (they would
+## leave the screen when zoomed/panned and fail fits), so this drives _pick like the
+## passive-tree test does. _map_pick rebuilds the panel, so the field is fetched fresh.
+func pick_map(id: String) -> void:
 	await process_frame
 	var field: Control = main.hud.panel.find_children("*", "Control", true, false).filter(func(c): return c.has_method("_pick"))[0]
 	field._pick(id)
