@@ -41,7 +41,16 @@ func press(text: String) -> void:
 			return
 	check("find button '%s'" % text, false)
 
-func key(code: Key) -> void:
+	## Picks a map on the zoomable map field directly. The field has no buttons (they would
+	## leave the screen when zoomed/panned and fail fits), so this drives _pick like the
+	## passive-tree test does. _map_pick rebuilds the panel, so the field is fetched fresh.
+	func pick_map(id: String) -> void:
+	await process_frame
+	var field: Control = main.hud.panel.find_children("*", "Control", true, false).filter(func(c): return c.has_method("_pick"))[0]
+	field._pick(id)
+	await process_frame
+
+	func key(code: Key) -> void:
 	for down in [true, false]:
 		var ev := InputEventKey.new()
 		ev.keycode = code
@@ -640,12 +649,12 @@ func _run() -> void:
 	await press("Change map")
 	await fits("maps")
 	await _snap("5b-maps")
-	await press("The Cinder Forge")
+	await pick_map("cinder")
 	check("closed maps say what opens them", shows("Closed. First defeat") and main.map_id == "graveyard")
 	await fits("a closed map")
 	await press("Go to The Graveyard")
 	check("and lead back", shows("Fast skeletons, walking bombs"))
-	await press("The Ashen Abbey")
+	await pick_map("abbey")
 	check("a map can be chosen", main.map_id == "abbey" and shows("Shields that must be flanked"))
 	main.beaten = {"graveyard": 12, "abbey": 11, "crypt": 11, "wood": 11, "throne": 10}
 	main.maps_bag = {"m1": {"map": "throne", "level": 10, "kind": 4, "mods": ["swarming", "parched", "cruel", "armored"]}}
@@ -653,7 +662,7 @@ func _run() -> void:
 	main.dust = 50
 	main.hud.show_maps()
 	await fits("maps, all open")
-	await press("The Hollow Throne")
+	await pick_map("throne")
 	await fits("maps, throne mythic")
 	await _snap("5d-maps-late")
 	await press("Modifiers:")

@@ -803,6 +803,7 @@ const ATLAS := {
 	"forge": Vector2(3, 0), "ossuary": Vector2(3, 1), "throne": Vector2(3, 2), "orchard": Vector2(3, 3), "observatory": Vector2(3, 4),
 	"bastion": Vector2(4, 0), "belfry": Vector2(4, 1), "night": Vector2(4, 2), "moor": Vector2(4, 3), "spire": Vector2(4, 4),
 	"maw": Vector2(5, 0), "catacombs": Vector2(5, 1), "sanctum": Vector2(5, 3), "eclipse": Vector2(5, 4),
+	"chapel": Vector2(6, 0), "crown": Vector2(6, 1), "deep": Vector2(6, 2), "marrow": Vector2(6, 3), "terrace": Vector2(6, 4), "gauntlet": Vector2(5, 2),
 }
 
 ## Whether one map comes somewhere before another.
@@ -838,6 +839,11 @@ const CHIEFS := {
 	"cinder": [[5, "Ashwarden Cole", ["slam", "rush"]], [8, "Cinderback", ["rush", "ring", "slam"]]],
 	"maw": [[12, "Bonecarver Drek", ["slam", "scatter"]], [3, "The Marrowless", ["call", "slam", "ring"]]],
 	"eclipse": [[2, "Eclipsewarden Nyx", ["scatter", "seek"]], [10, "The Starless", ["ring", "seek", "call"]]],
+	"chapel": [[9, "Brother Mire", ["pool", "call"]], [4, "The Bellclapper", ["scatter", "rush"]]],
+	"crown": [[12, "Briarheart", ["slam", "rush"]], [11, "The Thornsworn", ["ring", "scatter", "seek"]]],
+	"deep": [[5, "Forgehand Drek", ["slam", "rush"]], [8, "The Slagborn", ["rush", "ring", "slam"]]],
+	"marrow": [[12, "Marrowfang", ["slam", "scatter"]], [3, "The Splintered", ["call", "slam", "ring"]]],
+	"terrace": [[2, "Lightspeaker Vael", ["scatter", "seek"]], [10, "The Voidchosen", ["ring", "seek", "call"]]],
 }
 
 const MAX_MAPS_BAG := 30

@@ -133,7 +133,7 @@ jobs:
           if [ "$ONLY" = looks ]; then
             show tests/props.gd -- sheet > props0.log 2>&1 & p0=$!
             show tests/props.gd -- graveyard village abbey gaol crypt wood throne bastion belfry moor fen barrow thicket > props1.log 2>&1 & p1=$!
-            show tests/props.gd -- orchard causeway ossuary forge observatory pit night spire catacombs sanctum cinder maw eclipse > props2.log 2>&1 & p2=$!
+            show tests/props.gd -- orchard causeway ossuary forge observatory pit night spire catacombs sanctum cinder maw eclipse chapel crown deep marrow terrace gauntlet > props2.log 2>&1 & p2=$!
             for p in $p0 $p1 $p2; do wait $p || code=$?; done
             cat props?.log >> figures.log
             wait $d || code=$?
@@ -200,7 +200,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [graveyard ossuary, village forge, abbey night, crypt orchard, gaol observatory, wood causeway, bastion belfry, moor spire, catacombs sanctum, fen barrow, thicket cinder, maw eclipse]
+        group: [graveyard ossuary, village forge, abbey night, crypt orchard, gaol observatory, wood causeway, bastion belfry, moor spire, catacombs sanctum, fen barrow, thicket cinder, maw eclipse, chapel crown, deep marrow, terrace gauntlet]
     steps:
       - uses: actions/checkout@v4
 
@@ -273,7 +273,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        map: [graveyard, village, abbey, crypt, gaol, wood, causeway, ossuary, forge, observatory, orchard, pit, night, throne, bastion, belfry, moor, spire, catacombs, sanctum, fen, barrow, thicket, cinder, maw, eclipse]
+        map: [graveyard, village, abbey, crypt, gaol, wood, causeway, ossuary, forge, observatory, orchard, pit, night, throne, bastion, belfry, moor, spire, catacombs, sanctum, fen, barrow, thicket, cinder, maw, eclipse, chapel, crown, deep, marrow, terrace, gauntlet]
         heroes: ["reaver dancer monk sniper", "sage oath binder witch", "crow alchemist anchorite crier"]
         include:
           # Not maps and heroes but ways to live: low HP, soul shield and one HP against the plain way.

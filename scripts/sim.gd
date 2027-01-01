@@ -62,7 +62,12 @@ const HORDE := {
 	"cinder": [[WARDEN, 15.0, 0.18], [ZEALOT, 35.0, 0.30], [BRUTE, 60.0, 0.40], [STALKER, 70.0, 0.46], [BOMBER, 85.0, 0.52]],
 	"maw": [[SPLITTER, 25.0, 0.14], [BRUTE, 60.0, 0.24], [CALLER, 70.0, 0.29], [SPITTER, 40.0, 0.39], [BOMBER, 90.0, 0.44]],
 	"eclipse": [[SPITTER, 15.0, 0.20], [SIREN, 35.0, 0.30], [ZEALOT, 50.0, 0.40], [CALLER, 65.0, 0.45], [STALKER, 75.0, 0.52]],
-	"pit": [], "night": [], "throne": [], "sanctum": [],
+	"chapel": [[RUNNER, 10.0, 0.18], [BOMBER, 30.0, 0.32], [DROWNED, 45.0, 0.40], [ACOLYTE, 60.0, 0.45], [BRUTE, 90.0, 0.49]],
+	"crown": [[STALKER, 35.0, 0.11], [RUNNER, 15.0, 0.36], [SPLITTER, 50.0, 0.45], [CALLER, 90.0, 0.475], [ZEALOT, 70.0, 0.55]],
+	"deep": [[WARDEN, 15.0, 0.18], [ZEALOT, 35.0, 0.30], [BRUTE, 60.0, 0.40], [STALKER, 70.0, 0.46], [BOMBER, 85.0, 0.52]],
+	"marrow": [[SPLITTER, 25.0, 0.14], [BRUTE, 60.0, 0.24], [CALLER, 70.0, 0.29], [SPITTER, 40.0, 0.39], [BOMBER, 90.0, 0.44]],
+	"terrace": [[SPITTER, 15.0, 0.20], [SIREN, 35.0, 0.30], [ZEALOT, 50.0, 0.40], [CALLER, 65.0, 0.45], [STALKER, 75.0, 0.52]],
+	"pit": [], "night": [], "throne": [], "sanctum": [], "gauntlet": [],
 }
 const HEAL_R := 170.0
 const PYRE := 190.0         # reach of the Living Pyre
