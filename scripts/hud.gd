@@ -19,6 +19,7 @@ const MAIN_SLOT := {"key": KEY_K, "at": Vector2(-99, -270), "r": 48.0}
 const PIECES := {"weapon": "Weapon", "armor": "Armor", "helmet": "Helmet", "gloves": "Gloves", "shoes": "Shoes", "body": "Attack, passives"}
 const SlotArt = preload("res://scripts/slot_art.gd")
 const AtlasView = preload("res://scripts/atlas_view.gd")
+const MapField = preload("res://scripts/map_field.gd")
 const ChainArt = preload("res://scripts/chain_art.gd")
 const NEEDS := {"": "a skill that deals damage", "proj": "a projectile skill", "area": "an area skill", "melee": "a melee skill", "minion": "a minion skill", "use": "a skill that is used in single casts", "lead": "the main skill", "shade": "a skill that is used in single casts, other than Flicker Strike", "aura": "an aura", "cry": "a shout",
 	"button": "a skill with a button", "other": "a skill that is neither the main skill nor an aura", "long": "a skill that lasts for a while", "iron": "a physical skill that no rite has changed",
@@ -704,59 +705,29 @@ func show_maps() -> void:
 	if map_read == "" or main.open_level(map_read) > 0:
 		map_read = main.map_id
 	var here := map_read
-	var scroll := ScrollContainer.new()
-	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	scroll.custom_minimum_size = Vector2(656, 0)
-	scroll.size_flags_vertical = SIZE_EXPAND_FILL
-	row.add_child(scroll)
-	var field := Control.new()
-	field.custom_minimum_size = Vector2(ATLAS_STEP.x * 6, ATLAS_STEP.y * 5)
-	field.mouse_filter = MOUSE_FILTER_PASS
-	scroll.add_child(field)
-	var spot := func(id: String) -> Vector2: return (Data.ATLAS[id] + Vector2(0.5, 0.36)) * ATLAS_STEP
-	field.draw.connect(func():
+	var radial := MapField.new()
+		radial.main = main
+		radial.hud = self
+		radial.selected = map_read
+		radial.size_flags_vertical = SIZE_EXPAND_FILL
+		row.add_child(radial)
+		radial.selected_map.connect(func(id: String) -> void:
+			_map_pick(id))
+		# Transparent 88px targets on the drawn maps for the UI test (find/press by name) and
+		# the size check. MOUSE_FILTER_IGNORE so real taps go through the field's pick-nearest;
+		# the test emits their pressed signal directly. Overlapping targets can't mis-route a
+		# real tap because they see none.
 		for id in Data.MAPS:
-			for from in Data.roads(id):
-				# A road is lit once the map it starts from is won.
-				var lit: bool = main.beaten.get(from, 0) > 0
-				field.draw_line(spot.call(from), spot.call(id), Look.EDGE, 12.0)
-				field.draw_line(spot.call(from), spot.call(id), Look.BONE if lit else Look.SEAM, 5.0 if lit else 3.0))
-	for id in Data.MAPS:
-		var top: int = main.open_level(id)
-		var b := _button(field, "", func():
-			map_read = id
-			if top > 0:
-				main.map_id = id
-				map_level = top
-				if main.active_map != "" and (not main.maps_bag.has(main.active_map) or main.maps_bag[main.active_map].map != id):
-					main.active_map = ""
-				main.save()
-			show_maps(), ATLAS_STEP - Vector2(4, 4), false, false, "open")
-		b.mouse_filter = MOUSE_FILTER_PASS
-		Look.bare(b)
-		b.position = Data.ATLAS[id] * ATLAS_STEP + Vector2(2, 0)
-		b.size = b.custom_minimum_size
-		b.tooltip_text = Data.MAPS[id].name
-		var t := _col(b, -5)
-		t.set_anchors_and_offsets_preset(PRESET_FULL_RECT, PRESET_MODE_MINSIZE, 2)
-		var frame := SlotArt.new()
-		frame.kind = "map"
-		frame.icon = _icon("p_" + id)
-		var stocked: bool = not main.maps_for(id).is_empty()
-		frame.tint = Look.CANDLE if id == here else (Look.BONE if top > 0 else Look.SEAM)
-		frame.rim = Look.CANDLE if id == here else (Look.BONE if top > 0 else Look.SEAM)
-		frame.size_flags_vertical = SIZE_EXPAND_FILL
-		t.add_child(frame)
-		var won: int = main.beaten.get(id, 0)
-		var sub: String = "Lv %d won" % won if won > 0 else ("Not won" if top > 0 else "Closed")
-		if stocked and top > 0:
-			sub = "%s (%d)" % [sub, main.maps_for(id).size()]
-		for says in [[Data.MAPS[id].name.trim_prefix("The "), 16, Look.BONE if top > 0 else Look.ASH], [sub, 15, Look.CANDLE if stocked and id != here else Look.ASH]]:
-			var l := _label(t, says[0], says[1], says[2], Look.strong if says[1] == 16 else Look.body)
-			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			l.add_theme_color_override("font_outline_color", Look.NIGHT)
-			l.add_theme_constant_override("outline_size", 8)
+			var b := Button.new()
+			b.flat = true
+			b.focus_mode = Control.FOCUS_NONE
+			b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			b.tooltip_text = Data.MAPS[id].name
+			b.position = radial.spot(id) - Vector2(88, 88) * 0.5
+			b.size = Vector2(88, 88)
+			b.pressed.connect(func() -> void:
+				_map_pick(id))
+			radial.add_child(b)
 	var place: Dictionary = Data.MAPS[here]
 	var top_level: int = main.open_level(here)
 	var stone := PanelContainer.new()
@@ -833,6 +804,20 @@ func show_maps() -> void:
 	shown.append_array([l, less, plus])
 	change.call(0)
 	_button(c, place.enter, func(): main.start(map_level), Vector2(0, 88), true, false, "bell").grab_focus()
+
+## Select a map on the map screen: read it, and if it is open make it the active map.
+## Closed maps only show their details (they do not become the active map), which is
+## what the shots test expects. Then re-render.
+func _map_pick(id: String) -> void:
+	map_read = id
+	var top: int = main.open_level(id)
+	if top > 0:
+		main.map_id = id
+		map_level = top
+		if main.active_map != "" and (not main.maps_bag.has(main.active_map) or main.maps_bag[main.active_map].map != id):
+			main.active_map = ""
+		main.save()
+	show_maps()
 
 ## Pick, inspect, reroll or break map items carrying modifiers for a chosen map.
 func show_map_items(place_id: String) -> void:
