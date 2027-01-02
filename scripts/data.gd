@@ -849,6 +849,7 @@ const CHIEFS := {
 const MAX_MAPS_BAG := 30
 const MAP_MOD_COUNT := [1, 2, 2, 3, 4]
 const MAP_REROLL := 5
+const MAP_REFINE := 3
 const MAP_DROP_LOSS := 0.35
 
 ## Modifiers carried by map items. Each changes how a run plays and lifts the chance of unique items and drops.
@@ -871,13 +872,34 @@ static func roll_map(rng: RandomNumberGenerator, map_id: String, level: int, kin
 	var picked := []
 	while picked.size() < n and not pool.is_empty():
 		picked.append(pool.pop_at(rng.randi() % pool.size()))
-	return {"map": map_id, "level": clampi(level, 1, MAX_LEVEL), "kind": clampi(kind, 0, MAP_MOD_COUNT.size() - 1), "mods": picked}
+	var rolls: Array = []
+	for i in picked.size():
+		rolls.append(0.8 + rng.randf() * 0.4) # 0.8 to 1.2 per mod
+	return {"map": map_id, "level": clampi(level, 1, MAX_LEVEL), "kind": clampi(kind, 0, MAP_MOD_COUNT.size() - 1), "mods": picked, "rolls": rolls}
+
+static func refine_map(rng: RandomNumberGenerator, item: Dictionary) -> Dictionary:
+	var out := item.duplicate()
+	var rolls: Array = []
+	for i in out.mods.size():
+		rolls.append(0.8 + rng.randf() * 0.4)
+	out.rolls = rolls
+	return out
 
 static func map_find(mods: Array, atlas_mods := {}) -> float:
 	var sum := 0.0
-	for id in mods:
-		if MAP_MODS.has(id):
-			sum += MAP_MODS[id].find
+	for i in mods.size():
+		if MAP_MODS.has(mods[i]):
+			var base: float = MAP_MODS[mods[i]].find
+			sum += base
+	return sum * (1.0 + float(atlas_mods.get("mod_bonus", 0.0)))
+
+static func map_find_rolls(mods: Array, rolls: Array, atlas_mods := {}) -> float:
+	var sum := 0.0
+	for i in mods.size():
+		if MAP_MODS.has(mods[i]):
+			var base: float = MAP_MODS[mods[i]].find
+			var roll: float = rolls[i] if i < rolls.size() else 1.0
+			sum += base * roll
 	return sum * (1.0 + float(atlas_mods.get("mod_bonus", 0.0)))
 
 static func map_sound(item) -> bool:

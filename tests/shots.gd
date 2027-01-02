@@ -657,9 +657,10 @@ func _run() -> void:
 	await pick_map("abbey")
 	check("a map can be chosen", main.map_id == "abbey" and shows("Shields that must be flanked"))
 	main.beaten = {"graveyard": 12, "abbey": 11, "crypt": 11, "wood": 11, "throne": 10}
-	main.maps_bag = {"m1": {"map": "throne", "level": 10, "kind": 4, "mods": ["swarming", "parched", "cruel", "armored"]}}
+	main.maps_bag = {"m1": {"map": "throne", "level": 10, "kind": 4, "mods": ["swarming", "parched", "cruel", "armored"], "rolls": [1.1, 0.9, 1.0, 1.2]}}
 	main.active_map = "m1"
 	main.dust = 50
+	main.embers = 10
 	main.hud.show_maps()
 	await fits("maps, all open")
 	await pick_map("throne")
@@ -668,6 +669,9 @@ func _run() -> void:
 	await press("Modifiers:")
 	await fits("map items")
 	await _snap("5g-map-items")
+	check("modifier rolls are shown", shows("110%") and shows("90%"))
+	await press("Refine")
+	check("refine spends embers", main.embers == 7)
 	await press("Reroll")
 	await press("Use for next run")
 	await press("Map tree")

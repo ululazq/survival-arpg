@@ -37,6 +37,7 @@ var atlas_tree: Array = [] # bought stones of the Atlas map tree, see atlas.gd
 var found_map := "" # id of a map item found in the last run
 var extras := {} # unique id -> {level, lines}: its random modifiers
 var dust := 0   # from broken items, pays for new modifiers
+var embers := 0 # from winning maps, pays for refining modifier numbers
 var auto_break := [false, false, false, false, false] # rarities that break as soon as a run ends
 var next_item := 1
 var skill_xp := {} # skill or support -> XP, shared by all heroes
@@ -93,12 +94,12 @@ func _ready() -> void:
 	hud.show_title()
 
 ## Where the save file keeps each part of the progress. A progress code holds the same parts.
-const PLACES := {"progress": ["beaten", "map", "hero", "xp", "builds", "skill_xp", "presets", "atlas_tree"], "items": ["owned", "ranks", "gear", "bag", "extras", "dust", "next", "auto_break", "maps_bag", "next_map"]}
+const PLACES := {"progress": ["beaten", "map", "hero", "xp", "builds", "skill_xp", "presets", "atlas_tree"], "items": ["owned", "ranks", "gear", "bag", "extras", "dust", "embers", "next", "auto_break", "maps_bag", "next_map"]}
 
 ## Everything the player has reached, without the settings of this phone.
 func progress() -> Dictionary:
 	return {"beaten": beaten, "map": map_id, "hero": hero, "xp": xp, "builds": builds, "skill_xp": skill_xp, "presets": presets, "atlas_tree": atlas_tree,
-		"owned": owned, "ranks": ranks, "gear": gear, "bag": bag, "extras": extras, "dust": dust, "next": next_item, "auto_break": auto_break, "maps_bag": maps_bag, "next_map": next_map}
+		"owned": owned, "ranks": ranks, "gear": gear, "bag": bag, "extras": extras, "dust": dust, "embers": embers, "next": next_item, "auto_break": auto_break, "maps_bag": maps_bag, "next_map": next_map}
 
 ## Takes over saved progress. What this version does not know is left out.
 func _take(p: Dictionary) -> void:
@@ -119,6 +120,7 @@ func _take(p: Dictionary) -> void:
 	ranks = p.get("ranks", {}).duplicate()
 	extras = p.get("extras", {}).duplicate(true)
 	dust = maxi(0, p.get("dust", 0))
+	embers = maxi(0, p.get("embers", 0))
 	next_item = p.get("next", 1)
 	bag = {}
 	var saved: Dictionary = p.get("bag", {})
@@ -304,6 +306,16 @@ func reroll_map(id: String) -> bool:
 	dust -= Data.MAP_REROLL
 	var old: Dictionary = maps_bag[id]
 	maps_bag[id] = Data.roll_map(dice, old.map, old.level, old.kind)
+	if audio != null:
+		audio.play("equip")
+	save()
+	return true
+
+func refine_map(id: String) -> bool:
+	if not maps_bag.has(id) or embers < Data.MAP_REFINE:
+		return false
+	embers -= Data.MAP_REFINE
+	maps_bag[id] = Data.refine_map(dice, maps_bag[id])
 	if audio != null:
 		audio.play("equip")
 	save()
@@ -792,12 +804,17 @@ func state_changed() -> void:
 	found_map = ""
 	opened = ""
 	var find_bonus := Data.map_find(sim.map_mods, am)
+	if active_map != "" and maps_bag.has(active_map):
+		var mi_rolls: Array = maps_bag[active_map].get("rolls", [])
+		if not mi_rolls.is_empty():
+			find_bonus = Data.map_find_rolls(sim.map_mods, mi_rolls, am)
 	if active_map != "" and maps_bag.has(active_map) and maps_bag[active_map].map == sim.map_id:
 		maps_bag.erase(active_map)
 		active_map = ""
 	var first: bool = won and beaten.get(sim.map_id, 0) == 0
 	if won:
 		found_map = _keep_map(sim.map_id, sim.level_map)
+		embers += 1
 		if randf() < am.get("map_extra", 0.0):
 			_keep_map(sim.map_id, sim.level_map)
 		var before := {}

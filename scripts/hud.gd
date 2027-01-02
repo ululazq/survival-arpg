@@ -751,7 +751,8 @@ func show_maps() -> void:
 	var mod_label := "Modifiers: Plain"
 	if has_item:
 		var mi: Dictionary = main.maps_bag[main.active_map]
-		var pct := roundi(Data.map_find(mi.mods, main.atlas_mods()) * 100.0)
+		var mi_rolls: Array = mi.get("rolls", [])
+		var pct := roundi(Data.map_find_rolls(mi.mods, mi_rolls, main.atlas_mods()) * 100.0) if not mi_rolls.is_empty() else roundi(Data.map_find(mi.mods, main.atlas_mods()) * 100.0)
 		mod_label = "Modifiers: %s (+%d%% finds)" % [Loot.KINDS[mi.kind].name, pct]
 	elif not stocked_here.is_empty():
 		mod_label = "Modifiers: Plain (%d waiting)" % stocked_here.size()
@@ -820,7 +821,7 @@ func show_map_items(place_id: String) -> void:
 	var title := _label(head, "%s modifiers" % Data.MAPS[place_id].name, 40, Look.BONE, Look.title)
 	title.size_flags_horizontal = SIZE_EXPAND_FILL
 	title.size_flags_vertical = SIZE_SHRINK_CENTER
-	_label(head, "%d dust" % main.dust, 26, Look.BONE, Look.strong).size_flags_vertical = SIZE_SHRINK_CENTER
+	_label(head, "%d dust  %d embers" % [main.dust, main.embers], 22, Look.BONE, Look.strong).size_flags_vertical = SIZE_SHRINK_CENTER
 	var row := _row(page, 14)
 	row.size_flags_vertical = SIZE_EXPAND_FILL
 	var scroll := ScrollContainer.new()
@@ -838,13 +839,11 @@ func show_map_items(place_id: String) -> void:
 		show_map_items(place_id), Vector2(0, 88), false, plain_on and main.active_map == "")
 	pb.mouse_filter = MOUSE_FILTER_PASS
 	var mine: Array = main.maps_for(place_id)
-	var others: Array = main.maps_bag.keys().filter(func(id): return main.maps_bag[id].map != place_id)
-	for id in mine + others:
+	for id in mine:
 		var mi: Dictionary = main.maps_bag[id]
-		var pct := roundi(Data.map_find(mi.mods, main.atlas_mods()) * 100.0)
+		var rolls: Array = mi.get("rolls", [])
+		var pct := roundi(Data.map_find_rolls(mi.mods, rolls, main.atlas_mods()) * 100.0) if not rolls.is_empty() else roundi(Data.map_find(mi.mods, main.atlas_mods()) * 100.0)
 		var tag := "%s, Lv %d (+%d%%)" % [Loot.KINDS[mi.kind].name, mi.level, pct]
-		if mi.map != place_id:
-			tag = "%s: %s" % [Data.MAPS[mi.map].name.trim_prefix("The "), tag]
 		var b := _button(list, tag, func():
 			map_seen = id
 			map_break = ""
@@ -866,12 +865,16 @@ func show_map_items(place_id: String) -> void:
 		_button(c, "Done", show_maps, Vector2(0, 88), true).grab_focus()
 		return
 	var mi: Dictionary = main.maps_bag[map_seen]
-	var pct := roundi(Data.map_find(mi.mods, main.atlas_mods()) * 100.0)
+	var rolls: Array = mi.get("rolls", [])
+	var pct := roundi(Data.map_find_rolls(mi.mods, rolls, main.atlas_mods()) * 100.0) if not rolls.is_empty() else roundi(Data.map_find(mi.mods, main.atlas_mods()) * 100.0)
 	_label(c, "%s %s" % [Loot.KINDS[mi.kind].name, Data.MAPS[mi.map].name], 34, Look.BONE, Look.title)
 	_label(c, "Level %d, +%d%% unique finds. Spent when the run ends." % [mi.level, pct], 21, Look.CANDLE, Look.strong)
-	for mod_id in mi.mods:
+	for i in mi.mods.size():
+		var mod_id: String = mi.mods[i]
 		var md: Dictionary = Data.MAP_MODS[mod_id]
-		_wrap(_label(c, "%s: %s" % [md.name, md.text], 20, Look.BONE), wide)
+		var roll: float = rolls[i] if i < rolls.size() else 1.0
+		var roll_tag := " (%.0f%%)" % (roll * 100.0) if not rolls.is_empty() else ""
+		_wrap(_label(c, "%s: %s%s" % [md.name, md.text, roll_tag], 20, Look.BONE), wide)
 	var spacer := Control.new()
 	spacer.size_flags_vertical = SIZE_EXPAND_FILL
 	spacer.mouse_filter = MOUSE_FILTER_IGNORE
@@ -884,6 +887,12 @@ func show_map_items(place_id: String) -> void:
 		show_map_items(place_id), Vector2(0, 88))
 	rr.disabled = main.dust < Data.MAP_REROLL
 	rr.size_flags_horizontal = SIZE_EXPAND_FILL
+	var rf := _button(actions, "Refine (%d embers)" % Data.MAP_REFINE, func():
+		main.refine_map(map_seen)
+		map_break = ""
+		show_map_items(place_id), Vector2(0, 88))
+	rf.disabled = main.embers < Data.MAP_REFINE or rolls.is_empty()
+	rf.size_flags_horizontal = SIZE_EXPAND_FILL
 	var br := _button(actions, "Tap again to break" if map_break == map_seen else "Break (+%d dust)" % dust_gain, func():
 		if map_break == map_seen:
 			var doomed := map_seen
@@ -894,12 +903,9 @@ func show_map_items(place_id: String) -> void:
 			map_break = map_seen
 		show_map_items(place_id), Vector2(0, 88))
 	br.size_flags_horizontal = SIZE_EXPAND_FILL
-	if mi.map == place_id:
-		_button(c, "Use for next run", func():
-			main.pick_map_item(map_seen)
-			show_maps(), Vector2(0, 88), true).grab_focus()
-	else:
-		_wrap(_label(c, "This map item belongs to %s." % Data.MAPS[mi.map].name, 20, Look.ASH), wide)
+	_button(c, "Use for next run", func():
+		main.pick_map_item(map_seen)
+		show_maps(), Vector2(0, 88), true).grab_focus()
 
 ## PoE-style Atlas map tree: 25 connected stones across 8 radial branches, unlocked with 1 point per beaten map.
 ## The stones are drawn by atlas_view.gd; this builds the page and the detail panel.
