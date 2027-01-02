@@ -1,7 +1,8 @@
 extends Control
-## The map choice field: a zoomable, pannable radial road of maps (like the passive
-## tree). Maps sit on depth rings from the Graveyard (depth = 1 + deepest prerequisite),
-## spread far enough apart never to overlap; roads (Data.roads) are drawn between them.
+## The map choice field: a zoomable, pannable radial tree of maps (like the passive
+## tree). Each branch gets an angular wedge; children sit inside their parent's wedge,
+## so tree edges never cross. Maps with multiple prerequisites (e.g. throne) draw all
+## their roads, but the tree layout keeps most of them clean.
 ## Real taps pick the nearest map (the field). There are NO buttons on the field: a
 ## zoomed/panned button would leave the screen and fail the fits check, so the UI test
 ## calls _pick(id) directly (as it does for the passive tree).
@@ -27,8 +28,9 @@ var fingers := {}
 var travelled := 0.0
 
 var _depth := {}
-var _rings := {}
-var _ring_idx := {}
+var _children := {}     # id -> Array of child ids (primary parent only)
+var _angle := {}        # id -> float angle in radians
+var _subtree := {}      # id -> int count of descendants + self
 
 func _ready() -> void:
 	custom_minimum_size = Vector2(600, 600)
@@ -37,7 +39,6 @@ func _ready() -> void:
 	mouse_default_cursor_shape = CURSOR_POINTING_HAND
 	_layout()
 	middle = Vector2.ZERO
-	# Start zoomed so the whole road is visible, then the player pinches in to pick.
 	zoom = clampf(290.0 / maxf(STEP, float(_max_depth()) * STEP), ZOOM_MIN, 0.55)
 
 func _d(id: String) -> int:
@@ -57,26 +58,66 @@ func _max_depth() -> int:
 	return m
 
 func _layout() -> void:
-	_rings.clear()
-	_ring_idx.clear()
+	_depth.clear()
+	_children.clear()
+	_angle.clear()
+	_subtree.clear()
 	for id in Data.MAPS:
-		var d := _d(id)
-		if not _rings.has(d):
-			_rings[d] = []
-		_rings[d].append(id)
-	var keys: Array = _rings.keys()
-	keys.sort()
-	for d in keys:
-		var ring: Array = _rings[d]
-		for i in ring.size():
-			_ring_idx[ring[i]] = i
+		_children[id] = []
+	# Build a spanning tree: each map's primary parent = first road.
+	for id in Data.MAPS:
+		var roads: Array = Data.roads(id)
+		if roads.is_empty():
+			continue
+		_children[roads[0]].append(id)
+	# Assign angular wedges from the root(s).
+	var roots: Array = []
+	for id in Data.MAPS:
+		if _d(id) == 0:
+			roots.append(id)
+	if roots.size() == 1:
+		_assign_wedge(roots[0], 0.0, TAU)
+	else:
+		var total := 0
+		for r in roots:
+			total += _count_subtree(r)
+		var pos := 0.0
+		for r in roots:
+			var frac: float = float(_count_subtree(r)) / float(total)
+			_assign_wedge(r, pos, pos + frac * TAU)
+			pos += frac * TAU
+
+func _count_subtree(id: String) -> int:
+	if _subtree.has(id):
+		return _subtree[id]
+	var n := 1
+	var kids: Array = _children[id]
+	for c in kids:
+		n += _count_subtree(c)
+	_subtree[id] = n
+	return n
+
+func _assign_wedge(id: String, a_start: float, a_end: float) -> void:
+	_angle[id] = (a_start + a_end) * 0.5
+	var kids: Array = _children[id]
+	if kids.is_empty():
+		return
+	# Sort by subtree size (largest first) so big branches sit beside each other.
+	kids.sort_custom(func(a, b): return _count_subtree(a) > _count_subtree(b))
+	var total := 0
+	for c in kids:
+		total += _count_subtree(c)
+	var pos := a_start
+	for c in kids:
+		var frac: float = float(_count_subtree(c)) / float(total)
+		var wedge := (a_end - a_start) * frac
+		_assign_wedge(c, pos, pos + wedge)
+		pos += wedge
 
 ## World-space position of a map (before the zoom/pan transform).
 func world(id: String) -> Vector2:
 	var d: int = _d(id)
-	var ring: Array = _rings[d]
-	var idx: int = _ring_idx[id]
-	var a: float = TAU * (float(idx) / float(maxi(1, ring.size()))) + d * 0.7
+	var a: float = _angle[id]
 	return Vector2(sin(a), -cos(a)) * (float(d) * STEP)
 
 ## Screen-space position of a map (centre of the field + (world - middle) * zoom).
