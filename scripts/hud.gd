@@ -39,6 +39,8 @@ const TAP := 88.0 # 44 dp on a phone whose short side is 360 dp
 var map_level := 0
 var map_read := ""     # the map that is read on the map screen, which may still be closed
 var map_seen := ""     # map item being inspected in show_map_items
+var map_zoom := -1.0  # saved zoom of the map field across rebuilds (-1 = first time)
+var map_middle := Vector2.ZERO  # saved pan of the map field across rebuilds
 var map_break := ""    # map item waiting for a second tap to break
 var atlas_seen := "root" # selected stone on the Atlas map tree screen
 var item_place := ""   # the place the storage is limited to, empty for all of them
@@ -712,24 +714,29 @@ func show_maps() -> void:
 	radial.size_flags_horizontal = SIZE_EXPAND_FILL
 	radial.size_flags_vertical = SIZE_EXPAND_FILL
 	row.add_child(radial)
+	if map_zoom > 0.0:
+		radial.zoom = map_zoom
+		radial.middle = map_middle
 	radial.selected_map.connect(func(id: String) -> void:
+		map_zoom = radial.zoom
+		map_middle = radial.middle
 		_map_pick(id))
 	var place: Dictionary = Data.MAPS[here]
 	var top_level: int = main.open_level(here)
 	var stone := PanelContainer.new()
 	stone.add_theme_stylebox_override("panel", Look.slab(Look.STONE, Look.EDGE, 5, 1))
-	stone.get_theme_stylebox("panel").set_content_margin_all(14)
-	stone.size_flags_horizontal = SIZE_EXPAND_FILL
+	stone.get_theme_stylebox("panel").set_content_margin_all(10)
+	stone.custom_minimum_size.x = 320
+	stone.size_flags_horizontal = SIZE_SHRINK_END
 	row.add_child(stone)
-	var c := _col(stone, 5)
-	var wide := 500.0
-	_label(c, place.name, 38, Look.BONE, Look.title)
-	_label(c, _bosses(here), 22, Look.BONE, Look.strong)
-	_wrap(_label(c, place.text, 19, Look.ASH), wide)
+	var c := _col(stone, 4)
+	var wide := 320.0
+	_label(c, place.name, 28, Look.BONE, Look.title)
+	_label(c, _bosses(here), 18, Look.BONE, Look.strong)
+	_wrap(_label(c, place.text, 16, Look.ASH), wide)
 	var found: int = place.drops.filter(func(k): return k in main.owned).size()
-	# One line for both, because the throne has the longest rules of all maps below it.
 	var weak: String = Data.Elements.about(Data.BOSSES[place.bosses[0]]) + ". " if place.bosses.size() == 1 else ""
-	_wrap(_label(c, "%sUnique items: %d of %d." % [weak, found, place.drops.size()], 19), wide)
+	_wrap(_label(c, "%sUnique items: %d of %d." % [weak, found, place.drops.size()], 16), wide)
 	var rules := _wrap(_label(c, "", 19), wide)
 	rules.size_flags_vertical = SIZE_EXPAND_FILL
 	rules.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
