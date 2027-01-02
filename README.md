@@ -2,7 +2,7 @@
 
 An action RPG for Android: fight through hordes of the dead to the boss of each map, and build any hero into anything. Made with Godot.
 
-Twenty-two maps lead from a start to a boss at the far end, along a road with side ways, walls and obstacles. Two minibosses on the road hold the seals of the boss: his arena opens when both have fallen. Chests, shrines and wells wait at the end of the side ways. Every run builds its map anew from a seed, and each map keeps its own shape: streets, halls, caves, islands, a spiral, a fork, a cross, and concentric rings. The Bone Pit, the Long Night and the Ashen Sanctum are nothing but bosses in a row, and the Hollow King on his throne is the final boss.
+Twenty-seven maps lead from a start to a boss at the far end, along a road with side ways, walls and obstacles. Two minibosses on the road hold the seals of the boss: his arena opens when both have fallen. Chests, shrines and wells wait at the end of the side ways. Every run builds its map anew from a seed, and each map keeps its own shape: streets, halls, caves, islands, a spiral, a fork, a cross, and concentric rings. The Bone Pit, the Long Night and the Ashen Sanctum are nothing but bosses in a row, and the Hollow King on his throne is the final boss.
 
 Every boss holds trials: at certain points of his life he cannot be hurt until the player has solved something. Break the gravestones, reach the light before the arena burns, remember the order of the safe quarters, stand still while the Red Duelist watches. Later difficulties hold more of them. Whoever passes one finds the boss exposed for a moment.
 
@@ -26,8 +26,8 @@ Every boss holds trials: at certain points of his life he cannot be hurt until t
 - Random items: common, rare, super rare, legendary and mythic, with one to four random modifiers, and a power that changes the way of playing on mythic ones. They lie on the ground in a beam of their colour and are picked up by walking near. The map level limits their values. Broken items give dust, and dust rolls one modifier again.
 - Elites carry one of twelve powers, from Witching Hour on two, with their names above their heads. The Belt of Borrowed Names takes the powers of slain elites for 20 seconds.
 - A storage for everything found: worn items on the left, all others as framed icons, the chosen one compared with what is worn.
-- The maps stand on an Atlas of 26 places, from the graveyard to the Catacombs and Ashen Sanctum.
-- Map items carry one to four modifiers (common to mythic) for harder runs and better finds. They can be rerolled or broken for dust, and plain maps stay free.
+- The maps stand on a radial tree of 32 places, from the graveyard to the deepest branches, each opening the next.
+- Map items carry one to four modifiers (common to mythic) for harder runs and better finds, each with a numeric roll (0.8x to 1.2x). Dust rerolls the whole item; embers (won from map victories) refine just the numbers. Plain maps stay free.
 - A Map tree of 25 connected stones across eight branches grants Atlas bonuses; each map won for the first time gives one point, and resetting is free.
 - Equipment shows on the hero: 37 shapes to wear and 14 for unique weapons, dyed for each unique item, with trim in the colour of the rarity. It can be hidden in the settings.
 - Settings: sound, music, less motion, and quit.
