@@ -195,13 +195,15 @@ func _draw() -> void:
 	_layout()
 	var taken: Dictionary = main.beaten
 	var seen := Rect2(Vector2.ZERO, size).grow(70.0)
-	# Roads first, so icons sit on top.
-	for id in Data.MAPS:
-		for from in Data.roads(id):
-			if seen.has_point(at(from)) or seen.has_point(at(id)):
-				var lit: bool = int(taken.get(from, 0)) > 0
-				draw_line(at(from), at(id), Look.EDGE, 9.0 * zoom + 2.0)
-				draw_line(at(from), at(id), Look.BONE if lit else Look.SEAM, (5.0 if lit else 3.0) * zoom + 0.5)
+	# Draw only spanning-tree edges (parent -> child). The full road graph has
+	# cross-branch connections (throne needs crypt+wood, sanctum needs 4 maps, etc.)
+	# that would cross other branches. The prerequisite info stays in the detail panel.
+	for parent in Data.MAPS:
+		for child in _children[parent]:
+			if seen.has_point(at(parent)) or seen.has_point(at(child)):
+				var lit: bool = int(taken.get(parent, 0)) > 0
+				draw_line(at(parent), at(child), Look.EDGE, 9.0 * zoom + 2.0)
+				draw_line(at(parent), at(child), Look.BONE if lit else Look.SEAM, (5.0 if lit else 3.0) * zoom + 0.5)
 	for id in Data.MAPS:
 		var p := at(id)
 		if not seen.has_point(p):
